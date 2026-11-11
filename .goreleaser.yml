@@ -265,6 +265,8 @@ release:
   # appends its changelog, attaches every asset, then publishes the draft,
   # which makes the release immutable.
   use_existing_draft: true
+  # A rerun after a partial upload replaces the assets already on the draft.
+  replace_existing_artifacts: true
   mode: append
   # The signed and notarized DDEV.app, zipped by ditto so it stays signed.
   # .ci-scripts/update-gui-cask.sh points the ddev-gui cask at it.
