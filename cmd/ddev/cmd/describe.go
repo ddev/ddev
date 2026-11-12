@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"os"
@@ -97,7 +98,7 @@ func renderAppDescribe(app *ddevapp.DdevApp, desc map[string]any) (string, error
 		router = "disabled"
 	}
 
-	title := []string{fmt.Sprintf("%s  %s  %s", styles.Strong().Render(app.Name), output.Hyperlink(output.FileURL(app.GetAppRoot()), desc["shortroot"].(string)), link(app.GetPrimaryURL()))}
+	title := []string{fmt.Sprintf("%s  %s  %s", styles.Strong().Render(app.Name), output.Hyperlink(output.FileURL(app.GetAppRoot()), desc["shortroot"].(string)), link(app.GetPrimaryDisplayURL()))}
 	details := []string{"Docker platform: " + dockerPlatform, "Router: " + router, "DDEV version: " + versionconstants.DdevVersion}
 	termWidth, _ := nodeps.GetTerminalWidthHeight(os.Stdout)
 	if joined := strings.Join(details, styles.Hint().Render(" · ")); ansi.StringWidth(joined) <= termWidth {
@@ -130,6 +131,11 @@ func renderAppDescribe(app *ddevapp.DdevApp, desc map[string]any) (string, error
 		extraInfo := []string{}
 
 		switch {
+		// An external URL replaces the router URL, which is unreachable from outside the workspace
+		case v["external_url"] != nil && v["external_url"] != "":
+			u := v["external_url"].(string)
+			urlPortParts = append(urlPortParts, link(u))
+
 		// Normal case, using ddev-router based URLs
 		case !ddevapp.IsRouterDisabled(app):
 			if httpsURL, ok := v["https_url"].(string); ok && !app.CanUseHTTPOnly() {
@@ -222,6 +228,9 @@ func renderAppDescribe(app *ddevapp.DdevApp, desc map[string]any) (string, error
 		if _, ok := desc["mailpit_https_url"]; ok && !app.CanUseHTTPOnly() {
 			mailpitURL = desc["mailpit_https_url"].(string)
 		}
+		if u := app.GetExternalURL(app.GetMailpitHTTPPort()); u != "" {
+			mailpitURL = u
+		}
 		t.AppendRow("Mailpit", "", link(mailpitURL)+"\nLaunch: ddev mailpit")
 
 		ddevapp.SyncGenericWebserverPortsWithRouterPorts(app)
@@ -233,11 +242,17 @@ func renderAppDescribe(app *ddevapp.DdevApp, desc map[string]any) (string, error
 				scheme, port = "http", extraPort.HTTPPort
 			}
 			url := netutil.NormalizeURL(fmt.Sprintf("%s://%s:%d", scheme, app.GetHostname(), port))
+			if u := app.GetExternalURL(strconv.Itoa(extraPort.HTTPPort)); u != "" {
+				url = u
+			}
 			t.AppendRow(extraPort.Name, "", fmt.Sprintf("%s\n%s web:%d", link(url), styles.Hint().Render("InDocker:"), extraPort.WebContainerPort))
 		}
 
 		// All URLs stanza, one per line so each stays an intact clickable link
 		_, _, urls := app.GetAllURLs()
+		if u := app.GetPrimaryExternalURL(); u != "" {
+			urls = append([]string{u}, urls...)
+		}
 		if len(urls) > 0 {
 			linkedURLs := make([]string, len(urls))
 			for i, u := range urls {
