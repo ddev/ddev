@@ -18,14 +18,16 @@
 // Usage: node perf/collector/report-tests-not-run.js --index=<last-ran.json>
 //   [--allowlist=.github/tests-not-run-in-ci.yml] [--window-days=14]
 //   [--blob-base=https://github.com/ddev/ddev/blob/<sha>] [--run-url=<url>]
-//   [--out=report.md] [--now=ISO8601] [--max-stale-days=3]
+//   [--out=report.md] [--now=ISO8601]
 //
 // Writes the markdown report to --out (stdout if omitted) and, under GitHub
 // Actions, `count` (entries in the report) and `status` (ok, or incomplete
 // when the index does not yet cover the window) to GITHUB_OUTPUT. Exits
-// non-zero only when its inputs are broken: an unreadable index or
-// allowlist, an allowlist entry without a reason, or an index not updated in
-// --max-stale-days (the nightly collector has stopped).
+// non-zero only when its inputs are broken: an unreadable or empty index, an
+// unreadable allowlist, or an allowlist entry without a reason. Whether the
+// nightly collector still runs is checked by the workflow, not here: the
+// index's `updated` is the newest CI run folded in, which stays put whenever
+// main gets no commits, such as over a holiday.
 
 const fs = require('fs');
 const path = require('path');
@@ -145,14 +147,10 @@ function buildReport(opts) {
   if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays >= INDEX_RETENTION_DAYS) {
     throw new Error(`--window-days must be a whole number of days below ${INDEX_RETENTION_DAYS}`);
   }
-  const maxStaleDays = Number(opts['max-stale-days'] || 3);
   const repoRoot = path.resolve(opts['repo-root'] || '.');
   const blobBase = opts['blob-base'] || '';
   const index = loadIndex(opts.index);
   if (!index.updated) throw new Error(`${opts.index} holds no runs`);
-  if (now - Date.parse(index.updated) > maxStaleDays * DAY_MS) {
-    throw new Error(`${opts.index} was last updated ${index.updated}, over ${maxStaleDays} days ago; is perf-collect.yml running?`);
-  }
   const allowlist = readAllowlist(opts.allowlist);
   const { modulePath, packages } = listStaticTests(repoRoot);
   const relPkg = (importPath) =>
