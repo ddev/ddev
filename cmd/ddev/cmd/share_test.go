@@ -543,6 +543,17 @@ sleep 2
 		require.Contains(t, string(out), "Provider 'failure-test' exited with code 17")
 	})
 
+	t.Run("InvalidURLKilledAtOnce", func(t *testing.T) {
+		mockPath := filepath.Join(site.Dir, ".ddev", "share-providers", "invalid-url-test.sh")
+		require.NoError(t, os.WriteFile(mockPath, []byte("#!/usr/bin/env bash\ntrap '' TERM\necho Starting\nsleep 100\n"), 0755))
+		t.Cleanup(func() { _ = os.Remove(mockPath) })
+		started := time.Now()
+		out, err := exec.Command(DdevBin, "share", "--provider=invalid-url-test").CombinedOutput()
+		require.Error(t, err)
+		require.Contains(t, string(out), "Provider 'invalid-url-test' output invalid URL: Starting")
+		require.Less(t, time.Since(started), 10*time.Second)
+	})
+
 	t.Run("ProviderExitReported", func(t *testing.T) {
 		mockScript := `#!/usr/bin/env bash
 echo "https://exit-test.example.com"

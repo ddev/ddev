@@ -21,7 +21,7 @@ func TestStopProvider(t *testing.T) {
 		name             string
 		script           string
 		timeout          time.Duration
-		secondSignal     bool
+		secondSignal     os.Signal
 		wantCleanup      bool
 		wantExit         int
 		wantLeftoverGone bool
@@ -29,7 +29,8 @@ func TestStopProvider(t *testing.T) {
 		{name: "runs cleanup", script: `trap 'touch "$1"; exit 0' TERM`, timeout: 5 * time.Second, wantCleanup: true},
 		{name: "cleanup exits with signal status", script: `trap 'touch "$1"; exit 143' TERM`, timeout: 5 * time.Second, wantCleanup: true, wantExit: 143},
 		{name: "kills an unresponsive provider", script: `trap '' TERM`, timeout: 100 * time.Millisecond, wantExit: -1},
-		{name: "second signal kills at once", script: `trap '' TERM`, timeout: 5 * time.Second, secondSignal: true, wantExit: -1},
+		{name: "second Ctrl+C kills at once", script: `trap '' TERM`, timeout: 5 * time.Second, secondSignal: os.Interrupt, wantExit: -1},
+		{name: "second SIGHUP waits for cleanup", script: `trap 'sleep 0.5; touch "$1"; exit 0' TERM`, timeout: 5 * time.Second, secondSignal: syscall.SIGHUP, wantCleanup: true},
 		{name: "kills a child left behind", script: `(trap '' TERM; exec sleep 100) & echo $! > "$1"`, timeout: 5 * time.Second, wantExit: -1, wantLeftoverGone: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,8 +48,8 @@ func TestStopProvider(t *testing.T) {
 			go func() { done <- cmd.Wait() }()
 
 			signals := make(chan os.Signal, 1)
-			if tc.secondSignal {
-				signals <- os.Interrupt
+			if tc.secondSignal != nil {
+				signals <- tc.secondSignal
 			}
 			started := time.Now()
 			_ = stopProvider(cmd, done, signals, tc.timeout)

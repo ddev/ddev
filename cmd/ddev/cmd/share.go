@@ -123,8 +123,12 @@ ddev share myproject`,
 
 		// Closing the terminal sends SIGHUP, which must stop the tunnel too
 		sigChan := make(chan os.Signal, 1)
-		signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-		releaseInterrupt := interrupt.Delegate(os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		sigs := []os.Signal{os.Interrupt, syscall.SIGTERM}
+		if !signal.Ignored(syscall.SIGHUP) {
+			sigs = append(sigs, syscall.SIGHUP)
+		}
+		signal.Notify(sigChan, sigs...)
+		releaseInterrupt := interrupt.Delegate(sigs...)
 		defer releaseInterrupt()
 
 		// Start provider
@@ -166,7 +170,7 @@ ddev share myproject`,
 		select {
 		case shareURL = <-urlChan:
 			if shareURL == "" {
-				stop()
+				killProcessTree(providerCmd)
 				util.Failed("Provider '%s' did not output a URL", providerName)
 			}
 		case <-sigChan:
@@ -174,7 +178,7 @@ ddev share myproject`,
 			stop()
 			util.Failed("Interrupted before tunnel URL was established")
 		case <-time.After(60 * time.Second):
-			stop()
+			killProcessTree(providerCmd)
 			util.Failed("Provider '%s' did not output a URL within 60 seconds", providerName)
 		}
 
@@ -182,7 +186,7 @@ ddev share myproject`,
 		shareURL = strings.TrimSpace(shareURL)
 		parsedURL, err := url.Parse(shareURL)
 		if err != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") {
-			stop()
+			killProcessTree(providerCmd)
 			util.Failed("Provider '%s' output invalid URL: %s", providerName, shareURL)
 		}
 
@@ -249,23 +253,30 @@ ddev share myproject`,
 const providerStopTimeout = 15 * time.Second
 
 // stopProvider asks the provider to stop and returns its exit error once it
-// has exited. Another signal or the timeout ends the wait, and whatever is
+// has exited. Another Ctrl+C or the timeout ends the wait, and whatever is
 // left of the provider's process tree is killed.
 func stopProvider(cmd *exec.Cmd, done <-chan error, signals <-chan os.Signal, timeout time.Duration) error {
 	askProviderToStop(cmd)
-	select {
-	case err := <-done:
-		// A child that ignores the signal can outlive the provider. On
-		// Windows, taskkill can no longer find it, and the PID may be reused.
-		if !nodeps.IsWindows() {
-			killProcessTree(cmd)
+	deadline := time.After(timeout)
+	for {
+		select {
+		case err := <-done:
+			// A child that ignores the signal can outlive the provider. On
+			// Windows, taskkill can no longer find it, and the PID may be reused.
+			if !nodeps.IsWindows() {
+				killProcessTree(cmd)
+			}
+			return err
+		case sig := <-signals:
+			// The shell and the kernel both send SIGHUP when the terminal closes
+			if sig != os.Interrupt {
+				continue
+			}
+		case <-deadline:
 		}
-		return err
-	case <-signals:
-	case <-time.After(timeout):
+		killProcessTree(cmd)
+		return <-done
 	}
-	killProcessTree(cmd)
-	return <-done
 }
 
 // printQRCode prints target as a QR code for scanning with a phone, using
