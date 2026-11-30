@@ -183,6 +183,16 @@ func TestShareCmdCloudflared(t *testing.T) {
 		<-exited
 	})
 
+	// Cloudflare rate-limits account-less quick tunnels, and CI hits that limit
+	// often enough that a 429 says nothing about ddev share.
+	skipIfRateLimited := func(stdoutOutput, stderrOutput string) {
+		if strings.Contains(stderrOutput, "quick tunnel provisioning failed with status 429") {
+			t.Logf("Stdout output:\n%s", stdoutOutput)
+			t.Logf("Stderr output:\n%s", stderrOutput)
+			t.Skip("Skipping because Cloudflare rate-limited quick tunnel creation (HTTP 429)")
+		}
+	}
+
 	// Poll for output with intermediate logging (cloudflared can take 10+ seconds)
 	t.Log("Waiting for cloudflared tunnel to establish...")
 	maxWait := 20 * time.Second
@@ -206,6 +216,7 @@ poll:
 			t.Logf("Stdout so far:\n%s", stdoutOutput)
 			t.Fatalf("cloudflare quick-tunnel API returned an unmarshal error (possible transient 500):\n%s", stderrOutput)
 		}
+		skipIfRateLimited(stdoutOutput, stderrOutput)
 		select {
 		case <-exited:
 			t.Logf("ddev share exited after %v without a tunnel URL", elapsed)
@@ -222,6 +233,7 @@ poll:
 	// Check captured output
 	stdoutOutput := stdoutBuf.String()
 	stderrOutput := stderrBuf.String()
+	skipIfRateLimited(stdoutOutput, stderrOutput)
 	t.Logf("Stdout output:\n%s", stdoutOutput)
 	t.Logf("Stderr output:\n%s", stderrOutput)
 
