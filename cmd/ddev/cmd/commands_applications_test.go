@@ -1,9 +1,13 @@
 package cmd
 
 import (
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/spf13/cobra"
@@ -14,14 +18,6 @@ func newRootCommandForCustomCommands() *cobra.Command {
 	rootCmd := &cobra.Command{Use: "ddev"}
 	rootCmd.AddCommand(&cobra.Command{Use: "existing"})
 	return rootCmd
-}
-
-func commandNames(rootCmd *cobra.Command) []string {
-	names := make([]string, 0, len(rootCmd.Commands()))
-	for _, command := range rootCmd.Commands() {
-		names = append(names, command.Name())
-	}
-	return names
 }
 
 func registeredCommand(t *testing.T, commandsDir, command string) *cobra.Command {
@@ -58,6 +54,63 @@ func writeHostAppCommandForTest(t *testing.T, commandsDir, command, directive, b
 	return scriptPath
 }
 
+func bundledHostCommandPath(t *testing.T, command string) string {
+	t.Helper()
+
+	scriptPath := filepath.Join("..", "..", "..", "pkg", "ddevapp", "global_dotddev_assets", "commands", "host", command)
+	require.FileExists(t, scriptPath)
+	return scriptPath
+}
+
+func bundledHostAppDirective(t *testing.T, command string) string {
+	t.Helper()
+
+	content, err := os.ReadFile(bundledHostCommandPath(t, command))
+	require.NoError(t, err)
+	for line := range strings.SplitSeq(string(content), "\n") {
+		directive, ok := strings.CutPrefix(line, "## HostApp:")
+		if ok {
+			return strings.TrimSpace(directive)
+		}
+	}
+	t.Fatalf("no HostApp directive in bundled %s command", command)
+	return ""
+}
+
+func writeFakeHostCommand(t *testing.T, dir, name, body string) string {
+	t.Helper()
+
+	scriptPath := filepath.Join(dir, name)
+	require.NoError(t, os.WriteFile(scriptPath, []byte("#!/usr/bin/env bash\n"+body+"\n"), 0755))
+	return scriptPath
+}
+
+func runBundledHostCommand(t *testing.T, command, ostype string, env map[string]string) string {
+	t.Helper()
+
+	scriptPath := filepath.ToSlash(bundledHostCommandPath(t, command))
+	cmd := exec.Command("bash", "-c", `OSTYPE="$1"; script="$2"; set --; source "$script"`, "bash", ostype, scriptPath)
+	cmd.Env = os.Environ()
+	for key, value := range env {
+		cmd.Env = append(cmd.Env, key+"="+value)
+	}
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(output))
+	return string(output)
+}
+
+func readEventually(t *testing.T, path string) string {
+	t.Helper()
+
+	var content []byte
+	require.Eventually(t, func() bool {
+		var err error
+		content, err = os.ReadFile(path)
+		return err == nil && len(content) > 0
+	}, 5*time.Second, 50*time.Millisecond)
+	return string(content)
+}
+
 func createCurrentPlatformHostApp(t *testing.T) (string, string) {
 	t.Helper()
 
@@ -88,31 +141,6 @@ func createCurrentPlatformHostApp(t *testing.T) (string, string) {
 	panic("unreachable")
 }
 
-func TestHostBinaryExistsHomeApplications(t *testing.T) {
-	if !nodeps.IsMacOS() {
-		t.Skip("macOS app lookup")
-	}
-
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	appPath := filepath.Join(home, "Applications", "TestGUIApp.app")
-	require.NoError(t, os.MkdirAll(appPath, 0755))
-
-	commandsDir := t.TempDir()
-	scriptPath := filepath.Join(commandsDir, "testguiapp")
-	script := "#!/usr/bin/env bash\n## CanRunGlobally: true\n## Description: Test GUI app\n## HostBinaryExists: ~/Applications/TestGUIApp.app\n"
-	require.NoError(t, os.WriteFile(scriptPath, []byte(script), 0755))
-
-	rootCmd := newRootCommandForCustomCommands()
-	require.NoError(t, addCustomCommandsFromDir(rootCmd, nil, commandsDir, []string{"testguiapp"}, true, map[string]int{}))
-	require.Contains(t, commandNames(rootCmd), "testguiapp")
-
-	require.NoError(t, os.RemoveAll(appPath))
-	rootCmd = newRootCommandForCustomCommands()
-	require.NoError(t, addCustomCommandsFromDir(rootCmd, nil, commandsDir, []string{"testguiapp"}, true, map[string]int{}))
-	require.NotContains(t, commandNames(rootCmd), "testguiapp")
-}
-
 func TestHostAppSearchDirsDarwin(t *testing.T) {
 	home := t.TempDir()
 	apps := t.TempDir()
@@ -126,14 +154,21 @@ func TestHostAppSearchDirsDarwin(t *testing.T) {
 }
 
 func TestHostAppSearchDirsLinux(t *testing.T) {
-	home := t.TempDir()
 	bin := t.TempDir()
-	dirs := hostAppSearchDirs("linux", false, hostAppEnv{HomeDir: home, PathEnv: bin})
+	snapBin := t.TempDir()
+	systemFlatpakBin := t.TempDir()
+	userFlatpakBin := t.TempDir()
+	dirs := hostAppSearchDirs("linux", false, hostAppEnv{
+		PathEnv:          bin,
+		SnapBin:          snapBin,
+		SystemFlatpakBin: systemFlatpakBin,
+		UserFlatpakBin:   userFlatpakBin,
+	})
 	require.Equal(t, []string{
 		bin,
-		"/snap/bin",
-		"/var/lib/flatpak/exports/bin",
-		filepath.Join(home, ".local", "share", "flatpak", "exports", "bin"),
+		snapBin,
+		systemFlatpakBin,
+		userFlatpakBin,
 	}, dirs)
 }
 
@@ -154,9 +189,29 @@ func TestHostAppSearchDirsWindows(t *testing.T) {
 }
 
 func TestHostAppSearchDirsWSL2(t *testing.T) {
-	windowsMount := t.TempDir()
-	dirs := hostAppSearchDirs("linux", true, hostAppEnv{WindowsMount: windowsMount})
+	root := t.TempDir()
+	mounts := filepath.Join(root, "mnt")
+	windowsMount := filepath.Join(mounts, "c")
+	bin := filepath.Join(root, "usr", "local", "bin")
+	windowsPaths := []string{
+		filepath.Join(windowsMount, "Windows", "System32"),
+		filepath.Join(mounts, "d", "Tools"),
+	}
+	snapBin := filepath.Join(root, "snap", "bin")
+	systemFlatpakBin := filepath.Join(root, "var", "lib", "flatpak", "exports", "bin")
+	userFlatpakBin := filepath.Join(root, "home", "user", ".local", "share", "flatpak", "exports", "bin")
+	dirs := hostAppSearchDirs("linux", true, hostAppEnv{
+		PathEnv:          strings.Join(append([]string{bin}, windowsPaths...), string(os.PathListSeparator)),
+		WindowsMount:     windowsMount,
+		SnapBin:          snapBin,
+		SystemFlatpakBin: systemFlatpakBin,
+		UserFlatpakBin:   userFlatpakBin,
+	})
 	require.Equal(t, []string{
+		bin,
+		snapBin,
+		systemFlatpakBin,
+		userFlatpakBin,
 		filepath.Join(windowsMount, "Program Files"),
 		filepath.Join(windowsMount, "Program Files (x86)"),
 	}, dirs)
@@ -230,6 +285,53 @@ func TestResolveHostAppWSL2RelativeExecutable(t *testing.T) {
 	require.Equal(t, appPath, got)
 }
 
+func TestResolveHostAppWSL2Path(t *testing.T) {
+	bin := t.TempDir()
+	appPath := filepath.Join(bin, "dbeaver")
+	require.NoError(t, os.WriteFile(appPath, []byte("#!/bin/sh\n"), 0755))
+
+	got := resolveHostApp("dbeaver", "linux", true, hostAppEnv{HomeDir: t.TempDir(), PathEnv: bin})
+	require.Equal(t, appPath, got)
+}
+
+func TestResolveBundledDBeaverWSL2SkipsDirectory(t *testing.T) {
+	windowsMount := t.TempDir()
+	installDir := filepath.Join(windowsMount, "Program Files", "DBeaver")
+	require.NoError(t, os.MkdirAll(installDir, 0755))
+	appPath := filepath.Join(installDir, "dbeaver.exe")
+	require.NoError(t, os.WriteFile(appPath, nil, 0644))
+
+	got := resolveHostApp(bundledHostAppDirective(t, "dbeaver"), "linux", true, hostAppEnv{
+		HomeDir:      t.TempDir(),
+		PathEnv:      t.TempDir(),
+		WindowsMount: windowsMount,
+	})
+	require.Equal(t, appPath, got)
+}
+
+func TestBundledDBeaverLinuxAliases(t *testing.T) {
+	directive := bundledHostAppDirective(t, "dbeaver")
+	for _, alias := range []string{"dbeaver", "dbeaver-ce", "dbeaver-le", "dbeaver-ue", "dbeaver-ee"} {
+		require.Contains(t, strings.Split(directive, ","), alias)
+	}
+}
+
+func TestHostBinaryExistsRegistration(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	commandsDir := newHostCommandsDir(t)
+	binaryPath := filepath.Join(home, "testbinary")
+	require.NoError(t, os.WriteFile(binaryPath, nil, 0755))
+
+	script := "#!/usr/bin/env bash\n## CanRunGlobally: true\n## HostBinaryExists: ~/testbinary\n"
+	require.NoError(t, os.WriteFile(filepath.Join(commandsDir, "testbinary"), []byte(script), 0755))
+
+	require.NotNil(t, registeredCommand(t, commandsDir, "testbinary"))
+	require.NoError(t, os.Remove(binaryPath))
+	require.Nil(t, registeredCommand(t, commandsDir, "testbinary"))
+}
+
 func TestHostAppExportPath(t *testing.T) {
 	require.Equal(t, "/c/Program Files/DBeaver/dbeaver.exe", hostAppExportPath("C:\\Program Files\\DBeaver\\dbeaver.exe", "windows"))
 	require.Equal(t, "/Applications/DBeaver.app", hostAppExportPath("/Applications/DBeaver.app", "darwin"))
@@ -279,4 +381,76 @@ func TestHostCommandExportsHostApp(t *testing.T) {
 	logged, err = os.ReadFile(logPath)
 	require.NoError(t, err)
 	require.Empty(t, string(logged))
+}
+
+func TestBundledMacOSLaunchUsesHostApp(t *testing.T) {
+	for _, testCase := range []struct {
+		command string
+		app     string
+		env     map[string]string
+		query   string
+	}{
+		{
+			command: "tableplus",
+			app:     "/Applications/TablePlus.app",
+			env: map[string]string{
+				"DDEV_DBIMAGE":      "mysql:8.0",
+				"DDEV_HOST_DB_PORT": "3306",
+				"DDEV_SITENAME":     "test",
+			},
+			query: "mysql://db:db@127.0.0.1:3306/db?Enviroment=local&Name=ddev-test",
+		},
+		{
+			command: "sequelace",
+			app:     "/Applications/Sequel Ace.app",
+			env: map[string]string{
+				"DDEV_PROJECT":      "test",
+				"DDEV_TLD":          "ddev.site",
+				"DDEV_HOST_DB_PORT": "3306",
+			},
+			query: "mysql://root:root@test.ddev.site:3306/db",
+		},
+	} {
+		t.Run(testCase.command, func(t *testing.T) {
+			binDir := t.TempDir()
+			logPath := filepath.Join(t.TempDir(), "open.log")
+			writeFakeHostCommand(t, binDir, "open", `printf '%s\n' "$@" > "$OPEN_LOG"`)
+
+			env := map[string]string{
+				"DDEV_PROJECT_STATUS": "running",
+				"DDEV_HOST_APP":       testCase.app,
+				"OPEN_LOG":            logPath,
+				"PATH":                binDir + string(os.PathListSeparator) + os.Getenv("PATH"),
+			}
+			maps.Copy(env, testCase.env)
+			output := runBundledHostCommand(t, testCase.command, "darwin", env)
+			require.Empty(t, output)
+			require.Equal(t, []string{
+				testCase.query,
+				"-a",
+				testCase.app,
+			}, strings.Split(strings.TrimSpace(readEventually(t, logPath)), "\n"))
+		})
+	}
+}
+
+func TestBundledDBeaverMacOSLaunchesBundleExecutable(t *testing.T) {
+	appPath := filepath.Join(t.TempDir(), "DBeaver.app")
+	executablePath := filepath.Join(appPath, "Contents", "MacOS", "dbeaver")
+	logPath := filepath.Join(t.TempDir(), "dbeaver.log")
+	require.NoError(t, os.MkdirAll(filepath.Dir(executablePath), 0755))
+	writeFakeHostCommand(t, filepath.Dir(executablePath), filepath.Base(executablePath), `printf '%s\n' "$@" > "$DBEAVER_LOG"`)
+
+	runBundledHostCommand(t, "dbeaver", "darwin", map[string]string{
+		"DDEV_PROJECT_STATUS": "running",
+		"DDEV_PROJECT":        "test",
+		"DDEV_DATABASE":       "mysql:8.0",
+		"DDEV_HOST_DB_PORT":   "3306",
+		"DDEV_HOST_APP":       appPath,
+		"DBEAVER_LOG":         logPath,
+	})
+	require.Equal(t, []string{
+		"-con",
+		"name=ddev-test|driver=mysql|database=db|user=root|password=root|savePassword=true|showSystemObjects=true|showUtilityObjects=true|prop.allowPublicKeyRetrieval=true|prop.useSSL=false|host=127.0.0.1|port=3306|openConsole=true|folder=DDEV",
+	}, strings.Split(strings.TrimSpace(readEventually(t, logPath)), "\n"))
 }

@@ -5,7 +5,7 @@
 ## Usage: dbeaver
 ## Example: "ddev dbeaver [db] [user]"
 ## OSTypes: darwin,linux,wsl2,windows
-## HostApp: DBeaver,DBeaverLite,DBeaverEE,DBeaverUltimate,dbeaver,dbeaver-ce,io.dbeaver.DBeaverCommunity,DBeaver/dbeaver.exe,DBeaverLite/dbeaver.exe,DBeaverUltimate/dbeaver.exe,DBeaverEE/dbeaver.exe
+## HostApp: DBeaver,DBeaverLite,DBeaverEE,DBeaverUltimate,dbeaver,dbeaver-ce,dbeaver-le,dbeaver-ue,dbeaver-ee,io.dbeaver.DBeaverCommunity,DBeaver/dbeaver.exe,DBeaverLite/dbeaver.exe,DBeaverUltimate/dbeaver.exe,DBeaverEE/dbeaver.exe
 
 if [ "${DDEV_PROJECT_STATUS}" != "running" ] && [ -z "$no_recursion" ]; then
   echo "Project ${DDEV_PROJECT} is not running, starting it"
