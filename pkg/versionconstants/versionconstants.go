@@ -50,7 +50,7 @@ func IsUnreleasedDdevVersion(version string) bool {
 var WebImg = "ddev/ddev-webserver"
 
 // WebTag defines the default web image tag
-var WebTag = "ca21aa68ef" // 20261130_stasadev_php86_extensions-ca21aa68ef
+var WebTag = "bdb0319abd" // 20261130_stasadev_php86_extensions-bdb0319abd
 
 // WebTagBranch is the branch WebTag's content was built from.
 var WebTagBranch = "20261130_stasadev_php86_extensions"
