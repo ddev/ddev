@@ -24,6 +24,15 @@ ifeq ($(GOOS),windows)
 CGO := 0
 EXE := .exe
 LDFLAGS += -H windowsgui
+else ifeq ($(GOOS),darwin)
+CGO := 1
+EXE :=
+# Matches LSMinimumSystemVersion in Info.plist. Without it clang targets the
+# build host's macOS and ld warns that objects are newer than the binary.
+MACOS_MIN := 13.0
+export MACOSX_DEPLOYMENT_TARGET ?= $(MACOS_MIN)
+export CGO_CFLAGS ?= -O2 -g -mmacosx-version-min=$(MACOS_MIN)
+export CGO_LDFLAGS ?= -mmacosx-version-min=$(MACOS_MIN)
 else
 CGO := 1
 EXE :=
