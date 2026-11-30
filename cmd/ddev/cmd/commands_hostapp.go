@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ddev/ddev/pkg/fileutil"
 	"github.com/ddev/ddev/pkg/util"
 )
 
@@ -17,6 +16,9 @@ type hostAppEnv struct {
 	LocalAppData        string
 	WindowsMount        string
 	MacApplicationsRoot string
+	SnapBin             string
+	SystemFlatpakBin    string
+	UserFlatpakBin      string
 }
 
 func currentHostAppEnv() hostAppEnv {
@@ -29,6 +31,9 @@ func currentHostAppEnv() hostAppEnv {
 		LocalAppData:        os.Getenv("LOCALAPPDATA"),
 		WindowsMount:        "/mnt/c",
 		MacApplicationsRoot: "/Applications",
+		SnapBin:             "/snap/bin",
+		SystemFlatpakBin:    "/var/lib/flatpak/exports/bin",
+		UserFlatpakBin:      filepath.Join(homeDir, ".local", "share", "flatpak", "exports", "bin"),
 	}
 }
 
@@ -36,6 +41,13 @@ func hostAppSearchDirs(goos string, wsl2 bool, env hostAppEnv) []string {
 	dirs := []string{}
 	switch {
 	case wsl2:
+		windowsMountsPrefix := filepath.Dir(filepath.Clean(env.WindowsMount)) + string(os.PathSeparator)
+		for _, dir := range linuxHostAppSearchDirs(env) {
+			if strings.HasPrefix(dir, windowsMountsPrefix) {
+				continue
+			}
+			dirs = append(dirs, dir)
+		}
 		dirs = append(dirs, filepath.Join(env.WindowsMount, "Program Files"), filepath.Join(env.WindowsMount, "Program Files (x86)"))
 	case goos == "darwin":
 		dirs = append(dirs,
@@ -45,16 +57,7 @@ func hostAppSearchDirs(goos string, wsl2 bool, env hostAppEnv) []string {
 			"/Network/Applications",
 		)
 	case goos == "linux":
-		for dir := range strings.SplitSeq(env.PathEnv, string(os.PathListSeparator)) {
-			if dir != "" {
-				dirs = append(dirs, dir)
-			}
-		}
-		dirs = append(dirs,
-			"/snap/bin",
-			"/var/lib/flatpak/exports/bin",
-			filepath.Join(env.HomeDir, ".local", "share", "flatpak", "exports", "bin"),
-		)
+		dirs = append(dirs, linuxHostAppSearchDirs(env)...)
 	case goos == "windows":
 		for _, dir := range []string{env.ProgramFiles, env.ProgramFilesX86} {
 			if dir != "" {
@@ -68,11 +71,26 @@ func hostAppSearchDirs(goos string, wsl2 bool, env hostAppEnv) []string {
 	return dirs
 }
 
+func linuxHostAppSearchDirs(env hostAppEnv) []string {
+	dirs := []string{}
+	for dir := range strings.SplitSeq(env.PathEnv, string(os.PathListSeparator)) {
+		if dir != "" {
+			dirs = append(dirs, dir)
+		}
+	}
+	for _, dir := range []string{env.SnapBin, env.SystemFlatpakBin, env.UserFlatpakBin} {
+		if dir != "" {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
+}
+
 func resolveHostApp(directive, goos string, wsl2 bool, env hostAppEnv) string {
 	dirs := hostAppSearchDirs(goos, wsl2, env)
 	for candidate := range strings.SplitSeq(directive, ",") {
 		candidate = strings.TrimSpace(candidate)
-		if candidate == "" || filepath.IsAbs(candidate) {
+		if candidate == "" || filepath.IsAbs(candidate) || strings.HasPrefix(candidate, "~") {
 			continue
 		}
 
@@ -109,15 +127,18 @@ func hostAppName(name, goos string) string {
 }
 
 func hostAppPathExists(appPath, goos string, wsl2 bool) bool {
-	if goos == "darwin" && strings.HasSuffix(appPath, ".app") {
-		return fileutil.IsDirectory(appPath)
-	}
-	if !fileutil.FileExists(appPath) {
+	info, err := os.Stat(appPath)
+	if err != nil {
 		return false
 	}
-	if goos == "linux" && !wsl2 {
-		info, err := os.Stat(appPath)
-		return err == nil && !info.IsDir() && info.Mode()&0111 != 0
+	if goos == "darwin" && strings.HasSuffix(appPath, ".app") {
+		return info.IsDir()
+	}
+	if !info.Mode().IsRegular() {
+		return false
+	}
+	if goos == "linux" && (!wsl2 || !strings.HasSuffix(strings.ToLower(appPath), ".exe")) {
+		return info.Mode()&0111 != 0
 	}
 	return true
 }

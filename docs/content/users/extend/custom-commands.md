@@ -290,22 +290,22 @@ Example: `## HostApp: Sequel Ace.app`
 
 List multiple names when an app has several install names. DDEV checks them in order and uses the first match.
 
-Example: `## HostApp: DBeaver,DBeaverLite,DBeaverEE,DBeaverUltimate,dbeaver,dbeaver-ce,io.dbeaver.DBeaverCommunity,DBeaver/dbeaver.exe,DBeaverLite/dbeaver.exe,DBeaverUltimate/dbeaver.exe,DBeaverEE/dbeaver.exe`
+Example: `## HostApp: DBeaver,DBeaverLite,DBeaverEE,DBeaverUltimate,dbeaver,dbeaver-ce,dbeaver-le,dbeaver-ue,dbeaver-ee,io.dbeaver.DBeaverCommunity,DBeaver/dbeaver.exe,DBeaverLite/dbeaver.exe,DBeaverUltimate/dbeaver.exe,DBeaverEE/dbeaver.exe`
 
 | OS | Locations |
 | --- | --- |
 | macOS | `~/Applications`, `/Applications`, `/Applications/Setapp`, `/Network/Applications` |
 | Linux | `PATH`, `/snap/bin`, `/var/lib/flatpak/exports/bin`, `~/.local/share/flatpak/exports/bin` |
 | Windows | `Program Files`, `Program Files (x86)`, `%LOCALAPPDATA%\Programs` |
-| WSL2 | `/mnt/c/Program Files`, `/mnt/c/Program Files (x86)` |
+| WSL2 | The Linux locations, then `/mnt/c/Program Files`, `/mnt/c/Program Files (x86)` |
 
-On macOS a plain name also matches `<name>.app`. On Windows it also matches `<name>.exe`. A name with a slash is treated as a relative executable path, such as `DBeaver/dbeaver.exe`. The first match is exported as `$DDEV_HOST_APP`; on native Windows it is converted to Git Bash form.
+On macOS a plain name also matches `<name>.app`. On Windows it also matches `<name>.exe`. A name with a slash is treated as a relative executable path, such as `DBeaver/dbeaver.exe`. Absolute paths and paths starting with `~` are ignored, so use `HostBinaryExists` for those. The first match is exported as `$DDEV_HOST_APP`; on native Windows it is converted to Git Bash form. The match must be a regular file, except for a macOS `.app` bundle, which must be a directory. On Linux and WSL2 the file must be executable, except for a WSL2 `.exe`.
 
 #### Assumptions and limitations
 
 * Apps installed in arbitrary folders are not found.
 * WSL2 per-user Windows installs under `AppData\Local\Programs` are not searched.
-* The bundled `dbeaver` command supports `DBeaver`, `DBeaverLite`, `DBeaverEE`, `DBeaverUltimate`, `dbeaver`, `dbeaver-ce`, and the Linux Flatpak ID `io.dbeaver.DBeaverCommunity`.
+* The bundled `dbeaver` command supports `DBeaver`, `DBeaverLite`, `DBeaverEE`, `DBeaverUltimate`, `dbeaver`, `dbeaver-ce`, `dbeaver-le`, `dbeaver-ue`, `dbeaver-ee`, and the Linux Flatpak ID `io.dbeaver.DBeaverCommunity`.
 * Users run one command, such as `ddev dbeaver`; they do not choose the installed variant.
 
 ### `HostBinaryExists` Annotation (Host Commands Only)

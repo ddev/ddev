@@ -34,7 +34,7 @@ case $OSTYPE in
     ;;
   "darwin"*)
     set -eu -o pipefail
-    open "$query" -a "TablePlus"
+    open "$query" -a "$DDEV_HOST_APP"
     ;;
   *)
     echo "OS type '$OSTYPE' not identified, known types: linux*, darwin*, win*, msys*, cygwin."

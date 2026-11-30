@@ -23,4 +23,4 @@ if [ "${DDEV_PROJECT_STATUS}" != "running" ] && [ -z "$no_recursion" ]; then
 fi
 query="mysql://root:root@${DDEV_PROJECT}.${DDEV_TLD}:${DDEV_HOST_DB_PORT}/${DATABASE}"
 
-open "$query" -a "Sequel Ace"
+open "$query" -a "$DDEV_HOST_APP"
