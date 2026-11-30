@@ -15,7 +15,7 @@ jobs:
       - name: Check Type
         uses: ddev/commit-message-checker@v3
         with:
-          pattern: '^(build|chore|ci|docs|feat|fix|perf|refactor|style|test)(\([a-z][a-z0-9-]*\))?!?:\s(?!.*  )[A-Za-z''"`].*[A-Za-z0-9\]\)''"`](?:, (?:fixes|for) #\d+)*$'
+          pattern: '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9](?:[a-z0-9._/,-]*[a-z0-9])?\))?!?: (?!.*  )[A-Za-z''"`].*[A-Za-z0-9\]\)''"`](?:, (?:fixes|for) #\d+)*$'
           flags: ''
           excludeDescription: true
           error: 'Title does not follow our conventions see https://docs.ddev.com/en/stable/developers/building-contributing/#pull-request-title-guidelines'
