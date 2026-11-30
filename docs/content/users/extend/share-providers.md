@@ -83,9 +83,9 @@ All standard DDEV environment variables are also available.
 
 ### Signal Handling
 
-On Unix, when DDEV receives Ctrl+C or `SIGTERM`, it sends `SIGTERM` to the provider process group.
-The provider has up to 15 seconds to clean up before DDEV sends `SIGKILL`.
-A second Ctrl+C forces termination immediately. Windows uses forced process-tree termination.
+When you press Ctrl+C or close the terminal, DDEV asks the provider to stop and waits up to 15 seconds for it to exit, so it can clean up, for example delete its remote tunnel.
+A second Ctrl+C, or the end of the 15 seconds, kills the provider and its child processes.
+On Linux and macOS, DDEV sends `SIGTERM` to the provider's process group. On Windows, the provider receives Ctrl+C from the console.
 Use `trap` to clean up background processes:
 
 ```bash

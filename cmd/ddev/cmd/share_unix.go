@@ -3,10 +3,8 @@
 package cmd
 
 import (
-	"os"
 	"os/exec"
 	"syscall"
-	"time"
 )
 
 // setProcessGroupAttr places the child process in its own process group so that
@@ -24,22 +22,11 @@ func killProcessTree(cmd *exec.Cmd) {
 	}
 }
 
-// stopShareProvider gives the provider time to release any remote state.
-func stopShareProvider(cmd *exec.Cmd, done <-chan error, grace time.Duration, signals <-chan os.Signal) error {
-	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM); err != nil {
-		killProcessTree(cmd)
-		return <-done
+// askProviderToStop sends SIGTERM to the provider's process group. SIGINT
+// would not reach a tunnel the script started with &, because a script's
+// background jobs ignore it.
+func askProviderToStop(cmd *exec.Cmd) {
+	if cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
 	}
-
-	timer := time.NewTimer(grace)
-	defer timer.Stop()
-	select {
-	case err := <-done:
-		killProcessTree(cmd)
-		return err
-	case <-signals:
-	case <-timer.C:
-	}
-	killProcessTree(cmd)
-	return <-done
 }

@@ -490,14 +490,17 @@ sleep 2
 	})
 
 	t.Run("ProviderSignalCleanup", func(t *testing.T) {
+		exitCleanup := `trap 'touch cleanup-marker; kill "$PID" 2>/dev/null || true' EXIT`
 		for _, tc := range []struct {
 			name            string
 			trap            string
+			signal          os.Signal
 			secondInterrupt bool
 		}{
-			{name: "EXIT cleanup", trap: `trap 'touch cleanup-marker; kill "$PID" 2>/dev/null || true' EXIT`},
-			{name: "TERM cleanup exits 143", trap: `trap 'touch cleanup-marker; exit 143' TERM`},
-			{name: "second interrupt", trap: `trap '' TERM`, secondInterrupt: true},
+			{name: "EXIT cleanup", trap: exitCleanup, signal: os.Interrupt},
+			{name: "TERM cleanup exits 143", trap: `trap 'touch cleanup-marker; exit 143' TERM`, signal: os.Interrupt},
+			{name: "terminal closed", trap: exitCleanup, signal: syscall.SIGHUP},
+			{name: "second interrupt", trap: `trap '' TERM`, signal: os.Interrupt, secondInterrupt: true},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				marker := filepath.Join(site.Dir, "cleanup-marker")
@@ -511,8 +514,8 @@ sleep 2
 				exited := startCmd(t, cmd)
 				t.Cleanup(func() { _ = pKill(cmd); <-exited })
 				require.NoError(t, waitForContent(&stdoutBuf, "Tunnel URL:", exited, 30*time.Second))
-				require.NoError(t, cmd.Process.Signal(os.Interrupt))
-				require.NoError(t, waitForContent(&stdoutBuf, "Press Ctrl+C again", exited, 5*time.Second))
+				require.NoError(t, cmd.Process.Signal(tc.signal))
+				require.NoError(t, waitForContent(&stdoutBuf, "Stopping provider", exited, 5*time.Second))
 				if tc.secondInterrupt {
 					require.NoError(t, cmd.Process.Signal(os.Interrupt))
 				}
@@ -522,6 +525,7 @@ sleep 2
 					t.Fatal("provider did not stop promptly")
 				}
 				require.True(t, cmd.ProcessState.Success(), "stdout=%s stderr=%s", stdoutBuf.String(), stderrBuf.String())
+				require.Contains(t, stdoutBuf.String(), "Provider 'signal-cleanup-test' stopped")
 				if !tc.secondInterrupt {
 					require.FileExists(t, marker)
 				}

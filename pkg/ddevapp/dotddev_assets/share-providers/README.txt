@@ -103,7 +103,9 @@ Every share provider must follow this contract:
 
 ### Signal Handling
 
-- Must handle SIGINT (Ctrl+C) and SIGTERM gracefully
+- On Ctrl+C, DDEV sends SIGTERM to the provider's process group (on Windows,
+  the provider receives Ctrl+C from the console)
+- The provider has up to 15 seconds to clean up; a second Ctrl+C kills it
 - Use `trap` to cleanup background processes on exit
 - Example:
     ```bash

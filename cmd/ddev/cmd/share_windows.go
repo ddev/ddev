@@ -3,10 +3,8 @@
 package cmd
 
 import (
-	"os"
 	"os/exec"
 	"strconv"
-	"time"
 )
 
 // setProcessGroupAttr is a no-op on Windows. taskkill with /T traverses the
@@ -26,7 +24,7 @@ func killProcessTree(cmd *exec.Cmd) {
 	}
 }
 
-func stopShareProvider(cmd *exec.Cmd, done <-chan error, _ time.Duration, _ <-chan os.Signal) error {
-	killProcessTree(cmd)
-	return <-done
+// askProviderToStop does nothing on Windows, because the console already
+// sends Ctrl+C, or the close event, to every process attached to it.
+func askProviderToStop(_ *exec.Cmd) {
 }
