@@ -162,17 +162,18 @@ remote_config:
 
 ### Per-User Control
 
-Users can disable features entirely:
+Users can turn off the ticker messages and the sponsorship appreciation message:
 
 ```yaml
-# Disable ticker messages (set in messages section)
 messages:
   ticker_interval: -1
-
-# Disable notifications and remote config updates
-remote_config:
-  update_interval: -1
 ```
+
+There is no setting to stop the downloads. A `remote_config.update_interval`
+of 0 or less uses the default interval: 10 hours for the remote config, or
+the `update-interval` it sets, and 24 hours for the sponsorship and add-on
+data. Notifications can only be turned off in the remote config itself, with
+a negative `messages.notifications.interval`.
 
 ## Architecture
 

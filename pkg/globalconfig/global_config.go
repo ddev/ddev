@@ -664,7 +664,7 @@ func WriteGlobalConfig(config GlobalConfig) error {
 # remote_config - Intended for debugging only, should not be changed.
 # Controls the download of the remote config and sponsorship data. Please do not change.
 #remote_config:
-#  update_interval: 24 # Interval in hours to download the remote config and sponsorship data
+#  update_interval: 24 # Interval in hours to download the remote config, sponsorship and add-on data; 0 or less uses the defaults
 #  remote_config_url: "https://raw.githubusercontent.com/ddev/remote-config/main/remote-config.jsonc"
 #  sponsorship_data_url: "https://ddev.com/s/sponsorship-data.json"
 #  addon_data_url: "https://addons.ddev.com/addons.json"
