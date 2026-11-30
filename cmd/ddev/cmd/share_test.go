@@ -142,7 +142,7 @@ poll:
 		require.Contains(t, stdoutOutput, "ngrok")
 	}
 	if !nodeps.IsWindows() {
-		require.Contains(t, stdoutOutput, "Stopping tunnel", "ddev share should handle SIGTERM by stopping the tunnel")
+		require.Contains(t, stdoutOutput, "Stopping provider", "ddev share should handle SIGTERM by stopping the provider")
 	}
 }
 
@@ -243,7 +243,7 @@ poll:
 	require.Contains(t, stdoutOutput, "trycloudflare.com",
 		"tunnel URL does not contain trycloudflare.com; stderr output:\n%s", stderrOutput)
 	if !nodeps.IsWindows() {
-		require.Contains(t, stdoutOutput, "Stopping tunnel", "ddev share should handle SIGTERM by stopping the tunnel")
+		require.Contains(t, stdoutOutput, "Stopping provider", "ddev share should handle SIGTERM by stopping the provider")
 	}
 }
 
