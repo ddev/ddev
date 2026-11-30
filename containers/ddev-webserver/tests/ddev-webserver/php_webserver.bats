@@ -301,11 +301,8 @@ extension_is_packaged() {
   7.4)
     extensions="$extensions json memcached redis xdebug"
     ;;
-  8.0|8.1|8.2|8.3|8.4|8.5)
+  8.0|8.1|8.2|8.3|8.4|8.5|8.6)
     extensions="$extensions memcached redis xdebug"
-    ;;
-  8.6)
-    extensions="bcmath bz2 curl gd intl ldap mbstring mysqli pgsql readline soap sqlite3 xml zip"
     ;;
   *)
     # Default fallback for future PHP versions - assume redis available
