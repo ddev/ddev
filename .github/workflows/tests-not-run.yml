@@ -7,8 +7,9 @@ name: Tests that ran nowhere
 # performance-data branch from the gotestsum artifacts of every GitHub
 # Actions and Buildkite test leg, and keeps one tracking issue up to date:
 # opened when something is listed, rewritten on later runs, closed when the
-# list is empty. Findings never fail the job; broken inputs do (no index, an
-# index perf-collect.yml has stopped updating, or an invalid allowlist).
+# list is empty. Findings never fail the job; broken inputs do (no index, a
+# perf-collect.yml whose last scheduled run is missing, old or failed, or an
+# invalid allowlist).
 # Tests that cannot run in CI go in .github/tests-not-run-in-ci.yml, each
 # with a reason. See perf/collector/README.md.
 
@@ -35,6 +36,7 @@ jobs:
   report:
     runs-on: ubuntu-26.04
     permissions:
+      actions: read
       contents: read
       issues: write
     env:
@@ -56,6 +58,31 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
+
+      # The index's own timestamp is the newest CI run folded in, which stays
+      # put while main gets no commits, so check the collector itself. It runs
+      # daily; allow two days for a skipped or delayed schedule.
+      - name: Check that perf-collect.yml is running
+        run: |
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow perf-collect.yml \
+            --branch main --event schedule --status completed --limit 1 \
+            --json conclusion,createdAt,url --jq '.[0] // empty')
+          if [ -z "$last" ]; then
+            echo "::error::perf-collect.yml has no completed scheduled run on main"
+            exit 1
+          fi
+          created=$(jq -r .createdAt <<<"$last")
+          conclusion=$(jq -r .conclusion <<<"$last")
+          url=$(jq -r .url <<<"$last")
+          if [ "$(date -d "$created" +%s)" -lt "$(date -d '2 days ago' +%s)" ]; then
+            echo "::error::perf-collect.yml last ran at $created, over 2 days ago: $url"
+            exit 1
+          fi
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::perf-collect.yml's last scheduled run ($created) ended in $conclusion: $url"
+            exit 1
+          fi
+          echo "perf-collect.yml last ran at $created: $url"
 
       - name: Fetch the last-ran index
         run: |
