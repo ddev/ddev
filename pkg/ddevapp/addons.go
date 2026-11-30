@@ -755,7 +755,7 @@ func getAddonRegistryWithFallback() (*types.AddonData, error) {
 		fileInfo, statErr := os.Stat(cacheFile)
 		if statErr == nil {
 			updateInterval := globalconfig.DdevGlobalConfig.RemoteConfig.UpdateInterval
-			if updateInterval == 0 {
+			if updateInterval <= 0 {
 				updateInterval = 24 // Default to 24 hours if not set
 			}
 			staleTime := time.Duration(updateInterval) * time.Hour
