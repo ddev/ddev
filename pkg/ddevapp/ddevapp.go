@@ -1787,6 +1787,15 @@ func (app *DdevApp) start(o StartOptions) error {
 				return fmt.Errorf("unable to create new Mutagen Docker volume %s: %v", GetMutagenVolumeName(app), err)
 			}
 		}
+	} else if dockerutil.VolumeExists(GetMutagenVolumeName(app)) && MutagenSyncExists(app) {
+		// A session left over from before a switch to performance_mode none would keep
+		// syncing the project directory onto itself, see https://github.com/ddev/ddev/issues/9223
+		// The volume check comes first because 'mutagen sync list' starts the Mutagen daemon.
+		util.Warning("Terminating Mutagen sync session '%s' because Mutagen is no longer enabled for this project", MutagenSyncName(app.Name))
+		err = TerminateMutagenSync(app)
+		if err != nil {
+			util.Warning("Unable to terminate Mutagen sync %s: %v", MutagenSyncName(app.Name), err)
+		}
 	}
 
 	volumesNeeded := []string{"ddev-global-cache"}
@@ -3851,11 +3860,9 @@ func (app *DdevApp) Stop(removeData bool, createSnapshot bool) error {
 
 	// Remove data/database/projectInfo/hosts entry if we need to.
 	if removeData {
-		if app.IsMutagenEnabled() {
-			err = TerminateMutagenSync(app)
-			if err != nil {
-				util.Warning("Unable to terminate Mutagen session %s: %v", MutagenSyncName(app.Name), err)
-			}
+		err = TerminateMutagenSync(app)
+		if err != nil {
+			util.Warning("Unable to terminate Mutagen session %s: %v", MutagenSyncName(app.Name), err)
 		}
 		// Remove .ddev/settings if it exists
 		if fileutil.FileExists(app.GetConfigPath("settings")) {
