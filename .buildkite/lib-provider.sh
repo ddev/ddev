@@ -33,9 +33,23 @@ fi
 # shellcheck source=lib-diag.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib-diag.sh"
 
+# Helper: remove every container in docker context $1 if it answers. Call it
+# before stopping a provider: containers left inside a stopped VM, such as a
+# canceled job's, stay there until a later job of that provider starts it.
+function remove_containers_before_stop {
+  local ids
+  context_is_up "$1" || return 0
+  ids=$(${TIMEOUT} 20s docker --context "$1" ps -aq 2>/dev/null || true)
+  [ -z "${ids}" ] && return 0
+  echo "Removing $(echo "${ids}" | wc -l | tr -d ' ') container(s) in $1 before stopping it:"
+  ${TIMEOUT} 20s docker --context "$1" ps -a --format '  {{.Names}} {{.Image}} {{.Status}}' 2>/dev/null || true
+  echo "${ids}" | xargs ${TIMEOUT} 60s docker --context "$1" rm -f >/dev/null 2>&1 || true
+}
+
 # Helper: stop orbstack synchronously, bounded by TIMEOUT so a hang can't wedge the job.
 function stop_orbstack {
   command -v orb >/dev/null 2>&1 || return 0
+  remove_containers_before_stop orbstack
   echo "Stopping orbstack"
   ${TIMEOUT} 60s orb stop || true
 }
@@ -65,19 +79,24 @@ function stop_provider {
       echo "Not stopping Docker Desktop"
       ;;
     "colima_vz")
+      remove_containers_before_stop colima-vz
       command -v colima >/dev/null 2>&1 && echo "Stopping colima_vz" && (${TIMEOUT} 120s colima stop -f vz || true)
       ;;
     "lima")
+      remove_containers_before_stop lima-lima-vz
       command -v limactl >/dev/null 2>&1 && echo "Stopping lima" && (${TIMEOUT} 120s limactl stop -f lima-vz || true)
       ;;
     "rancher-desktop")
+      remove_containers_before_stop rancher-desktop
       if [ -f ~/.rd/bin/rdctl ]; then echo "Stopping Rancher Desktop" && (${TIMEOUT} 120s ~/.rd/bin/rdctl shutdown || true); fi
       ;;
     "podman-rootless")
+      remove_containers_before_stop podman-rootless
       command -v podman >/dev/null 2>&1 && echo "Stopping podman machine" && (${TIMEOUT} 120s podman machine stop || true)
       ;;
     "socktainer")
       if command -v container >/dev/null 2>&1; then
+        remove_containers_before_stop socktainer
         echo "Stopping socktainer and apple container"
         pkill -x socktainer || true
         ${TIMEOUT} 60s container system stop || true
