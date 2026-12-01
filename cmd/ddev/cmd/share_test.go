@@ -142,7 +142,7 @@ poll:
 		require.Contains(t, stdoutOutput, "ngrok")
 	}
 	if !nodeps.IsWindows() {
-		require.Contains(t, stdoutOutput, "Stopping tunnel", "ddev share should handle SIGTERM by stopping the tunnel")
+		require.Contains(t, stdoutOutput, "Stopping provider", "ddev share should handle SIGTERM by stopping the provider")
 	}
 }
 
@@ -243,7 +243,7 @@ poll:
 	require.Contains(t, stdoutOutput, "trycloudflare.com",
 		"tunnel URL does not contain trycloudflare.com; stderr output:\n%s", stderrOutput)
 	if !nodeps.IsWindows() {
-		require.Contains(t, stdoutOutput, "Stopping tunnel", "ddev share should handle SIGTERM by stopping the tunnel")
+		require.Contains(t, stdoutOutput, "Stopping provider", "ddev share should handle SIGTERM by stopping the provider")
 	}
 }
 
@@ -487,6 +487,71 @@ sleep 2
 		require.Contains(t, stdoutOutput, "with args: --custom-flag value123",
 			"Provider should receive DDEV_SHARE_ARGS from --provider-args flag")
 		require.Contains(t, stdoutOutput, "Tunnel URL:")
+	})
+
+	t.Run("ProviderSignalCleanup", func(t *testing.T) {
+		exitCleanup := `trap 'touch cleanup-marker; kill "$PID" 2>/dev/null || true' EXIT`
+		for _, tc := range []struct {
+			name            string
+			trap            string
+			signal          os.Signal
+			secondInterrupt bool
+		}{
+			{name: "EXIT cleanup", trap: exitCleanup, signal: os.Interrupt},
+			{name: "TERM cleanup exits 143", trap: `trap 'touch cleanup-marker; exit 143' TERM`, signal: os.Interrupt},
+			{name: "terminal closed", trap: exitCleanup, signal: syscall.SIGHUP},
+			{name: "second interrupt", trap: `trap '' TERM`, signal: os.Interrupt, secondInterrupt: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				marker := filepath.Join(site.Dir, "cleanup-marker")
+				mockPath := filepath.Join(site.Dir, ".ddev", "share-providers", "signal-cleanup-test.sh")
+				script := "#!/usr/bin/env bash\n" + tc.trap + "\nsleep 100 &\nPID=$!\necho https://signal-test.example.com\nwait $PID\n"
+				require.NoError(t, os.WriteFile(mockPath, []byte(script), 0755))
+				t.Cleanup(func() { _ = os.Remove(mockPath); _ = os.Remove(marker) })
+				cmd := exec.Command(DdevBin, "share", "--provider=signal-cleanup-test")
+				var stdoutBuf, stderrBuf syncBuffer
+				cmd.Stdout, cmd.Stderr = &stdoutBuf, &stderrBuf
+				exited := startCmd(t, cmd)
+				t.Cleanup(func() { _ = pKill(cmd); <-exited })
+				require.NoError(t, waitForContent(&stdoutBuf, "Tunnel URL:", exited, 30*time.Second))
+				require.NoError(t, cmd.Process.Signal(tc.signal))
+				require.NoError(t, waitForContent(&stdoutBuf, "Stopping provider", exited, 5*time.Second))
+				if tc.secondInterrupt {
+					require.NoError(t, cmd.Process.Signal(os.Interrupt))
+				}
+				select {
+				case <-exited:
+				case <-time.After(5 * time.Second):
+					t.Fatal("provider did not stop promptly")
+				}
+				require.True(t, cmd.ProcessState.Success(), "stdout=%s stderr=%s", stdoutBuf.String(), stderrBuf.String())
+				require.Contains(t, stdoutBuf.String(), "Provider 'signal-cleanup-test' stopped")
+				if !tc.secondInterrupt {
+					require.FileExists(t, marker)
+				}
+			})
+		}
+	})
+
+	t.Run("ProviderFailureReported", func(t *testing.T) {
+		mockPath := filepath.Join(site.Dir, ".ddev", "share-providers", "failure-test.sh")
+		require.NoError(t, os.WriteFile(mockPath, []byte("#!/usr/bin/env bash\necho https://failure-test.example.com\nexit 17\n"), 0755))
+		t.Cleanup(func() { _ = os.Remove(mockPath) })
+		out, err := exec.Command(DdevBin, "share", "--provider=failure-test").CombinedOutput()
+		require.Error(t, err)
+		require.Equal(t, 17, err.(*exec.ExitError).ExitCode())
+		require.Contains(t, string(out), "Provider 'failure-test' exited with code 17")
+	})
+
+	t.Run("InvalidURLKilledAtOnce", func(t *testing.T) {
+		mockPath := filepath.Join(site.Dir, ".ddev", "share-providers", "invalid-url-test.sh")
+		require.NoError(t, os.WriteFile(mockPath, []byte("#!/usr/bin/env bash\ntrap '' TERM\necho Starting\nsleep 100\n"), 0755))
+		t.Cleanup(func() { _ = os.Remove(mockPath) })
+		started := time.Now()
+		out, err := exec.Command(DdevBin, "share", "--provider=invalid-url-test").CombinedOutput()
+		require.Error(t, err)
+		require.Contains(t, string(out), "Provider 'invalid-url-test' output invalid URL: Starting")
+		require.Less(t, time.Since(started), 10*time.Second)
 	})
 
 	t.Run("ProviderExitReported", func(t *testing.T) {

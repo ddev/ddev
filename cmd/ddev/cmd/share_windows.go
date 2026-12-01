@@ -23,3 +23,8 @@ func killProcessTree(cmd *exec.Cmd) {
 		}
 	}
 }
+
+// askProviderToStop does nothing on Windows, because the console already
+// sends Ctrl+C, or the close event, to every process attached to it.
+func askProviderToStop(_ *exec.Cmd) {
+}

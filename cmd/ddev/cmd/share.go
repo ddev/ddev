@@ -16,6 +16,7 @@ import (
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/interrupt"
+	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/output"
 	"github.com/ddev/ddev/pkg/util"
 	"github.com/spf13/cobra"
@@ -120,10 +121,14 @@ ddev share myproject`,
 		providerCmd.Stderr = os.Stderr
 		setProcessGroupAttr(providerCmd)
 
-		// Set up signal handling for SIGINT/SIGTERM
+		// Closing the terminal sends SIGHUP, which must stop the tunnel too
 		sigChan := make(chan os.Signal, 1)
-		signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
-		releaseInterrupt := interrupt.Delegate(os.Interrupt, syscall.SIGTERM)
+		sigs := []os.Signal{os.Interrupt, syscall.SIGTERM}
+		if !signal.Ignored(syscall.SIGHUP) {
+			sigs = append(sigs, syscall.SIGHUP)
+		}
+		signal.Notify(sigChan, sigs...)
+		releaseInterrupt := interrupt.Delegate(sigs...)
 		defer releaseInterrupt()
 
 		// Start provider
@@ -135,6 +140,11 @@ ddev share myproject`,
 		// Close write end immediately after Start - child has its own copy
 		// This ensures reader sees EOF when child exits (fixes hang on provider failure)
 		_ = stdoutWriter.Close()
+
+		done := make(chan error, 1)
+		go func() {
+			done <- providerCmd.Wait()
+		}()
 
 		// Capture URL from first line of stdout
 		urlChan := make(chan string, 1)
@@ -149,6 +159,12 @@ ddev share myproject`,
 			_, _ = io.Copy(io.Discard, stdoutReader)
 		}()
 
+		stop := func() {
+			util.Success("Stopping provider '%s'... (press Ctrl+C to force)", providerName)
+			_ = stopProvider(providerCmd, done, sigChan, providerStopTimeout)
+			util.Success("Provider '%s' stopped", providerName)
+		}
+
 		// Wait for URL with timeout
 		var shareURL string
 		select {
@@ -159,7 +175,7 @@ ddev share myproject`,
 			}
 		case <-sigChan:
 			// Signal received before URL captured
-			killProcessTree(providerCmd)
+			stop()
 			util.Failed("Interrupted before tunnel URL was established")
 		case <-time.After(60 * time.Second):
 			killProcessTree(providerCmd)
@@ -190,22 +206,25 @@ ddev share myproject`,
 		}
 
 		// Wait for either provider to exit or signal to be received
-		done := make(chan error, 1)
-		go func() {
-			done <- providerCmd.Wait()
-		}()
-
 		select {
 		case err = <-done:
-			// ngrok and cloudflared exit 0 when killed, so a clean exit still means the
-			// tunnel is gone; a non-zero exit is reported with its code below
-			if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() == -1 {
-				util.Warning("Share provider '%s' exited, so the tunnel is closed", providerName)
+			// On Windows the console sends Ctrl+C to the provider too, so both
+			// can be ready here; a requested stop is not a failure
+			select {
+			case <-sigChan:
+				util.Success("Provider '%s' stopped", providerName)
+				err = nil
+			default:
+				// ngrok and cloudflared exit 0 when killed, so a clean exit still means the
+				// tunnel is gone; a non-zero exit is reported with its code below
+				if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() == -1 {
+					util.Warning("Share provider '%s' exited, so the tunnel is closed", providerName)
+				}
 			}
 		case <-sigChan:
-			util.Success("Stopping tunnel (provider '%s')...", providerName)
-			killProcessTree(providerCmd)
-			err = <-done
+			// The provider's exit status after a requested stop is not a failure
+			stop()
+			err = nil
 		}
 
 		// Process post-share hooks
@@ -227,6 +246,37 @@ ddev share myproject`,
 
 		os.Exit(0)
 	},
+}
+
+// providerStopTimeout is how long a provider gets to clean up, for example
+// to delete its remote tunnel, before it is killed.
+const providerStopTimeout = 15 * time.Second
+
+// stopProvider asks the provider to stop and returns its exit error once it
+// has exited. Another Ctrl+C or the timeout ends the wait, and whatever is
+// left of the provider's process tree is killed.
+func stopProvider(cmd *exec.Cmd, done <-chan error, signals <-chan os.Signal, timeout time.Duration) error {
+	askProviderToStop(cmd)
+	deadline := time.After(timeout)
+	for {
+		select {
+		case err := <-done:
+			// A child that ignores the signal can outlive the provider. On
+			// Windows, taskkill can no longer find it, and the PID may be reused.
+			if !nodeps.IsWindows() {
+				killProcessTree(cmd)
+			}
+			return err
+		case sig := <-signals:
+			// The shell and the kernel both send SIGHUP when the terminal closes
+			if sig != os.Interrupt {
+				continue
+			}
+		case <-deadline:
+		}
+		killProcessTree(cmd)
+		return <-done
+	}
 }
 
 // printQRCode prints target as a QR code for scanning with a phone, using

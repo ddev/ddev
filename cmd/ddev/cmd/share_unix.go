@@ -21,3 +21,12 @@ func killProcessTree(cmd *exec.Cmd) {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
 }
+
+// askProviderToStop sends SIGTERM to the provider's process group. SIGINT
+// would not reach a tunnel the script started with &, because a script's
+// background jobs ignore it.
+func askProviderToStop(cmd *exec.Cmd) {
+	if cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+	}
+}
