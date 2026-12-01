@@ -105,6 +105,12 @@ func TestFixupComposeYamlDdevConfigVolume(t *testing.T) {
 		{Type: composeTypes.VolumeTypeBind, Source: app.AppConfDir() + "/", Target: "/mnt/rw"},
 		{Type: composeTypes.VolumeTypeBind, Source: filepath.Join(app.AppConfDir(), "varnish"), Target: "/etc/varnish"},
 	}
+	expectedBinds := slices.Clone(binds)
+	if dockerutil.IsSELinux() {
+		for i := range expectedBinds {
+			expectedBinds[i].Bind = &composeTypes.ServiceVolumeBind{SELinux: composeTypes.SELinuxShared, CreateHostPath: true}
+		}
+	}
 	for _, noBindMounts := range []bool{false, true} {
 		globalconfig.DdevGlobalConfig.NoBindMounts = noBindMounts
 		project := &composeTypes.Project{
@@ -123,13 +129,13 @@ func TestFixupComposeYamlDdevConfigVolume(t *testing.T) {
 
 		volumes := project.Services["addon"].Volumes
 		if !noBindMounts {
-			require.Equal(t, binds, volumes)
+			require.Equal(t, expectedBinds, volumes)
 			continue
 		}
 		require.Equal(t, []composeTypes.ServiceVolumeConfig{
 			{Type: composeTypes.VolumeTypeVolume, Source: "ddev-config", Target: "/mnt/ddev_config", ReadOnly: true},
 			{Type: composeTypes.VolumeTypeVolume, Source: "ddev-config", Target: "/mnt/rw"},
-			binds[2],
+			expectedBinds[2],
 		}, volumes)
 		require.Equal(t, []string{"addon: " + binds[2].Source + ":/etc/varnish"}, composeBindMounts(project))
 	}
