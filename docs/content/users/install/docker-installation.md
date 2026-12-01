@@ -152,7 +152,7 @@ You’ll need a Docker provider on your system before you can [install DDEV](dde
     === "Apple Container (experimental)"
 
         !!!warning "Experimental"
-            Support for Apple Container is experimental and incomplete. Use it to try DDEV on Apple's runtime, not for day-to-day work. Progress is tracked in [ddev/ddev#7372](https://github.com/ddev/ddev/issues/7372).
+            Support for Apple Container is a work in progress. Apple Container has never tried to be compatible with Docker, and Socktainer's implementation of an API continues to improve.
 
         [Apple Container](https://github.com/apple/container) is Apple's open-source container runtime, which runs each container in its own lightweight VM. DDEV talks to it through [socktainer](https://github.com/socktainer/socktainer), which provides a Docker-compatible API in front of it. Apple Container requires macOS 26 or later on Apple silicon.
 
@@ -177,7 +177,7 @@ You’ll need a Docker provider on your system before you can [install DDEV](dde
 
         The first `container system start` offers to install a Linux kernel; accept it. The service starts socktainer now and again at each login, and restarts it if it exits.
 
-        The service listens on `/opt/homebrew/var/run/socktainer/.socktainer/container.sock`, not on `~/.socktainer/container.sock`, and the `socktainer` Docker context it creates is not in your own `~/.docker`. Create the context yourself and point the Docker CLI at it:
+        The service listens on `/opt/homebrew/var/run/socktainer/.socktainer/container.sock`, and the `socktainer` Docker context it creates is not in your own `~/.docker`. Create the context yourself and point the Docker CLI at it:
 
         ```bash
         docker context create socktainer --docker host=unix:///opt/homebrew/var/run/socktainer/.socktainer/container.sock
