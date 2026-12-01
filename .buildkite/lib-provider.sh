@@ -18,7 +18,13 @@
 PROVIDER_EXCLUSIVE=${PROVIDER_EXCLUSIVE:-false}
 
 # Docker contexts of the macOS providers that can share a testbot.
-MACOS_PROVIDER_CONTEXTS="colima-vz lima-lima-vz desktop-linux orbstack rancher-desktop podman-rootless socktainer"
+MACOS_PROVIDER_CONTEXTS="colima-vz lima-lima-vz desktop-linux orbstack rancher-desktop podman-rootless socktainer kiri"
+
+# Kiri links its CLI into ~/.kiri/bin and adds that to PATH only in shell rc
+# files, which the Buildkite agent doesn't read.
+if [ -d "$HOME/.kiri/bin" ]; then
+  export PATH="$PATH:$HOME/.kiri/bin"
+fi
 
 # Find a suitable timeout command for reliability and readability
 if command -v gtimeout >/dev/null 2>&1; then
@@ -63,6 +69,32 @@ function start_orbstack {
   ${TIMEOUT} 60s orb start || true
 }
 
+# Helper: stop Kiri. Kiri has no stop command; the Homebrew app runs its
+# daemon as the LaunchAgent dev.kiri.daemon, so unload that, and kill a
+# daemon started some other way (`kiri daemon` by hand).
+function stop_kiri {
+  command -v kiri >/dev/null 2>&1 || return 0
+  echo "Stopping kiri"
+  ${TIMEOUT} 30s launchctl bootout "gui/$(id -u)/dev.kiri.daemon" >/dev/null 2>&1 || true
+  pkill -f "kiri daemon" || true
+}
+
+# Helper: start Kiri, and wait up to 2 minutes for its docker context to answer.
+# `kiri start` does what Start in the window does; opening the app starts it
+# when the LaunchAgent was unloaded.
+function start_kiri {
+  local i
+  echo "Starting kiri"
+  ${TIMEOUT} 60s kiri start || true
+  context_is_up kiri && return 0
+  open -a Kiri || true
+  for i in {1..60}; do
+    context_is_up kiri && return 0
+    echo "Waiting for kiri: $i"
+    sleep 2
+  done
+}
+
 # Helper: succeed if the daemon behind docker context $1 answers.
 function context_is_up {
   ${TIMEOUT} 20s docker --context "$1" ps >/dev/null 2>&1
@@ -102,6 +134,9 @@ function stop_provider {
         ${TIMEOUT} 60s container system stop || true
       fi
       ;;
+    "kiri")
+      stop_kiri
+      ;;
   esac
   return 0
 }
@@ -113,6 +148,7 @@ function stop_provider {
 # an ssh mux process whose command line names its colima-vz directory.
 function provider_of_command {
   case "$1" in
+    *Kiri.app/* | *"kiri daemon"*) echo "kiri" ;;
     *"Rancher Desktop"* | *rancher-desktop*) echo "rancher-desktop" ;;
     *colima*) echo "colima_vz" ;;
     *limactl*lima-vz* | */.lima/lima-vz/*) echo "lima" ;;
@@ -148,9 +184,11 @@ function own_router_ports {
 }
 
 # Ports that providers listen on with no containers: colima's DNS, Rancher
-# Desktop's 6107/6109 and OrbStack's 32222. Their other idle listeners, such as
-# SSH forwards, use the ephemeral range from 49152, which DDEV doesn't use.
-PROVIDER_IDLE_PORTS="53 6107 6109 32222"
+# Desktop's 6107/6109, OrbStack's 32222, and Kiri's local-domain routers once
+# provider_bringup has moved them to 38080/38443. Their other idle listeners,
+# such as SSH forwards, use the ephemeral range from 49152, which DDEV doesn't use.
+KIRI_DOMAIN_PORTS="38080 38443"
+PROVIDER_IDLE_PORTS="53 6107 6109 32222 ${KIRI_DOMAIN_PORTS}"
 
 # Helper: print the problems that would make tests run on substitute ports:
 # another provider listening on a port that DDEV may use, or a busy router port
@@ -443,6 +481,23 @@ function provider_bringup {
         fi
         ;;
 
+      "kiri")
+        export DOCKER_CONTEXT=kiri
+        context_is_up "${DOCKER_CONTEXT}" || start_kiri
+        # Kiri's local domains (http://<name>.kiri.local) listen on *:80 and
+        # *:443 by default. Move them, so the port check below and the DDEV
+        # router find 80/443 free. Kiri hands its domain port to a container
+        # that asks for it, but the port check runs before any container does.
+        # The setting persists, so jobs for other providers don't see them either.
+        read -r kiri_http kiri_https <<<"${KIRI_DOMAIN_PORTS}"
+        ${TIMEOUT} 30s kiri domains set --http "${kiri_http}" --https "${kiri_https}" || true
+
+        if ! try_cleanup_containers_native; then
+          echo "ERROR: Containers remain after kiri start; aborting" >&2
+          exit 1
+        fi
+        ;;
+
       *)
         echo "no DOCKER_TYPE specified, exiting" && exit 10
         ;;
@@ -519,7 +574,7 @@ function provider_shutdown {
   # Apple container runs each container as its own launchd service, so a
   # socktainer job killed before its cleanup leaves a ddev-router holding host
   # ports. Stop it first, because a canceled job may not get further.
-  for provider in socktainer orbstack docker-desktop colima_vz lima rancher-desktop podman-rootless; do
+  for provider in socktainer kiri orbstack docker-desktop colima_vz lima rancher-desktop podman-rootless; do
     stop_provider "${provider}"
   done
   restore_resting_provider

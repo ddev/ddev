@@ -69,6 +69,10 @@ func TestCmdExecTerminalChild(t *testing.T) {
 			} else {
 				require.ErrorContains(t, err, tc.wantErr, "output=%s", out.String())
 			}
+			// Kiri also writes a failed exec start to the exec's stderr.
+			if tc.wantErr != "" && dockerutil.IsKiri() {
+				return
+			}
 			require.Equal(t, tc.wantOut, out.String())
 		})
 	}

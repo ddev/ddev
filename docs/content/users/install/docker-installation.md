@@ -11,6 +11,7 @@ You’ll need a Docker provider on your system before you can [install DDEV](dde
     * **Docker** (recommended) - The best-tested option. Install OrbStack, Lima, Docker Desktop, Rancher Desktop, or Colima.
     * **Podman rootless** - Rootless by default; a good fit where Docker is forbidden. Can't use the default ports 80/443, so DDEV must be configured to use unprivileged ports.
     * **Apple Container** (experimental) - Apple's own runtime, through socktainer. Incomplete; for trying it out only.
+    * **Kiri** (experimental) - A small, fast runtime that serves the Docker API. New; for trying it out.
 
     === "Docker"
 
@@ -241,6 +242,48 @@ You’ll need a Docker provider on your system before you can [install DDEV](dde
         ```
 
         macOS starts a new `InternetSharing` on demand. Run `ddev poweroff` after socktainer is back.
+
+    === "Kiri (experimental)"
+
+        !!!warning "Experimental"
+            Support for Kiri is experimental. It has been tested on macOS on Apple silicon with Kiri 0.3.0, but not on Intel Macs, Linux, or Windows. Use it to try DDEV on Kiri, and keep another provider installed for day-to-day work.
+
+        [Kiri](https://github.com/libracoder/kiri) is a small container runtime that serves the Docker Engine API, so the `docker` CLI, Compose, and buildx work with it. On macOS it runs your containers in one small Linux VM, which sleeps when idle. `ddev version` shows `docker-platform kiri` when Kiri is the active provider.
+
+        ### Install Kiri
+
+        Kiri 0.3.0 or later is required; earlier versions can't start a DDEV project. Install it with Homebrew:
+
+        ```bash
+        brew install --cask libracoder/kiri/kiri
+        ```
+
+        If you don't have the `docker` client (if `docker help` fails), install it and the [buildx plugin](#docker-buildx) with `brew install docker docker-buildx`.
+
+        ### Start Kiri
+
+        Open the Kiri app. The first time it runs, it creates the `kiri` Docker context. Then point the Docker CLI at it:
+
+        ```bash
+        open -a Kiri
+        docker context use kiri
+        docker ps
+        ```
+
+        `kiri --version` shows the installed version. Kiri updates itself; if a new release stops DDEV from working, report it in the [DDEV issue queue](https://github.com/ddev/ddev/issues) and include the output of `kiri --version` and `kiri doctor`.
+
+        !!!warning "Run `ddev poweroff` before switching providers"
+            Run `ddev poweroff` before you quit Kiri, and before switching to another Docker context. A router left running keeps its ports bound.
+
+        ### Ports
+
+        DDEV works with its default router ports 80 and 443 on Kiri. Kiri listens on all interfaces (`*:80` in `lsof`) but serves only connections from your Mac itself; a connection from another computer is reset.
+
+        Kiri's own local domains (`http://<name>.kiri.local`) also use ports 80 and 443. If `ddev start` reports that a router port is in use by Kiri, move Kiri's domains to other ports:
+
+        ```bash
+        kiri domains set --http 38080 --https 38443
+        ```
 
 === "Linux"
 

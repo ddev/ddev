@@ -88,6 +88,15 @@ func IsOrbStack() bool {
 	return false
 }
 
+// IsKiri detects if running on Kiri (https://github.com/libracoder/kiri)
+func IsKiri() bool {
+	info, err := GetDockerClientInfo()
+	if err != nil {
+		return false
+	}
+	return strings.HasPrefix(info.OperatingSystem, "Kiri")
+}
+
 // IsPodman detects if running on Podman (either rootless or root)
 func IsPodman() bool {
 	serverVersion, err := GetServerVersion()
