@@ -85,10 +85,9 @@ func MutagenSyncName(name string) string {
 
 // TerminateMutagenSync destroys a Mutagen sync session
 // It is not an error if the sync session does not exist
+// It doesn't check IsMutagenEnabled(), so it also removes a session left over
+// from before a switch to performance_mode none
 func TerminateMutagenSync(app *DdevApp) error {
-	if !app.IsMutagenEnabled() {
-		return nil
-	}
 	syncName := MutagenSyncName(app.Name)
 	if MutagenSyncExists(app) {
 		_, err := exec.RunHostCommand(globalconfig.GetMutagenPath(), "sync", "terminate", syncName)

@@ -322,6 +322,80 @@ func TestMutagenConfigChange(t *testing.T) {
 	util.Debug("origSyncID=%s afterRestartSyncID=%s afterChangeSyncID=%s", origSyncID, afterRestartSyncID, afterChangeSyncID)
 }
 
+// TestMutagenSwitchToNone checks that no Mutagen sync session survives a switch
+// from performance_mode mutagen to none, see https://github.com/ddev/ddev/issues/9223
+func TestMutagenSwitchToNone(t *testing.T) {
+	if nodeps.IsWindows() {
+		t.Skip("TestMutagenSwitchToNone takes way too long on Windows, skipping")
+	}
+	testcommon.SkipUnlessDefaultEnvironment(t)
+	if globalconfig.DdevGlobalConfig.NoBindMounts {
+		t.Skip("Mutagen can't be disabled with no_bind_mounts, skipping")
+	}
+
+	// Make sure there's not an existing Mutagen running, perhaps in wrong directory
+	_, _ = exec.RunHostCommand("pkill", "mutagen")
+
+	// Make sure this leaves us in the original test directory
+	origDir, _ := os.Getwd()
+
+	site := FullTestSites[slices.IndexFunc(FullTestSites, func(s testcommon.TestSite) bool { return s.Name == "TestPkgCodeigniter4" })]
+	app := &ddevapp.DdevApp{Name: site.Name}
+	_ = app.Stop(true, false)
+	_ = globalconfig.RemoveProjectInfo(site.Name)
+
+	err := site.Prepare()
+	require.NoError(t, err)
+	runTime := util.TimeTrackC(fmt.Sprintf("%s %s", site.Name, t.Name()))
+
+	err = app.Init(site.Dir)
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		runTime()
+		err = os.Chdir(origDir)
+		require.NoError(t, err)
+		err = app.Stop(true, false)
+		require.NoError(t, err)
+		require.False(t, ddevapp.MutagenSyncExists(app))
+		require.False(t, dockerutil.VolumeExists(ddevapp.GetMutagenVolumeName(app)))
+	})
+	t.Cleanup(func() {
+		if t.Failed() {
+			logMutagenDiagnostics(t)
+		}
+	})
+
+	startWithMutagen := func() {
+		t.Helper()
+		app.SetPerformanceMode(types.PerformanceModeMutagen)
+		require.NoError(t, app.WriteConfig())
+		require.NoError(t, app.Start())
+		require.True(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session missing after Start() with performance_mode mutagen")
+	}
+	switchToNone := func() {
+		t.Helper()
+		app.SetPerformanceMode(types.PerformanceModeNone)
+		require.NoError(t, app.WriteConfig())
+	}
+
+	// The documented way to disable Mutagen on a project:
+	// ddev config --performance-mode=none && ddev restart
+	startWithMutagen()
+	switchToNone()
+	err = app.Restart()
+	require.NoError(t, err)
+	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after switching to performance_mode none and restarting")
+
+	err = app.Stop(false, false)
+	require.NoError(t, err)
+	startWithMutagen()
+	switchToNone()
+	err = ddevapp.MutagenReset(app)
+	require.NoError(t, err)
+	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after 'ddev mutagen reset' with performance_mode none")
+}
+
 // TestMutagenDiagnose tests the MutagenDiagnose function
 func TestMutagenDiagnose(t *testing.T) {
 	if nodeps.IsWindows() {
