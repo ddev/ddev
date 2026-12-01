@@ -48,6 +48,11 @@ if [ "${DOCKER_TYPE:-}" = "podman-rootless" ] || [ "${DOCKER_TYPE:-}" = "socktai
   ddev config global --router-http-port=8080 --router-https-port=8443
 fi
 
+# Without this, a provider that doesn't forward published ports fails the
+# leg only at the Drupal install, as a bare connection reset.
+echo "--- Checking that a published port answers from the host"
+bash "$(dirname "$0")/published-port-check.sh"
+
 echo
 echo "buildkite perf run ${BUILDKITE_JOB_ID:-} at $(date) on $(hostname) as USER=${USER:-unknown} for OS=${os:-} DOCKER_TYPE=${DOCKER_TYPE:-notset}"
 echo
