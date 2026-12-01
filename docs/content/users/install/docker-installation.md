@@ -152,7 +152,7 @@ You’ll need a Docker provider on your system before you can [install DDEV](dde
     === "Apple Container (experimental)"
 
         !!!warning "Experimental"
-            Support for Apple Container is experimental and incomplete. Use it to try DDEV on Apple's runtime, not for day-to-day work. Progress is tracked in [ddev/ddev#7372](https://github.com/ddev/ddev/issues/7372).
+            Support for Apple Container is a work in progress. Apple Container has never tried to be compatible with Docker, and Socktainer's implementation of an API continues to improve.
 
         [Apple Container](https://github.com/apple/container) is Apple's open-source container runtime, which runs each container in its own lightweight VM. DDEV talks to it through [socktainer](https://github.com/socktainer/socktainer), which provides a Docker-compatible API in front of it. Apple Container requires macOS 26 or later on Apple silicon.
 
@@ -168,19 +168,28 @@ You’ll need a Docker provider on your system before you can [install DDEV](dde
 
         ### Start Apple Container and socktainer
 
+        Start Apple Container, then run socktainer as a Homebrew service:
+
         ```bash
         container system start
-        socktainer
+        brew services start socktainer
         ```
 
-        The first `container system start` offers to install a Linux kernel; accept it. Leave `socktainer` running in its own terminal tab, or run it in the background with `nohup socktainer >~/socktainer.log 2>&1 &`. socktainer creates the `socktainer` Docker context the first time it runs. Then point the Docker CLI at it:
+        The first `container system start` offers to install a Linux kernel; accept it. The service starts socktainer now and again at each login, and restarts it if it exits.
+
+        The service listens on `/opt/homebrew/var/run/socktainer/.socktainer/container.sock`, and the `socktainer` Docker context it creates is not in your own `~/.docker`. Create the context yourself and point the Docker CLI at it:
 
         ```bash
+        docker context create socktainer --docker host=unix:///opt/homebrew/var/run/socktainer/.socktainer/container.sock
         docker context use socktainer
         docker ps
         ```
 
-        When your computer restarts, you'll need to run `container system start` and `socktainer` again.
+        If `docker context create` reports that `socktainer` already exists, from an earlier run of `socktainer` in a terminal, replace `create` with `update`. Don't set `DOCKER_HOST` as `brew info socktainer` suggests: it overrides `docker context use`, so switching to another Docker provider would stop working.
+
+        When your computer restarts, or after `brew upgrade` updates `container`, run `container system start` again. The socktainer service comes back on its own once Apple Container is running.
+
+        To run socktainer in a terminal instead of as a service, use `HOME=/opt/homebrew/var/run/socktainer socktainer`, so it uses the same socket and the context above keeps working.
 
         The first time you start a project, macOS asks whether `container-runtime-linux` may find and connect to devices on your local network. Click **Allow**: it forwards your project's ports from your Mac into the containers. If you clicked **Don't Allow**, every connection to a project is reset ("Connection reset by peer") and DDEV warns that nothing answers on the router's ports; turn `container-runtime-linux` on in System Settings → Privacy & Security → Local Network.
 
@@ -224,10 +233,11 @@ You’ll need a Docker provider on your system before you can [install DDEV](dde
         If that prints a line every few seconds, macOS's Internet Sharing service has kept a stale network from an earlier Apple Container session, often after a `brew upgrade` or a crash. Restart that service instead of rebooting:
 
         ```bash
-        pkill -f container-apiserver; pkill -f container-network-vmnet; pkill -x socktainer
+        brew services stop socktainer
+        pkill -f container-apiserver; pkill -f container-network-vmnet
         sudo killall InternetSharing
         container system start
-        socktainer
+        brew services start socktainer
         ```
 
         macOS starts a new `InternetSharing` on demand. Run `ddev poweroff` after socktainer is back.

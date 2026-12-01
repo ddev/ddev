@@ -673,6 +673,7 @@ snapshotted
 snapshotting
 socio
 socktainer
+socktainer's
 solr
 somefile
 sql
