@@ -4,6 +4,7 @@ AdditionalConfig
 Adminer
 Andrasch
 Apache
+AppIndicator
 Acquia
 amazee.io
 amazeeio
