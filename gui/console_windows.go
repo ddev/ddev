@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -15,7 +17,13 @@ const createNoWindow = 0x08000000
 // this one instead. The console belongs to a helper that waits on its
 // standard input, so it ends when the app does.
 func shareHiddenConsole() {
-	helper := exec.Command("cmd.exe", "/d", "/c", "pause")
+	// By full path: a PATH without System32 would find no cmd.exe, and each
+	// console program would open a window.
+	cmd := "cmd.exe"
+	if root := os.Getenv("SystemRoot"); root != "" {
+		cmd = filepath.Join(root, "System32", "cmd.exe")
+	}
+	helper := exec.Command(cmd, "/d", "/c", "pause")
 	helper.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow}
 	if _, err := helper.StdinPipe(); err != nil {
 		return

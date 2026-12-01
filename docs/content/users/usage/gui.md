@@ -48,11 +48,11 @@ Run `ddev gui` in a terminal, or start the app as you start any other: from the 
 DDEV_GUI_APP=~/Downloads/DDEV.app ddev gui
 ```
 
-Closing the window keeps the app running in the tray. To show the window again, choose **Open DDEV** in the tray menu, or on Windows and KDE Plasma click the tray icon, which also hides the window again. In GNOME, a click opens the menu. Launching the app again, or running `ddev gui`, also shows its window.
+Closing the window keeps the app running in the tray. To show the window again, choose **Open DDEV** in the tray menu, or on Windows and KDE Plasma click the tray icon, which also hides the window again. In GNOME, a click opens the menu. Launching the app again, or running `ddev gui`, also shows its window. Without a tray, as in GNOME without the AppIndicator extension, closing the window quits the app.
 
 A dot on the tray icon shows what DDEV is doing: yellow while an action runs or a project starts, green while a project runs, and none when all projects are stopped. On macOS the dot is next to the icon in the menu bar.
 
-To quit, choose **Quit DDEV app** in the tray menu. If an action such as a project start is still running, the app asks first, since quitting stops that action.
+To quit, choose **Quit DDEV app** in the tray menu, or in the app's **⋯** menu. If an action such as a project start is still running, the app asks first, since quitting stops that action.
 
 When an action ends while the window is in the background, the app shows a notification. On macOS, builds from pull requests and `make gui` are not signed with DDEV's certificate, and macOS shows no notifications for them.
 
@@ -145,7 +145,7 @@ On Windows, `DDEV_GUI_MODE=native` or `DDEV_GUI_MODE=wsl` overrides step 2.
 
 ## Troubleshooting
 
-If the app cannot start `ddev gui --desktop`, it shows a "DDEV cannot start" dialog with what `ddev` printed:
+If the app cannot start `ddev gui --desktop`, it shows a "DDEV cannot start" dialog with what `ddev` printed, and on Windows it quits when you close the dialog. Common causes:
 
 * `ddev gui` is unknown: the `ddev` the app found is older than the app. [Upgrade DDEV](../install/ddev-upgrade.md).
 * `command not found`, or WSL cannot run `bash`: the WSL2 distro the app used has no DDEV installed, or is not a Linux distro you use, such as `docker-desktop`. Use the Start Menu shortcut, or pass `--wsl-distro` with the right distro.

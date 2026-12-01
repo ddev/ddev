@@ -52,6 +52,9 @@ func TestShow(t *testing.T) {
 	rec = postForm(d, "/api/show", url.Values{"target": {"poweroff"}})
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	require.Equal(t, "poweroff", d.shownTarget())
+	rec = postForm(d, "/api/show", url.Values{"target": {"quit"}})
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	require.Equal(t, "quit", d.shownTarget())
 	rec = postForm(d, "/api/show", url.Values{"target": {"javascript:alert(1)"}})
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 }

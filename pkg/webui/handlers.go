@@ -3,6 +3,7 @@ package webui
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -55,10 +56,11 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 // handleShow asks the window to show About DDEV, a project, or the question
 // before Stop all or Power off, for the GUI app's tray. Pointing the window at a new URL instead would leave WebView2
-// black when the window is shown again.
+// black when the window is shown again. "quit" goes the other way: the
+// page's menu asks the app, which reads the same stream, to quit.
 func (s *Server) handleShow(w http.ResponseWriter, r *http.Request) {
 	target := r.FormValue("target")
-	if !slices.Contains([]string{"about", "stop-all", "poweroff"}, target) && !strings.HasPrefix(target, "project=") {
+	if !slices.Contains([]string{"about", "stop-all", "poweroff", "quit"}, target) && !strings.HasPrefix(target, "project=") {
 		http.Error(w, "unknown target", http.StatusBadRequest)
 		return
 	}
@@ -134,6 +136,9 @@ func (s *Server) handleProjectAction(w http.ResponseWriter, r *http.Request) {
 	case "xdebug-on", "xdebug-off":
 		state := strings.TrimPrefix(action, "xdebug-")
 		s.startJob(w, "Turn Xdebug "+state+" in "+name, name, root, "xdebug", state)
+	case "xhgui-on", "xhgui-off":
+		state := strings.TrimPrefix(action, "xhgui-")
+		s.startJob(w, "Turn XHGui "+state+" in "+name, name, root, "xhgui", state)
 	default:
 		http.NotFound(w, r)
 	}
@@ -226,7 +231,7 @@ func (s *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// The opener only says "exit status 1" when no app handles the
 		// editor's links.
-		if editor != "" {
+		if editor != "" && !errors.Is(err, util.ErrNoOpener) {
 			err = fmt.Errorf("unable to open %s. Is it installed? (%w)", editor, err)
 		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)

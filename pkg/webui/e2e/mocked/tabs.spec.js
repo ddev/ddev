@@ -3,7 +3,7 @@
 const { test, expect, nthPost, reload, detail, running, stopped } = require('./fixtures');
 
 test('toggles Xdebug', async ({ page, backend }) => {
-  const toggle = page.getByRole('switch');
+  const toggle = page.getByRole('switch', { name: /Xdebug/ });
   await expect(toggle).not.toBeChecked();
   await toggle.check();
   expect((await nthPost(backend, 1)).path).toBe('/api/projects/d11/actions/xdebug-on');
@@ -14,7 +14,7 @@ test('toggles Xdebug', async ({ page, backend }) => {
   await expect(toggle).toBeDisabled();
   backend.details.d11.xdebug = 'on';
   backend.endJob(backend.jobs[0].id);
-  await expect(page.locator('.xdebug-switch')).toHaveText(/Xdebug on$/);
+  await expect(page.locator('.xdebug-switch')).toHaveText(/Xdebug on\b/);
   // The job's end and the status event each rebuild the panel; the enabled
   // Stop button shows both have arrived.
   await expect(page.locator('.toolbar').getByRole('button', { name: 'Stop', exact: true })).toBeEnabled();
@@ -23,13 +23,34 @@ test('toggles Xdebug', async ({ page, backend }) => {
   expect((await nthPost(backend, 2)).path).toBe('/api/projects/d11/actions/xdebug-off');
 });
 
+test('toggles XHGui, which only the xhgui XHProf mode offers', async ({ page, backend }) => {
+  const toggle = page.getByRole('switch', { name: /XHGui/ });
+  await expect(page.locator('.xhgui-switch')).toHaveText(/XHGui off\b/);
+  await toggle.check();
+  expect((await nthPost(backend, 1)).path).toBe('/api/projects/d11/actions/xhgui-on');
+  await expect(page.locator('.xhgui-switch')).toContainText('turning on…');
+  await expect(page.locator('.xdebug-switch')).toHaveText(/Xdebug off\b/);
+  backend.details.d11.describe.xhgui_status = 'enabled';
+  backend.details.d11.describe.xhgui_https_url = 'https://d11.ddev.site:8142';
+  backend.endJob(backend.jobs[0].id);
+  await expect(page.locator('.xhgui-switch')).toHaveText(/XHGui on\b/);
+  await expect(page.locator('.toolbar').getByRole('link', { name: 'XHGui' })).toHaveAttribute('href', 'https://d11.ddev.site:8142');
+  await toggle.uncheck();
+  expect((await nthPost(backend, 2)).path).toBe('/api/projects/d11/actions/xhgui-off');
+
+  backend.details.d11.describe.xhprof_mode = 'prepend';
+  await reload(page);
+  await expect(page.locator('.xdebug-switch')).toBeVisible();
+  await expect(toggle).toHaveCount(0);
+});
+
 test('resets the Xdebug switch when its job is refused', async ({ page, backend }) => {
   backend.postReply = () => ({ status: 409, body: 'already running: Stopping all projects' });
-  const toggle = page.getByRole('switch');
+  const toggle = page.getByRole('switch', { name: /Xdebug/ });
   // check() would fail when the switch flips back before it looks.
   await toggle.click();
   await expect(page.locator('#toasts .toast.error')).toHaveText('already running: Stopping all projects');
-  await expect(page.locator('.xdebug-switch')).toHaveText(/Xdebug off$/);
+  await expect(page.locator('.xdebug-switch')).toHaveText(/Xdebug off\b/);
   await expect(toggle).not.toBeChecked();
 });
 
@@ -174,6 +195,20 @@ test('follows logs and stops when leaving the tab', async ({ page, backend }) =>
 
   await page.getByRole('button', { name: 'Overview' }).click();
   await expect.poll(() => backend.logClients.size).toBe(0);
+});
+
+test('a log takes the height the page leaves', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  for (const open of [
+    () => page.getByRole('button', { name: 'Logs', exact: true }).click(),
+    () => page.locator('#nav-shared').click(),
+  ]) {
+    await open();
+    const out = await page.locator('.logs-output').boundingBox();
+    const activity = await page.locator('#activity').boundingBox();
+    // The rest is the page's bottom padding.
+    expect(activity.y - (out.y + out.height)).toBeLessThanOrEqual(30);
+  }
 });
 
 test('the Logs tab links to the shared services', async ({ page }) => {

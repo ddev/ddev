@@ -45,11 +45,18 @@ func (q *quitter) ask(running []string) {
 	// GTK shows nothing for a dialog built off the main thread, so this goes
 	// back to it. shouldQuit has returned by the time the main loop runs it.
 	application.InvokeAsync(func() {
-		d := q.app.Dialog.Question().
-			SetTitle("DDEV is still working").
-			SetMessage("Quitting stops these, which can leave a project half done:\n\n" + strings.Join(running, "\n"))
-		quit := d.AddButton("Quit anyway")
-		wait := d.AddButton("Keep running")
+		msg := "Quitting stops these, which can leave a project half done:\n\n" + strings.Join(running, "\n")
+		quitLabel, waitLabel := "Quit anyway", "Keep running"
+		if runtime.GOOS == "windows" {
+			// Without comctl32 v6, which takes a manifest the app lacks,
+			// Windows shows only Yes and No, and No is the default only
+			// when a button of that name is.
+			msg += "\n\nQuit anyway?"
+			quitLabel, waitLabel = "Yes", "No"
+		}
+		d := q.app.Dialog.Question().SetTitle("DDEV is still working").SetMessage(msg)
+		quit := d.AddButton(quitLabel)
+		wait := d.AddButton(waitLabel)
 		d.SetDefaultButton(wait)
 		d.SetCancelButton(wait)
 		quit.OnClick(func() {

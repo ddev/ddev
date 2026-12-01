@@ -112,10 +112,10 @@ test('manages a project from the dashboard', async ({ page, request }) => {
   });
 
   await test.step('toggle Xdebug', async () => {
-    await runAndWait(page, `Turn Xdebug on in ${name}`, () => page.getByRole('switch').check());
-    await expect(page.locator('.xdebug-switch')).toHaveText(/Xdebug on$/);
-    await runAndWait(page, `Turn Xdebug off in ${name}`, () => page.getByRole('switch').uncheck());
-    await expect(page.locator('.xdebug-switch')).toHaveText(/Xdebug off$/);
+    await runAndWait(page, `Turn Xdebug on in ${name}`, () => page.getByRole('switch', { name: /Xdebug/ }).check());
+    await expect(page.locator('.xdebug-switch')).toHaveText(/Xdebug on\b/);
+    await runAndWait(page, `Turn Xdebug off in ${name}`, () => page.getByRole('switch', { name: /Xdebug/ }).uncheck());
+    await expect(page.locator('.xdebug-switch')).toHaveText(/Xdebug off\b/);
   });
 
   await test.step('snapshot and restore the database', async () => {

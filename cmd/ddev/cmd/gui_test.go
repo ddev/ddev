@@ -28,3 +28,13 @@ func TestLaunchGUIApp(t *testing.T) {
 	require.NoError(t, launchGUIApp(app("hands-off", "exit 0"), "my-project"))
 	require.NoError(t, launchGUIApp(app("runs", "sleep 3"), "my-project"))
 }
+
+// In WSL2 too, an SSH session must not start the Windows app.
+func TestNoDisplaySSH(t *testing.T) {
+	t.Setenv("SSH_CONNECTION", "192.0.2.1 50000 192.0.2.2 22")
+	require.Equal(t, "This is an SSH session", noDisplay())
+	t.Setenv("DDEV_GUI_APP", "")
+	exe, reason := findGUIApp()
+	require.Empty(t, exe)
+	require.Equal(t, "This is an SSH session", reason)
+}

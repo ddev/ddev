@@ -31,14 +31,23 @@ test('Open site on a project row opens the site from the GUI app', async ({ page
   await expect(page.locator('#nav-home')).toHaveClass(/selected/);
 });
 
-test('the ⋯ menu links to the docs and to sponsoring DDEV', async ({ page, backend }) => {
+test('the ⋯ menu links to the docs and to sponsoring DDEV, and quits the app', async ({ page, backend }) => {
   backend.desktop = true;
   await reload(page);
   await page.locator('#btn-more').click();
   const menu = page.locator('.menu');
-  await expect(menu.getByRole('menuitem')).toHaveText(['Refresh', 'DDEV docs', 'Sponsor DDEV', 'About DDEV']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Refresh', 'DDEV docs', 'Sponsor DDEV', 'About DDEV', 'Quit DDEV app']);
   await menu.getByRole('menuitem', { name: 'Sponsor DDEV' }).click();
   expect(await nthPost(backend, 1)).toMatchObject({ path: '/api/open-url', form: { url: 'https://ddev.com/sponsor' } });
+  // The app, which reads the status stream too, quits.
+  await page.locator('#btn-more').click();
+  await page.locator('.menu').getByRole('menuitem', { name: 'Quit DDEV app' }).click();
+  expect(await nthPost(backend, 2)).toMatchObject({ path: '/api/show', form: { target: 'quit' } });
+});
+
+test('a browser tab has no Quit in the ⋯ menu', async ({ page }) => {
+  await page.locator('#btn-more').click();
+  await expect(page.locator('.menu').getByRole('menuitem')).toHaveText(['Refresh', 'DDEV docs', 'Sponsor DDEV', 'About DDEV']);
 });
 
 test('right-click on a link or selected text opens the page menu in the GUI app', async ({ page, backend }) => {

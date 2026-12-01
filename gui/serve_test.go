@@ -49,10 +49,14 @@ func TestArgValue(t *testing.T) {
 func TestReadStatusEvents(t *testing.T) {
 	stream := "event: status\ndata: {\"projects\":[{\"name\":\"d11\",\"status\":\"running\",\"up\":true}],\"version\":\"v1.25.5\"}\n\n" +
 		"event: other\ndata: {\"projects\":[]}\n\n" +
-		"event: status\ndata: {\"error\":\"Docker is not reachable\"}\n\n"
+		"event: show\ndata: \"about\"\n\n" +
+		"event: status\ndata: {\"error\":\"Docker is not reachable\"}\n\n" +
+		"event: show\ndata: \"quit\"\n\n"
 	var got []*serveStatus
-	err := readStatusEvents(strings.NewReader(stream), func(st *serveStatus) { got = append(got, st) })
+	quits := 0
+	err := readStatusEvents(strings.NewReader(stream), func(st *serveStatus) { got = append(got, st) }, func() { quits++ })
 	require.ErrorContains(t, err, "ended")
+	require.Equal(t, 1, quits)
 	require.Len(t, got, 2)
 	require.Equal(t, []project{{Name: "d11", Status: "running", Up: true}}, got[0].Projects)
 	require.Equal(t, "v1.25.5", got[0].Version)

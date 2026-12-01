@@ -23,6 +23,9 @@
   --ansi-4: #0969da; --ansi-5: #8250df; --ansi-6: #1b7c83; --ansi-7: #6e7781;
   --ansi-8: #57606a; --ansi-9: #a40e26; --ansi-10: #1a7f37; --ansi-11: #7d4e00;
   --ansi-12: #0550ae; --ansi-13: #6639ba; --ansi-14: #3192aa; --ansi-15: #8c959f;
+  /* Bright backgrounds are light, since ddev prints black text on them. */
+  --ansi-bg-8: #d0d7de; --ansi-bg-9: #ffcecb; --ansi-bg-10: #aceebb; --ansi-bg-11: #fae17d;
+  --ansi-bg-12: #b6e3ff; --ansi-bg-13: #e0c8ff; --ansi-bg-14: #b3ecf5; --ansi-bg-15: #ffffff;
   --radius: 8px;
   /* The sidebar and the Activity panel's list line up. */
   --side-w: 290px;
@@ -51,6 +54,8 @@
     --ansi-4: #58a6ff; --ansi-5: #bc8cff; --ansi-6: #39c5cf; --ansi-7: #b1bac4;
     --ansi-8: #6e7681; --ansi-9: #ffa198; --ansi-10: #56d364; --ansi-11: #e3b341;
     --ansi-12: #79c0ff; --ansi-13: #d2a8ff; --ansi-14: #56d4dd; --ansi-15: #ffffff;
+    --ansi-bg-8: var(--ansi-8); --ansi-bg-9: var(--ansi-9); --ansi-bg-10: var(--ansi-10); --ansi-bg-11: var(--ansi-11);
+    --ansi-bg-12: var(--ansi-12); --ansi-bg-13: var(--ansi-13); --ansi-bg-14: var(--ansi-14); --ansi-bg-15: var(--ansi-15);
   }
 }
 
@@ -166,7 +171,11 @@ button.pill:hover { border-color: var(--accent); }
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* In a short window the sidebar scrolls as a whole, so its parts don't
+     spill over the Activity panel. */
+  overflow-y: auto;
 }
+.sidebar > * { flex-shrink: 0; }
 .nav { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px 6px; border-bottom: 1px solid var(--border); }
 .nav-home { margin: 0; padding: 7px 10px 7px 34px; border: none; border-radius: 6px; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; position: relative; }
 .nav-home::before { content: ""; position: absolute; left: 11px; top: 50%; width: 16px; height: 16px; margin-top: -8px; background: currentColor; mask: var(--i) center / contain no-repeat; }
@@ -184,8 +193,9 @@ button.pill:hover { border-color: var(--accent); }
   background: var(--bg);
   color: var(--text);
 }
-.chips { display: flex; gap: 6px; margin: 0 10px 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 10px 8px; }
 .chip {
+  white-space: nowrap;
   font: inherit;
   font-size: 12px;
   padding: 2px 10px;
@@ -198,7 +208,8 @@ button.pill:hover { border-color: var(--accent); }
 .chip .chip-count { color: var(--muted); }
 .chip.active { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
 .chip.active .chip-count { color: inherit; }
-.project-list { list-style: none; margin: 0; padding: 0 6px 10px; overflow-y: auto; }
+.project-list { list-style: none; margin: 0; padding: 0 6px 10px; overflow-y: auto; flex-shrink: 1; min-height: 140px; }
+.project-list:empty { min-height: 0; padding: 0; }
 .project-list li {
   padding: 7px 10px;
   border-radius: 6px;
@@ -243,7 +254,7 @@ dialog { max-height: 90vh; overflow: auto; }
 .linkish.link { color: var(--accent); font-weight: inherit; }
 .linkish.link:hover { text-decoration: underline; }
 
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--off); display: inline-block; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--off); display: inline-block; flex-shrink: 0; }
 .dot.running { background: var(--ok); }
 .dot.paused, .dot.starting, .dot.busy { background: var(--warn); }
 .dot.bad { background: var(--bad); }
@@ -291,6 +302,7 @@ dialog { max-height: 90vh; overflow: auto; }
 .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .columns > div { display: grid; gap: 14px; }
 .row-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.row-line + .row-line { margin-top: 10px; }
 .callout { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; margin-bottom: 14px; border: 1px solid var(--border); border-left: 4px solid var(--off); border-radius: var(--radius); background: var(--panel); }
 .callout p { margin: 2px 0 0; color: var(--muted); }
 /* A checkbox drawn as a switch. */
@@ -315,7 +327,7 @@ input.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .news li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 10px 0; }
 .news li + li { border-top: 1px solid var(--border); }
 .news .news-pending { visibility: hidden; }
-.news li:last-child { padding-bottom: 0; }
+.news li:last-child, .news li:has(+ li[hidden]) { padding-bottom: 0; }
 .news .meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; white-space: nowrap; }
 .sponsor-line { margin: 0; }
 .home-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 0; }
@@ -417,6 +429,9 @@ table.grid tr:last-child td { border-bottom: none; }
 .shared-cards.cards { grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); }
 .shared-cards table.kv td { word-break: normal; overflow-wrap: anywhere; }
 .shared-view .logs-output { flex: 1 1 0; height: auto; min-height: 200px; }
+.detail.logs-fill { display: flex; flex-direction: column; }
+.logs-fill .logs-tab { flex: 1 0 auto; display: flex; flex-direction: column; }
+.logs-fill .logs-output { flex: 1 1 0; height: auto; min-height: 200px; }
 .logs-head { margin-top: 20px; }
 .logs-head .section-title { margin: 0 8px 0 0; }
 .ansi-bold { font-weight: 700; }
@@ -447,22 +462,26 @@ table.grid tr:last-child td { border-bottom: none; }
 .ansi-bg-5 { background: var(--ansi-5); }
 .ansi-bg-6 { background: var(--ansi-6); }
 .ansi-bg-7 { background: var(--ansi-7); }
-.ansi-bg-8 { background: var(--ansi-8); }
-.ansi-bg-9 { background: var(--ansi-9); }
-.ansi-bg-10 { background: var(--ansi-10); }
-.ansi-bg-11 { background: var(--ansi-11); }
-.ansi-bg-12 { background: var(--ansi-12); }
-.ansi-bg-13 { background: var(--ansi-13); }
-.ansi-bg-14 { background: var(--ansi-14); }
-.ansi-bg-15 { background: var(--ansi-15); }
+.ansi-bg-8 { background: var(--ansi-bg-8); }
+.ansi-bg-9 { background: var(--ansi-bg-9); }
+.ansi-bg-10 { background: var(--ansi-bg-10); }
+.ansi-bg-11 { background: var(--ansi-bg-11); }
+.ansi-bg-12 { background: var(--ansi-bg-12); }
+.ansi-bg-13 { background: var(--ansi-bg-13); }
+.ansi-bg-14 { background: var(--ansi-bg-14); }
+.ansi-bg-15 { background: var(--ansi-bg-15); }
+/* The dark theme's black is grey, to show on its background. */
+.ansi-fg-0[class*="ansi-bg-"] { color: #0e131b; }
+/* Covers the line gap, so the rows of a box join. */
+.output [class*="ansi-bg-"] { padding-block: .3em; }
 
 .activity { border-top: 1px solid var(--border); background: var(--panel); flex-shrink: 0; }
 .activity-head { display: flex; gap: 14px; align-items: center; padding: 6px 16px; cursor: pointer; user-select: none; }
 #activity-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { width: 8px; height: 8px; margin: 4px 4px 0; border: solid var(--muted); border-width: 1.5px 1.5px 0 0; transform: rotate(-45deg); }
 .activity:not(.collapsed) .chevron { transform: rotate(135deg); margin-top: -4px; }
-/* In a short window the panel leaves most of the height to the page. */
-.activity-body { display: flex; height: min(240px, 35vh); border-top: 1px solid var(--border); }
+/* In a short window the panel, its 39px head included, takes at most 35%. */
+.activity-body { display: flex; height: min(240px, calc(35vh - 39px)); border-top: 1px solid var(--border); }
 .activity.collapsed .activity-body { display: none; }
 .count { background: var(--primary); color: var(--primary-text); border-radius: 999px; padding: 0 7px; font-size: 11px; margin-left: 4px; }
 .count:empty { display: none; }
@@ -471,7 +490,7 @@ table.grid tr:last-child td { border-bottom: none; }
 .job-list li.selected { background: var(--panel-2); }
 .job-list li.empty { color: var(--muted); cursor: default; }
 .activity.collapsed #activity-clear { display: none; }
-.job-list li .when { margin-left: auto; font-size: 11px; color: var(--muted); }
+.job-list li .when { margin-left: auto; font-size: 11px; color: var(--muted); white-space: nowrap; }
 .job-list li .job-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .job-list li .close-btn:disabled { visibility: hidden; }
 .activity .output { flex: 1; }
@@ -507,6 +526,11 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; ma
    with a narrower sidebar. */
 @media (max-width: 900px) {
   :root { --side-w: 230px; }
+  /* The global actions show only their icons, so the top bar keeps one
+     row; their names stay for screen readers, and the tooltips. */
+  .global-actions .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .global-actions .btn .i.lead { margin-right: 0; }
+  .chip { padding: 2px 7px; }
 }
 
 /* One column, in a narrow browser window. The sidebar scrolls as a whole,

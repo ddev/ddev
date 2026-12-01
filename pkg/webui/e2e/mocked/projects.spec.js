@@ -59,7 +59,7 @@ test('shows a running project', async ({ page }) => {
   await expect(detail.getByRole('link', { name: 'https://127.0.0.1:32770' })).toBeVisible();
   await expect(detail.locator('table.kv')).toContainText('mariadb 11.8');
   await expect(detail).toContainText('Mutagen');
-  await expect(detail.getByText('cd /home/me/projects/d11 && ddev ssh')).toBeVisible();
+  await expect(detail.getByText('ddev ssh d11', { exact: true })).toBeVisible();
 });
 
 test('shows a stopped project', async ({ page }) => {
@@ -71,11 +71,24 @@ test('shows a stopped project', async ({ page }) => {
   await expect(toolbar.getByRole('link', { name: 'Mailpit' })).toHaveCount(0);
   await expect(page.locator('.callout')).toContainText('wp is stopped.');
   await expect(page.locator('#detail')).not.toContainText('Mutagen');
-  await expect(page.getByRole('switch')).toBeDisabled();
-  // A path with a space is quoted for the shell.
-  await expect(page.getByText("cd '/home/me/projects/my wp' && ddev ssh")).toBeVisible();
+  await expect(page.getByRole('switch', { name: /Xdebug/ })).toBeDisabled();
+  await expect(page.getByRole('switch', { name: /XHGui/ })).toBeDisabled();
+  await expect(page.getByText('ddev ssh wp', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Database' }).click();
   await expect(page.locator('tr', { hasText: 'From the host' })).toContainText('start the project');
+  // A path with a space is quoted for the shell.
+  await expect(page.getByText("cd '/home/me/projects/my wp' && ddev mysql")).toBeVisible();
+});
+
+// Windows PowerShell 5.1, the Windows default, has no &&.
+test('copied commands for a Windows path use PowerShell syntax', async ({ page, backend }) => {
+  const win = { ...stopped, approot: "C:\\Users\\me\\o'neil site" };
+  backend.setProjects([running, win]);
+  backend.details.wp = detail(win);
+  await page.locator('#project-list li', { hasText: 'wp' }).click();
+  await page.getByRole('button', { name: 'Database' }).click();
+  await expect(page.getByText("cd 'C:\\Users\\me\\o''neil site'; ddev mysql")).toBeVisible();
+  await expect(page.getByText("cd 'C:\\Users\\me\\o''neil site'; ddev export-db --file=db.sql.gz")).toBeVisible();
 });
 
 test('shows services and database details', async ({ page }) => {
@@ -127,23 +140,39 @@ test('shows the empty state', async ({ page, backend }) => {
   await expect(page.locator('#project-empty')).toBeVisible();
 });
 
-test('hides the empty state while Docker is unreachable', async ({ page, backend }) => {
+test('says why the list is empty while Docker is unreachable', async ({ page, backend }) => {
   backend.error = 'Docker is not reachable: connection refused';
   backend.setProjects([]);
   await expect(page.locator('#error-banner')).toBeVisible();
-  await expect(page.locator('#project-empty')).toBeHidden();
+  await expect(page.locator('#project-empty')).toHaveText('Projects show once Docker is reachable.');
   backend.error = '';
   backend.pushStatus();
-  await expect(page.locator('#project-empty')).toBeVisible();
+  await expect(page.locator('#project-empty')).toHaveText('No projects yet. Use “Add” to configure one.');
 });
 
 test('shows the start page until Docker brings back the selected project', async ({ page, backend }) => {
   backend.error = 'Docker is not reachable: connection refused';
   backend.setProjects([]);
   await expect(page.locator('#detail .home')).toBeVisible();
+  await expect(page.locator('.news')).toContainText('DDEV v1.25.6 is out');
+  // The list says why it is empty, and the actions that need Docker wait.
+  await expect(page.locator('#project-empty')).toHaveText('Projects show once Docker is reachable.');
+  await expect(page.locator('#status-chips')).toBeHidden();
+  for (const name of ['Start all', 'Stop all', 'Power off']) await expect(page.getByRole('button', { name })).toBeDisabled();
   backend.error = '';
   backend.setProjects([running, stopped]);
   await expect(page.locator('#detail h1')).toContainText('d11');
+  await expect(page.getByRole('button', { name: 'Start all' })).toBeEnabled();
+});
+
+test('says when the filter or a chip leaves no project', async ({ page }) => {
+  await page.locator('#filter').fill('zzz');
+  await expect(page.locator('#project-empty')).toHaveText('No project matches “zzz”.');
+  await page.locator('#filter').fill('');
+  await expect(page.locator('#project-empty')).toBeHidden();
+  await page.getByRole('button', { name: /^Running/ }).click();
+  await expect(page.locator('#project-list li')).toHaveCount(1);
+  await expect(page.locator('#project-empty')).toBeHidden();
 });
 
 test('shows a detail error', async ({ page, backend }) => {
@@ -217,9 +246,21 @@ test('the smallest app window keeps the sidebar beside the project', async ({ pa
   const detail = await page.locator('#detail').boundingBox();
   expect(side.x + side.width).toBeLessThanOrEqual(detail.x + 1);
   await expect(page.locator('#project-list li', { hasText: 'wp' })).toBeInViewport();
-  // An open Activity panel leaves most of the height to the page.
+  // An open Activity panel, its head included, leaves most of the height to
+  // the page, and the chips above it.
   await page.locator('#activity-toggle').click();
-  expect((await page.locator('#activity-body').boundingBox()).height).toBeLessThanOrEqual(480 * 0.35 + 1);
+  const activity = await page.locator('#activity').boundingBox();
+  expect(activity.height).toBeLessThanOrEqual(480 * 0.35 + 1);
+  const chips = await page.locator('#status-chips').boundingBox();
+  expect(chips.y + chips.height).toBeLessThanOrEqual(activity.y);
+});
+
+test('a chip keeps its label and count on one line', async ({ page }) => {
+  for (const [width, height] of [[800, 600], [720, 480]]) {
+    await page.setViewportSize({ width, height });
+    const heights = await page.locator('#status-chips .chip').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    expect(Math.max(...heights), `chip heights at ${width}x${height}: ${heights}`).toBeLessThan(28);
+  }
 });
 
 test('a narrow browser window stacks the sidebar above the project', async ({ page }) => {

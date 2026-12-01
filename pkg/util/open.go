@@ -1,6 +1,7 @@
 package util
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -10,6 +11,9 @@ import (
 
 	"github.com/ddev/ddev/pkg/nodeps"
 )
+
+// ErrNoOpener is OpenTarget's error on Linux without xdg-open.
+var ErrNoOpener = errors.New("no opener found (install xdg-utils)")
 
 // OpenTarget hands a directory or URL to the OS opener. Editors are reached
 // through their URL schemes, from EditorURL, so no editor command has to be
@@ -24,7 +28,7 @@ func OpenTarget(target string) error {
 		return openOnWSL(target)
 	}
 	if !IsCommandAvailable("xdg-open") {
-		return fmt.Errorf("no opener found (install xdg-utils)")
+		return ErrNoOpener
 	}
 	return exec.Command("xdg-open", target).Run()
 }

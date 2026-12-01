@@ -142,6 +142,8 @@ type serveClient struct {
 
 	// OnJobDone, when set before Follow, is called as each job ends.
 	OnJobDone func(title, project, errText string)
+	// OnQuit, when set before Follow, is called when the page asks to quit.
+	OnQuit func()
 
 	mu      sync.Mutex
 	status  *serveStatus
@@ -307,22 +309,31 @@ func (c *serveClient) stream() error {
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("the status stream answered %s", res.Status)
 	}
-	return readStatusEvents(res.Body, func(st *serveStatus) { c.setStatus(st, nil) })
+	return readStatusEvents(res.Body, func(st *serveStatus) { c.setStatus(st, nil) }, func() {
+		if c.OnQuit != nil {
+			c.OnQuit()
+		}
+	})
 }
 
-// readStatusEvents calls each with every status event in a stream.
-func readStatusEvents(r io.Reader, each func(*serveStatus)) error {
+// readStatusEvents calls each with every status event in a stream, and
+// quit when the page's menu asks the app to quit.
+func readStatusEvents(r io.Reader, each func(*serveStatus), quit func()) error {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	isStatus := false
+	event := ""
 	for scanner.Scan() {
 		line := scanner.Text()
 		if e, ok := strings.CutPrefix(line, "event: "); ok {
-			isStatus = e == "status"
+			event = e
 			continue
 		}
 		data, ok := strings.CutPrefix(line, "data: ")
-		if !ok || !isStatus {
+		if ok && event == "show" && data == `"quit"` {
+			quit()
+			continue
+		}
+		if !ok || event != "status" {
 			continue
 		}
 		var st serveStatus

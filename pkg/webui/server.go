@@ -140,6 +140,11 @@ func (s *Server) StopWithStdin() {
 	}()
 }
 
+// Port is the port the server listens on.
+func (s *Server) Port() int {
+	return s.listener.Addr().(*net.TCPAddr).Port
+}
+
 // URL is the launch URL, which carries the token.
 func (s *Server) URL() string {
 	return fmt.Sprintf("http://%s/?token=%s", s.listener.Addr().String(), s.token)

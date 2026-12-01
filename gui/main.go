@@ -21,6 +21,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -48,7 +49,27 @@ var trayIconColor []byte
 // version is set by the Makefile.
 var version = "dev"
 
+// usage is what --help prints.
+const usage = `Usage: ddev-gui [--project <name>] [--wsl-distro <name>]
+
+The experimental DDEV GUI app. It shows the web UI of "ddev gui --desktop",
+run from the ddev it finds. "ddev gui" starts it with the current project.
+
+  --project <name>      select this project
+  --wsl-distro <name>   on Windows, run ddev in this WSL2 distro
+
+Environment: DDEV_BINARY (the ddev to run), DDEV_GUI_MODE (native or wsl),
+DDEV_GUI_DEBUG=true (log the window's requests).
+
+See https://docs.ddev.com/en/stable/users/usage/gui/`
+
 func main() {
+	for _, a := range os.Args[1:] {
+		if a == "-h" || a == "--help" {
+			fmt.Println(usage)
+			return
+		}
+	}
 	if os.Geteuid() == 0 {
 		log.Fatal("DDEV is not designed to run as root")
 	}
@@ -137,7 +158,6 @@ func main() {
 			}
 			_ = notifier.SendNotification(n)
 		}
-		go srv.Follow()
 	}
 	shutdown := func() {
 		if srv != nil {
@@ -226,29 +246,47 @@ func main() {
 		DisableDefaultSignalHandler: true,
 	})
 	q.app, q.show = app, showWindow
+	if srv != nil {
+		// The page's Quit asks first when a job runs, like the tray's.
+		srv.OnQuit = app.Quit
+		go srv.Follow()
+	}
 	q.handleSignals()
 	followDarkMode(app)
 
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:      "main",
 		Title:     "DDEV",
-		Width:     1280,
-		Height:    820,
+		Width:     windowWidth,
+		Height:    windowHeight,
 		MinWidth:  720,
 		MinHeight: 480,
 		URL:       windowURL,
+		// On Windows the error page would paint black; the dialog says it.
+		Hidden: startErr != nil && runtime.GOOS == "windows",
 	})
 	q.window = window
 	window.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) {
 		lostFocus.Store(time.Now().UnixNano())
 	})
 	// Closing the window keeps the app in the tray, as Docker Desktop does.
+	// Without a tray the app could not be quit, so closing quits it.
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		window.Hide()
 		e.Cancel()
+		if !hasTrayHost() {
+			go app.Quit()
+			return
+		}
+		window.Hide()
 	})
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
 		showWindow()
+	})
+	// Once more when the window first shows, in case the screen was not
+	// known at start; later shows keep the size the user chose.
+	var fitOnce sync.Once
+	window.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
+		fitOnce.Do(func() { fitWindow(app.Screen.GetPrimary(), window) })
 	})
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		fitWindow(app.Screen.GetPrimary(), window)
@@ -256,7 +294,13 @@ func main() {
 			go runSelfTest(srv, st, func() error { return checkTray(window) })
 		}
 		if startErr != nil {
-			app.Dialog.Error().SetTitle("DDEV cannot start").SetMessage(startErr.Error()).Show()
+			d := app.Dialog.Error().SetTitle("DDEV cannot start").SetMessage(startErr.Error())
+			if runtime.GOOS == "windows" {
+				// The hidden window would only paint black in WebView2, so
+				// the dialog is all there is, and OK, its only button, quits.
+				d.AddButton("OK").OnClick(func() { go app.Quit() })
+			}
+			d.Show()
 			return
 		}
 		go watchExit(app, srv, q)
@@ -319,6 +363,9 @@ func startNotifications(notifier *notifications.NotificationService, ask bool) b
 	return true
 }
 
+// The window's size, unless the screen is smaller.
+const windowWidth, windowHeight = 1280, 820
+
 // fitWindow shrinks the window to fit the screen, such as a 1366x768
 // laptop's, where Windows would put its title bar above the screen's edge.
 func fitWindow(s *application.Screen, window *application.WebviewWindow) {
@@ -326,6 +373,11 @@ func fitWindow(s *application.Screen, window *application.WebviewWindow) {
 		return
 	}
 	w, h := window.Size()
+	// The native window may not exist yet; SetSize and Center then apply
+	// when it is created.
+	if w == 0 || h == 0 {
+		w, h = windowWidth, windowHeight
+	}
 	maxW, maxH := s.WorkArea.Width*9/10, s.WorkArea.Height*9/10
 	if w <= maxW && h <= maxH {
 		return
@@ -355,7 +407,7 @@ func errorPage(err error) http.Handler {
 			msg = err.Error()
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = fmt.Fprintf(w, `<!doctype html><title>DDEV</title><body style="font-family:system-ui;margin:2em"><h1>DDEV cannot start</h1><pre style="white-space:pre-wrap">%s</pre></body>`, html.EscapeString(msg))
+		_, _ = fmt.Fprintf(w, `<!doctype html><title>DDEV</title><meta name="color-scheme" content="light dark"><body style="font-family:system-ui;margin:2em"><h1>DDEV cannot start</h1><pre style="white-space:pre-wrap">%s</pre></body>`, html.EscapeString(msg))
 	})
 }
 
@@ -383,7 +435,12 @@ func watchExit(app *application.App, srv *serveClient, q *quitter) {
 	log.Print(msg)
 	application.InvokeAsync(func() {
 		d := app.Dialog.Error().SetTitle("DDEV stopped").SetMessage(msg)
-		d.AddButton("Quit").OnClick(func() {
+		// Windows shows an error with OK only, and runs the button of that name.
+		label := "Quit"
+		if runtime.GOOS == "windows" {
+			label = "OK"
+		}
+		d.AddButton(label).OnClick(func() {
 			q.force.Store(true)
 			go app.Quit()
 		})

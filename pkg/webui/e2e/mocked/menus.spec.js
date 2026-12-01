@@ -66,6 +66,19 @@ test('loads the blog posts once the start page shows, and each hour after', asyn
   await expect(page.locator('.news')).toContainText('Newer post');
 });
 
+test('a short window shows fewer blog posts, so the sponsorship line stays in view', async ({ page, backend }) => {
+  backend.news = Array.from({ length: 5 }, (_, i) => ({ title: `Post ${i + 1}`, link: `https://ddev.com/blog/p${i + 1}`, date: '2026-11-20' }));
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.locator('#nav-home').click();
+  await expect(page.locator('.news')).toContainText('Post 1');
+  await expect(page.locator('.sponsor-line')).toBeInViewport();
+  const shown = await page.locator('.news li:visible').count();
+  expect(shown).toBeGreaterThanOrEqual(1);
+  expect(shown).toBeLessThan(5);
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await expect(page.locator('.news li:visible')).toHaveCount(5);
+});
+
 test('a project row in the sidebar opens, stops or starts it on hover', async ({ page, backend }) => {
   const list = page.locator('#project-list');
   const d11 = list.locator('li', { hasText: 'd11' });
@@ -238,6 +251,20 @@ test('the activity header opens the panel, and finished jobs clear', async ({ pa
   await expect(clear).toBeDisabled();
 });
 
+test('a cut-off Activity title shows in full on hover, and its time keeps one line', async ({ page, backend }) => {
+  await page.setViewportSize({ width: 720, height: 480 });
+  const title = 'Install ddev/ddev-elasticsearch in a-project-with-a-long-name';
+  backend.addJob(title, 'd11');
+  await page.locator('#activity-toggle').click();
+  const row = page.locator('#job-list li', { hasText: 'Install' });
+  await expect(row.locator('.job-name')).toHaveAttribute('title', title);
+  await expect(page.locator('#activity-title .job-title')).toHaveAttribute('title', title);
+  const when = await row.locator('.when').evaluate((e) => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).lineHeight) || 16]);
+  expect(when[0], 'the time takes one line').toBeLessThan(when[1] * 1.5);
+  const dot = await row.locator('.dot').boundingBox();
+  expect(Math.round(dot.width), 'the status dot stays round').toBe(Math.round(dot.height));
+});
+
 test('shows the colors of command output', async ({ page, backend }) => {
   const job = backend.addJob('Start d11', 'd11');
   await expect(page.locator('#activity-title .job-title')).toHaveText('Start d11');
@@ -252,6 +279,30 @@ test('shows the colors of command output', async ({ page, backend }) => {
   backend.endJob(job.id, 'exit status 1');
   await expect(out.locator('.ansi-fg-1')).toHaveText('✗ Failed: exit status 1');
 });
+
+// ddev prints its tip, sponsorship and notice boxes black on bright colors.
+for (const scheme of ['light', 'dark']) {
+  test(`boxes of black text on bright colors are readable in ${scheme} mode`, async ({ page, backend }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    const job = backend.addJob('Start d11', 'd11');
+    backend.jobLines(job.id, [101, 102, 103, 106].map((bg) => `\x1b[${bg};30m BOX ${bg} \x1b[0m`));
+    const boxes = page.locator('#job-output [class*="ansi-bg-"]');
+    await expect(boxes).toHaveCount(4);
+    const ratios = await boxes.evaluateAll((els) => els.map((el) => {
+      const lum = (c) => {
+        const [r, g, b] = c.match(/\d+/g).slice(0, 3).map((v) => {
+          const s = Number(v) / 255;
+          return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const st = getComputedStyle(el);
+      const [a, b] = [lum(st.color), lum(st.backgroundColor)].sort((x, y) => y - x);
+      return Math.round(((a + 0.05) / (b + 0.05)) * 10) / 10;
+    }));
+    for (const r of ratios) expect(r, `contrast of each box: ${ratios.join(', ')}`).toBeGreaterThanOrEqual(4.5);
+  });
+}
 
 test('shows the shared services and follows their logs', async ({ page, backend }) => {
   await expect(page.locator('#status-text')).toHaveText('All services running');

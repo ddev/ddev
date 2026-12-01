@@ -23,9 +23,9 @@ const state = {
   logSource: null,
   desktop: false,
   error: '',
-  // xdebugWanted holds a project's requested Xdebug state until its detail
-  // is reloaded, so the switch does not flip back while the job runs.
-  xdebugWanted: {},
+  // wanted holds a project's requested Xdebug and XHGui states until its
+  // detail is reloaded, so a switch does not flip back while its job runs.
+  wanted: {},
   logService: 'web',
   registry: null,
   types: null,
@@ -238,7 +238,7 @@ let lastShared = '';
 // SSH agent in one pill, which names the first problem.
 function renderStatus() {
   const services = [['Router', state.router], ['SSH agent', state.sshAgent]];
-  const docker = state.error.startsWith('Docker is not reachable') ? 'unreachable' : state.error ? 'error' : 'connected';
+  const docker = dockerUnreachable() ? 'unreachable' : state.error ? 'error' : 'connected';
   let text = 'Connecting…';
   let cls = '';
   if (state.conn === 'lost') {
@@ -255,6 +255,8 @@ function renderStatus() {
     else if (stopped.length === active.length) [text, cls] = ['Services stopped', ''];
     else [text, cls] = [`${stopped[0][0]} stopped`, ''];
   }
+  // Without Docker the global actions could only fail.
+  for (const id of ['btn-start-all', 'btn-stop-all', 'btn-poweroff']) $(id).disabled = !!state.error;
   const el = $('status');
   el.className = 'status-button ' + (cls === 'ok' ? '' : cls);
   el.querySelector('.dot').className = 'dot ' + (cls === 'ok' ? 'running' : cls === 'warn' ? 'paused' : cls);
@@ -415,11 +417,21 @@ function renderProjects() {
   }));
   // A rebuilt list keeps the keyboard focus on its selected item.
   if (focused) (list.querySelector('li.selected') || list.querySelector('li'))?.focus();
-  // An error such as Docker being unreachable empties the list; the banner
-  // explains it, and "No projects yet" would not be true.
+  // An error such as Docker being unreachable empties the list, and the
+  // banner says why; the chips would only count zeros.
+  $('status-chips').classList.toggle('hidden', !!state.error);
   const empty = $('project-empty');
-  empty.textContent = state.loaded ? 'No projects yet. Use “Add” to configure one.' : 'Loading projects…';
-  empty.classList.toggle('hidden', state.projects.length > 0 || !!state.error);
+  empty.textContent = !state.loaded ? 'Loading projects…'
+    : state.error ? (dockerUnreachable() ? 'Projects show once Docker is reachable.' : '')
+      : !state.projects.length ? 'No projects yet. Use “Add” to configure one.'
+        : shown.length ? ''
+          : state.filter ? `No project matches “${state.filter}”.`
+            : state.show === 'up' ? 'No project is running.' : 'Every project is running.';
+  empty.classList.toggle('hidden', !empty.textContent);
+}
+
+function dockerUnreachable() {
+  return state.error.startsWith('Docker is not reachable');
 }
 
 // ---------- project detail ----------
@@ -439,7 +451,7 @@ async function loadDetail() {
     const d = await res.json();
     if (seq !== detailSeq) return;
     state.detail = d;
-    delete state.xdebugWanted[p.name];
+    delete state.wanted[p.name];
   } catch (e) {
     if (seq !== detailSeq) return;
     state.detail = { error: e.message };
@@ -462,12 +474,16 @@ function renderDetail() {
   syncHash();
   const root = $('detail');
   const p = selectedProject();
+  // The log takes the height the page leaves, as the shared view's does.
+  root.classList.toggle('logs-fill', state.view === 'project' && !!p && state.tab === 'logs');
   const running = state.jobs.filter((j) => !j.done).map((j) => [j.id, j.project]);
-  if (state.view === 'home' && !newsRequested) loadNews();
+  // A project gone with Docker leaves the start page in its place.
+  const home = state.view === 'home' || (state.view === 'project' && !p && state.loaded && !state.projects.length);
+  if (home && !newsRequested) loadNews();
   const key = JSON.stringify(state.view === 'home' ? ['home', state.loaded, state.messages, state.news, state.tipIndex, state.projects.map((x) => [x.name, x.status, x.type, x.url]), state.error, running]
       : state.view === 'shared' ? ['shared', state.shared, state.sharedLog]
         : state.view === 'multi' ? ['multi', state.picked, state.projects, running]
-          : p ? [p, state.tab, state.detail, state.xdebugWanted, running] : ['none', state.projects.length, state.messages, state.error]);
+          : p ? [p, state.tab, state.detail, state.wanted, running] : ['none', state.projects.length, state.messages, state.news, state.error]);
   if (key === detailKey && root.childElementCount) return;
   detailKey = key;
   if (state.view !== 'project') {
@@ -633,7 +649,7 @@ function toolbar(p) {
     null,
     { label: 'Copy site URL', disabled: !p.url, run: () => copy(p.url) },
     { label: 'Copy path', run: () => copy(p.approot) },
-    { label: 'Copy the command that opens a shell', run: () => copy(`cd ${shellQuote(p.approot)} && ddev ssh`) },
+    { label: 'Copy the command that opens a shell', run: () => copy(`ddev ssh ${p.name}`) },
     null,
     { label: 'Delete…', danger: true, disabled: busy, run: () => confirmDelete(p) },
   ])));
@@ -658,14 +674,38 @@ function kv(rows) {
     .map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))));
 }
 
+// debugSwitch turns Xdebug or XHGui on or off with `ddev <key> on|off`.
+function debugSwitch(p, key, label, on, running, busy, help) {
+  const wanted = state.wanted[p.name]?.[key];
+  return h('label', { class: `row-line ${key}-switch` },
+    h('span', {}, label + ' ', h('span', { class: 'muted' }, !running ? '(project stopped)'
+      : wanted !== undefined ? (wanted ? 'turning on…' : 'turning off…') : (on ? 'on' : 'off')), ' ', help),
+    h('input', {
+      type: 'checkbox',
+      class: 'toggle',
+      role: 'switch',
+      checked: wanted ?? on,
+      disabled: !running || busy,
+      onchange: async (e) => {
+        state.wanted[p.name] = { ...state.wanted[p.name], [key]: e.target.checked };
+        // The switch's label shows progress, and the Activity panel
+        // would cover it. A failure still shows as a toast.
+        if (!await runJob('/api/projects/' + encodeURIComponent(p.name) + `/actions/${key}-` + (e.target.checked ? 'on' : 'off'), undefined, false)) {
+          // The panel may not rebuild, since its key can match the last one.
+          delete state.wanted[p.name]?.[key];
+          e.target.checked = !e.target.checked;
+          renderDetail();
+        }
+      },
+    }));
+}
+
 function overviewTab(p, d) {
   const desc = d.describe;
   const running = p.status === 'running';
   const busy = !!runningJobFor(p.name);
   const urls = desc.urls || [];
-  const shell = `cd ${shellQuote(p.approot)} && ddev ssh`;
-  const xdebugOn = d.xdebug === 'on';
-  const wanted = state.xdebugWanted[p.name];
+  const shell = `ddev ssh ${p.name}`;
   const config = h('div', { class: 'card' }, h('h3', {}, 'Configuration', helpLink('users/configuration/config/', 'the project configuration')), kv([
     ['PHP', desc.php_version],
     ['Web server', desc.webserver_type],
@@ -684,28 +724,10 @@ function overviewTab(p, d) {
     urls.length
       ? h('ul', { class: 'url-list' }, urls.map((u) => h('li', {}, copyable(u, link(u)))))
       : h('p', { class: 'muted' }, 'No URLs.')) : null;
-  const debugging = h('div', { class: 'card' }, h('h3', {}, 'Debugging', helpLink('users/debugging-profiling/step-debugging/', 'step debugging')),
-    h('label', { class: 'row-line xdebug-switch' },
-      h('span', {}, 'Xdebug ', h('span', { class: 'muted' }, !running ? '(project stopped)'
-        : wanted !== undefined ? (wanted ? 'turning on…' : 'turning off…') : (xdebugOn ? 'on' : 'off'))),
-      h('input', {
-        type: 'checkbox',
-        class: 'toggle',
-        role: 'switch',
-        checked: wanted ?? xdebugOn,
-        disabled: !running || busy,
-        onchange: async (e) => {
-          state.xdebugWanted[p.name] = e.target.checked;
-          // The switch's label shows progress, and the Activity panel
-          // would cover it. A failure still shows as a toast.
-          if (!await runJob('/api/projects/' + encodeURIComponent(p.name) + '/actions/xdebug-' + (e.target.checked ? 'on' : 'off'), undefined, false)) {
-            // The panel may not rebuild, since its key can match the last one.
-            delete state.xdebugWanted[p.name];
-            e.target.checked = !e.target.checked;
-            renderDetail();
-          }
-        },
-      })));
+  const debugging = h('div', { class: 'card' }, h('h3', {}, 'Debugging and profiling'),
+    debugSwitch(p, 'xdebug', 'Xdebug', d.xdebug === 'on', running, busy, helpLink('users/debugging-profiling/step-debugging/', 'step debugging')),
+    // `ddev xhgui` refuses the other XHProf modes.
+    desc.xhprof_mode === 'xhgui' ? debugSwitch(p, 'xhgui', 'XHGui', desc.xhgui_status === 'enabled', running, busy, helpLink('users/debugging-profiling/xhprof-profiling/', 'XHGui profiling')) : null);
   // A stopped project has no URLs; this says why, where they would be.
   const stopped = p.status === 'stopped' ? h('div', { class: 'callout' },
     h('div', {}, h('strong', {}, `${p.name} is stopped.`), h('p', {}, 'Starting it builds its containers and gives it URLs.')),
@@ -716,6 +738,13 @@ function overviewTab(p, d) {
 
 function shellQuote(s) {
   return /^[\w@%+=:,./~-]+$/.test(s) ? s : "'" + s.replaceAll("'", "'\\''") + "'";
+}
+
+// inProject runs cmd in the project's directory. A Windows path gets
+// PowerShell's syntax, since Windows PowerShell 5.1 has no &&.
+function inProject(p, cmd) {
+  if (/^[A-Za-z]:[\\/]/.test(p.approot)) return `cd '${p.approot.replaceAll("'", "''")}'; ${cmd}`;
+  return `cd ${shellQuote(p.approot)} && ${cmd}`;
 }
 
 function servicesTab(p, d) {
@@ -753,9 +782,9 @@ function databaseTab(p, d) {
     ])),
     h('div', { class: 'card' }, h('h3', {}, 'Tools'),
       h('p', { class: 'muted' }, 'Open a database client in a terminal:'),
-      copyable(`cd ${shellQuote(p.approot)} && ${cli}`),
+      copyable(inProject(p, cli)),
       h('p', { class: 'muted' }, 'Export the database:'),
-      copyable(`cd ${shellQuote(p.approot)} && ddev export-db --file=db.sql.gz`)));
+      copyable(inProject(p, 'ddev export-db --file=db.sql.gz'))));
 }
 
 function addonsTab(p, d) {
@@ -859,7 +888,7 @@ function logsTab(p) {
   const out = h('pre', { class: 'output logs-output' });
   const select = dropdown(services.map((s) => [s, s]), state.logService,
     (v) => { state.logService = v; startLogs(p, out); }, { 'aria-label': 'Service' });
-  const view = h('div', {},
+  const view = h('div', { class: 'logs-tab' },
     h('div', { class: 'row' }, 'Service', select,
       h('button', { class: 'btn', onclick: () => startLogs(p, out) }, 'Reconnect'),
       h('button', { class: 'btn', onclick: () => clearOutput(out) }, 'Clear'),
@@ -1084,6 +1113,15 @@ function sponsorLine() {
     h('a', { class: 'doc-link', href: SPONSOR, target: '_blank', rel: 'noopener noreferrer' }, 'Become a sponsor', icon('ext', 'ext')));
 }
 
+// fitNews shows only the blog posts that fit, at least one, so that in a
+// short window the sponsorship line and the links below stay in view.
+function fitNews() {
+  const root = $('detail');
+  const items = [...root.querySelectorAll('.news li')];
+  items.forEach((li) => { li.hidden = false; });
+  for (let i = items.length - 1; i > 0 && root.scrollHeight > root.clientHeight; i--) items[i].hidden = true;
+}
+
 function homeView() {
   const tips = state.messages ? state.messages.tips : [];
   const n = tips.length;
@@ -1094,6 +1132,7 @@ function homeView() {
   const posts = state.news || [];
   const arrow = (label, d, cls) => h('button', { class: 'btn small icon-btn', type: 'button', title: label, 'aria-label': label, onclick: step(d) }, icon('chevron', cls));
   const ext = (href, label) => h('a', { class: 'doc-link', href, target: '_blank', rel: 'noopener noreferrer' }, label, icon('ext', 'ext'));
+  requestAnimationFrame(fitNews);
   return h('div', { class: 'home' },
     h('div', { class: 'detail-head' }, h('div', {},
       h('h1', {}, greeting()),
@@ -1275,7 +1314,8 @@ function renderJobs() {
     title: j.err || '',
   },
   h('span', { class: 'dot ' + (!j.done ? 'busy' : j.err ? 'bad' : 'running') }),
-  h('span', { class: 'job-name' }, j.title),
+  // The row may cut the title short.
+  h('span', { class: 'job-name', title: j.title }, j.title),
   h('span', { class: 'when' }, new Date(j.started).toLocaleTimeString()),
   // A running action has nothing to remove yet, but keeps the space.
   h('button', {
@@ -1320,7 +1360,7 @@ async function removeJob(id) {
 
 function renderJobTitle(j) {
   const [label, cls] = !j.done ? ['running', 'warn'] : j.err ? ['failed', 'bad'] : ['done', 'ok'];
-  $('activity-title').replaceChildren(h('span', { class: 'job-title' }, j.title), ' ', h('span', { class: 'pill ' + cls }, label));
+  $('activity-title').replaceChildren(h('span', { class: 'job-title', title: j.title }, j.title), ' ', h('span', { class: 'pill ' + cls }, label));
 }
 
 function clearJobView() {
@@ -1854,6 +1894,10 @@ function init() {
       toast(err.message, true);
     }
   });
+  // A resized window, or the Activity panel, changes the page's height.
+  // In the next frame: a layout change in the callback itself is a page
+  // error, "ResizeObserver loop completed with undelivered notifications".
+  new ResizeObserver(() => requestAnimationFrame(fitNews)).observe($('detail'));
   $('brand').addEventListener('click', goHome);
   $('nav-home').addEventListener('click', goHome);
   $('nav-shared').addEventListener('click', showShared);
@@ -1870,6 +1914,8 @@ function init() {
     { label: 'Sponsor DDEV', run: () => openURL(SPONSOR) },
     null,
     { label: 'About DDEV', run: showAbout },
+    // A browser tab has no app to quit.
+    ...(state.desktop ? [{ label: 'Quit DDEV app', run: () => post('/api/show', { target: 'quit' }).catch((err) => toast(err.message, true)) }] : []),
   ])));
   $('btn-start-all').addEventListener('click', () => runJob('/api/actions/start-all'));
   $('btn-stop-all').addEventListener('click', async () => {

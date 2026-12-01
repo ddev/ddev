@@ -7,11 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/fileutil"
+	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/interrupt"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/output"
@@ -29,7 +31,7 @@ var GUICmd = &cobra.Command{
 	Short:       "Open the experimental DDEV app, or the web UI in a browser",
 	Long: `Open the experimental DDEV app, a graphical interface with the features of
 'ddev tui': start, stop, and delete projects, follow their logs, manage
-add-ons and snapshots, and toggle Xdebug.
+add-ons and snapshots, and toggle Xdebug and XHGui.
 
 Without the app, or with --browser, the same interface opens in the browser.
 It listens on 127.0.0.1 only. The URL it prints includes an access token;
@@ -88,7 +90,7 @@ func serveGUI(port int, noOpen bool, desktop bool, project string) {
 	// Hooks print to this terminal; the subcommands the web UI runs, such
 	// as start, still run theirs.
 	ddevapp.SkipHooks = true
-	srv, err := webui.New(port)
+	srv, err := newGUIServer(port, desktop)
 	if err != nil {
 		util.Failed("Unable to start the DDEV web UI: %v", err)
 	}
@@ -108,7 +110,13 @@ func serveGUI(port int, noOpen bool, desktop bool, project string) {
 	if project != "" {
 		launch += "#project=" + url.QueryEscape(project)
 	}
-	output.UserOut.Printf("DDEV web UI (experimental) is at\n\n    %s\n\nKeep this URL private: its token gives control of your projects. Press Ctrl+C to stop.", launch)
+	if desktop {
+		// The app reads the URL, and shows the rest of the output if
+		// ddev gui stops, so the banner would only add noise there.
+		output.UserOut.Printf("%s", launch)
+	} else {
+		output.UserOut.Printf("DDEV web UI (experimental) is at\n\n    %s\n\nKeep this URL private: its token gives control of your projects. Press Ctrl+C to stop.", launch)
+	}
 	if !noOpen && noDisplay() == "" {
 		// Some openers wait until the browser exits.
 		go func() {
@@ -120,6 +128,36 @@ func serveGUI(port int, noOpen bool, desktop bool, project string) {
 	if err := srv.Serve(); err != nil {
 		util.Failed("DDEV web UI failed: %v", err)
 	}
+}
+
+// newGUIServer listens on port, or else on the port used last time, so
+// the page keeps its origin, and with it the choices it keeps in
+// localStorage, such as the editor. On Windows the app's window loads the
+// page from this port. A port that is taken gives way to a free one.
+func newGUIServer(port int, desktop bool) (*webui.Server, error) {
+	if port != 0 {
+		return webui.New(port)
+	}
+	name := ".gui-port-browser"
+	if desktop {
+		name = ".gui-port-desktop"
+	}
+	file := filepath.Join(globalconfig.GetGlobalDdevDir(), name)
+	if b, err := os.ReadFile(file); err == nil {
+		if last, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && last > 0 {
+			if srv, err := webui.New(last); err == nil {
+				return srv, nil
+			}
+		}
+	}
+	srv, err := webui.New(0)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(file, []byte(strconv.Itoa(srv.Port())), 0o644); err != nil {
+		util.Debug("Unable to keep the web UI's port: %v", err)
+	}
+	return srv, nil
 }
 
 // findGUIApp returns the DDEV app's executable, or why there is none.
@@ -136,14 +174,14 @@ func findGUIApp() (exe string, reason string) {
 		}
 		return e, ""
 	}
+	if reason := noDisplay(); reason != "" {
+		return "", reason
+	}
 	if nodeps.IsWSL2() {
 		if exe := windowsAppFromWSL2(); exe != "" {
 			return exe, ""
 		}
 		return "", "The DDEV app for Windows, ddev-gui.exe, was not found on the Windows PATH or in %LOCALAPPDATA%\\Programs\\DDEV"
-	}
-	if reason := noDisplay(); reason != "" {
-		return "", reason
 	}
 	dir := ""
 	if self, err := os.Executable(); err == nil {
@@ -179,10 +217,11 @@ func findGUIApp() (exe string, reason string) {
 // noDisplay returns why no window can open here, or "".
 func noDisplay() string {
 	switch {
-	case nodeps.IsWSL2():
-		return ""
 	case os.Getenv("SSH_CONNECTION") != "":
 		return "This is an SSH session"
+	// WSL2 opens Windows apps and browsers, also without WSLg.
+	case nodeps.IsWSL2():
+		return ""
 	case nodeps.IsLinux() && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "":
 		return "There is no graphical session (DISPLAY and WAYLAND_DISPLAY are unset)"
 	}
