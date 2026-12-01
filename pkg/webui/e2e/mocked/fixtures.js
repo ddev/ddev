@@ -87,8 +87,8 @@ const test = base.test.extend({
   },
 });
 
-// reload reloads the page, which opens on the start page, and selects d11
-// again.
+// reload reloads the page, which keeps #project=d11 in its address, and
+// selects d11 again.
 async function reload(page) {
   await page.reload();
   await page.locator('#project-list li', { hasText: 'd11' }).click();

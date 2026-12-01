@@ -123,7 +123,9 @@ func (t *trayMenu) build(projects []project, errText string) *application.Menu {
 	m.Add("Start all").SetEnabled(len(projects) > running).OnClick(t.global("start-all"))
 	// The window asks before these.
 	m.Add("Stop all").SetEnabled(running > 0).OnClick(t.open("stop-all"))
-	m.Add("Power off").OnClick(t.open("poweroff"))
+	// Power off has work to do with no project running, but none without
+	// a ddev to run it.
+	m.Add("Power off").SetEnabled(t.srv != nil).OnClick(t.open("poweroff"))
 	m.AddSeparator()
 	if t.srv != nil {
 		m.Add("About DDEV").OnClick(t.open("about"))

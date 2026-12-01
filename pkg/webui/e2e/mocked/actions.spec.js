@@ -28,6 +28,23 @@ test('streams a job into the activity panel', async ({ page, backend }) => {
   await expect(page.locator('.toolbar').getByRole('button', { name: 'Restart' })).toBeEnabled();
 });
 
+test('a job shows as done when its output ends, before the next status', async ({ page, backend }) => {
+  await page.locator('.toolbar').getByRole('button', { name: 'Restart' }).click();
+  await nthPost(backend, 1);
+  backend.endJob(backend.jobs[0].id, 'exit status 1', { push: false });
+  await expect(page.locator('#activity-title .pill')).toHaveText('failed');
+  await expect(page.locator('#activity-count')).toBeEmpty();
+  await expect(page.locator('.toolbar').getByRole('button', { name: 'Restart' })).toBeEnabled();
+  // A status read before the end does not bring the job back, or a second
+  // toast.
+  backend.jobs[0].done = false;
+  backend.pushStatus();
+  backend.jobs[0].done = true;
+  backend.pushStatus();
+  await expect(page.locator('#activity-title .pill')).toHaveText('failed');
+  await expect(page.locator('#toasts .toast.error')).toHaveCount(1);
+});
+
 test('reports a failed job', async ({ page, backend }) => {
   await page.locator('.toolbar').getByRole('button', { name: 'Restart' }).click();
   await nthPost(backend, 1);

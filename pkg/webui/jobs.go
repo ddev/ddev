@@ -26,10 +26,13 @@ const maxFinishedJobs = 30
 
 // job is a ddev subcommand started from the dashboard.
 type job struct {
-	ID      int       `json:"id"`
-	Title   string    `json:"title"`
-	Project string    `json:"project"`
-	Started time.Time `json:"started"`
+	ID      int    `json:"id"`
+	Title   string `json:"title"`
+	Project string `json:"project"`
+	// Projects are what a job for several projects acts on. Its Project is
+	// "" then.
+	Projects []string  `json:"projects,omitempty"`
+	Started  time.Time `json:"started"`
 
 	mu      sync.Mutex
 	lines   []string
@@ -46,18 +49,19 @@ type job struct {
 
 // jobSummary is what the status stream reports about a job.
 type jobSummary struct {
-	ID      int       `json:"id"`
-	Title   string    `json:"title"`
-	Project string    `json:"project"`
-	Started time.Time `json:"started"`
-	Done    bool      `json:"done"`
-	Err     string    `json:"err,omitempty"`
+	ID       int       `json:"id"`
+	Title    string    `json:"title"`
+	Project  string    `json:"project"`
+	Projects []string  `json:"projects,omitempty"`
+	Started  time.Time `json:"started"`
+	Done     bool      `json:"done"`
+	Err      string    `json:"err,omitempty"`
 }
 
 func (j *job) summary() jobSummary {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return jobSummary{ID: j.ID, Title: j.Title, Project: j.Project, Started: j.Started, Done: j.done, Err: j.err}
+	return jobSummary{ID: j.ID, Title: j.Title, Project: j.Project, Projects: j.Projects, Started: j.Started, Done: j.done, Err: j.err}
 }
 
 func (j *job) addLine(line string) {
@@ -136,6 +140,13 @@ func (e errBusy) Error() string { return "already running: " + e.title }
 // start runs cmd as a job for project ("" for global actions, which
 // conflict with every project's jobs).
 func (js *jobs) start(title, project string, cmd *exec.Cmd) (*job, error) {
+	return js.startFor(title, project, nil, cmd)
+}
+
+// startFor is start for a global job that acts on the given projects only,
+// which the page shows as busy. It still conflicts with every project's
+// jobs, as one ddev command for several projects does.
+func (js *jobs) startFor(title, project string, projects []string, cmd *exec.Cmd) (*job, error) {
 	js.mu.Lock()
 	for _, j := range js.all {
 		s := j.summary()
@@ -145,7 +156,7 @@ func (js *jobs) start(title, project string, cmd *exec.Cmd) (*job, error) {
 		}
 	}
 	js.nextID++
-	j := &job{ID: js.nextID, Title: title, Project: project, Started: time.Now(), cmd: cmd, changed: make(chan struct{})}
+	j := &job{ID: js.nextID, Title: title, Project: project, Projects: projects, Started: time.Now(), cmd: cmd, changed: make(chan struct{})}
 
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
@@ -340,8 +351,13 @@ func (s *Server) ddevCommand(ctx context.Context, dir string, args ...string) *e
 
 // startJob runs a ddev subcommand as a job and replies with its id.
 func (s *Server) startJob(w http.ResponseWriter, title, project, dir string, args ...string) {
+	s.startJobFor(w, title, project, nil, dir, args...)
+}
+
+// startJobFor is startJob for a job that acts on several projects.
+func (s *Server) startJobFor(w http.ResponseWriter, title, project string, projects []string, dir string, args ...string) {
 	// Jobs outlive the request that started them.
-	j, err := s.jobs.start(title, project, s.ddevCommand(context.Background(), dir, args...))
+	j, err := s.jobs.startFor(title, project, projects, s.ddevCommand(context.Background(), dir, args...))
 	if err != nil {
 		status := http.StatusInternalServerError
 		if _, ok := err.(errBusy); ok {

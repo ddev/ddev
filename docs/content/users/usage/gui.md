@@ -100,7 +100,7 @@ The window opens on a start page, unless `ddev gui` selected a project. It names
 
 Above a project's tabs, **Open site**, **Mailpit**, and **Open folder** open what they name. The editor button opens the project in VS Code, and its arrow switches it to PhpStorm, which the button then remembers. The **⋯** button holds the rarer actions: snapshots, updating add-ons, and **Delete**. In the project list, a project shows buttons to open its site and stop it, or to start it, when you point at it. Right-click it for a menu with the same actions as above. A **?** next to a heading links to the docs about it, and the project type links to its [quickstart](../quickstart.md).
 
-To start or stop several projects at once, Ctrl+click or Shift+click them in the list, or tick the box that shows when you point at one. The page then offers **Start**, **Stop**, and **Restart** for all of them. **Start all**, **Stop all**, and **Power off** at the top act on every project.
+To start or stop several projects at once, Ctrl+click (Cmd+click on macOS) or Shift+click them in the list, or tick the box that shows when you point at one. The page then offers **Start**, **Stop**, and **Restart** for all of them. **Start all**, **Stop all**, and **Power off** at the top act on every project.
 
 The arrow keys move between the start page, the shared services, and the projects in the list, and `/` goes to the filter. The filter, like the add-on name on the **Add-ons** tab, matches letters in order, as `ddev tui` does, so `dr11` finds `drupal11`, and it allows for a typo, so `rediss` finds `ddev/ddev-redis`. The add-on list shows such letter matches only when no name holds what you typed, or a typo of it.
 

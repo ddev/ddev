@@ -202,10 +202,34 @@ test('a #project= link selects that project', async ({ page }) => {
   await expect(page.locator('.detail-head h1')).toContainText('wp');
   await expect(page.locator('#project-list li', { hasText: 'wp' })).toHaveClass(/selected/);
   await expect(page.locator('#status-chips').getByRole('button', { name: 'All 2' })).toHaveAttribute('aria-pressed', 'true');
-  // The page clears the hash, so the same link works again later.
-  expect(await page.evaluate(() => location.hash)).toBe('');
+  // The hash follows the project shown, so the same link works again later.
+  expect(await page.evaluate(() => location.hash)).toBe('#project=wp');
   await page.locator('#project-list li', { hasText: 'd11' }).click();
   await expect(page.locator('.detail-head h1')).toContainText('d11');
+  expect(await page.evaluate(() => location.hash)).toBe('#project=d11');
   await page.evaluate(() => { location.hash = 'project=wp'; });
   await expect(page.locator('.detail-head h1')).toContainText('wp');
+});
+
+test('the smallest app window keeps the sidebar beside the project', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 480 });
+  const side = await page.locator('.sidebar').boundingBox();
+  const detail = await page.locator('#detail').boundingBox();
+  expect(side.x + side.width).toBeLessThanOrEqual(detail.x + 1);
+  await expect(page.locator('#project-list li', { hasText: 'wp' })).toBeInViewport();
+  // An open Activity panel leaves most of the height to the page.
+  await page.locator('#activity-toggle').click();
+  expect((await page.locator('#activity-body').boundingBox()).height).toBeLessThanOrEqual(480 * 0.35 + 1);
+});
+
+test('a narrow browser window stacks the sidebar above the project', async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 700 });
+  const side = await page.locator('.sidebar').boundingBox();
+  const head = await page.locator('#detail .detail-head').boundingBox();
+  expect(side.y + side.height).toBeLessThanOrEqual(head.y + 1);
+  // The list scrolls with the sidebar, so its last project can be reached.
+  const wp = page.locator('#project-list li', { hasText: 'wp' });
+  await wp.scrollIntoViewIfNeeded();
+  await wp.click();
+  await expect(page.locator('#detail h1')).toContainText('wp');
 });

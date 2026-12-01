@@ -2,16 +2,19 @@ package webui
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/dockerutil"
 	"github.com/ddev/ddev/pkg/globalconfig"
+	"github.com/moby/moby/client"
 )
 
 // ddevMu serializes reads of ddevapp, whose project list and environment
@@ -60,8 +63,7 @@ func loadStatus() status {
 		st.Error = err.Error()
 		return st
 	}
-	dockerutil.RetryAfterError()
-	if _, err := dockerutil.GetDockerVersion(); err != nil {
+	if err := dockerReachable(); err != nil {
 		st.Error = "Docker is not reachable: " + err.Error()
 		return st
 	}
@@ -93,6 +95,24 @@ func loadStatus() status {
 		st.SSHAgent, _ = ddevapp.GetSSHAuthStatus()
 	}
 	return st
+}
+
+// dockerReachable is whether Docker answers now. GetDockerVersion alone
+// keeps its first answer, so a Docker that stopped after it would still
+// count as reachable.
+func dockerReachable() error {
+	dockerutil.RetryAfterError()
+	if _, err := dockerutil.GetDockerVersion(); err != nil {
+		return err
+	}
+	ctx, apiClient, err := dockerutil.GetDockerClient()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	_, err = apiClient.Ping(ctx, client.PingOptions{})
+	return err
 }
 
 // addonInfo is an installed add-on.

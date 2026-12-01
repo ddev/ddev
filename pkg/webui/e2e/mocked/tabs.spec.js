@@ -1,6 +1,6 @@
 'use strict';
 
-const { test, expect, nthPost, reload, detail, stopped } = require('./fixtures');
+const { test, expect, nthPost, reload, detail, running, stopped } = require('./fixtures');
 
 test('toggles Xdebug', async ({ page, backend }) => {
   const toggle = page.getByRole('switch');
@@ -72,6 +72,7 @@ test('installs, updates and removes add-ons', async ({ page, backend }) => {
 
   await page.getByRole('button', { name: 'Update all' }).click();
   expect((await nthPost(backend, 2)).path).toBe('/api/projects/d11/actions/addon-update');
+  backend.details.d11 = detail(running, { addons: [{ name: 'redis', version: 'v3.1.0', repository: 'ddev/ddev-redis' }] });
   backend.endJob(backend.jobs[1].id);
 
   await rows.nth(1).getByRole('button', { name: 'Remove' }).click();
@@ -87,6 +88,17 @@ test('installs, updates and removes add-ons', async ({ page, backend }) => {
   await expect(restart).toHaveCount(2);
   await restart.first().getByRole('button', { name: 'Restart' }).click();
   expect((await nthPost(backend, 4)).path).toBe('/api/projects/d11/actions/restart');
+});
+
+test('asks for no restart after an update that changed no add-on', async ({ page, backend }) => {
+  await page.getByRole('button', { name: 'Add-ons' }).click();
+  await page.getByRole('button', { name: 'Update all' }).click();
+  await nthPost(backend, 1);
+  backend.endJob(backend.jobs[0].id);
+  await expect(page.locator('#activity-title')).toContainText('done');
+  // The offer would follow a reload of the add-ons.
+  await page.waitForTimeout(500);
+  await expect(page.locator('.toast', { hasText: 'Restart' })).toHaveCount(0);
 });
 
 test('asks for no restart after an add-on change in a stopped project', async ({ page, backend }) => {
@@ -164,6 +176,18 @@ test('follows logs and stops when leaving the tab', async ({ page, backend }) =>
   await expect.poll(() => backend.logClients.size).toBe(0);
 });
 
+test('the Logs tab links to the shared services', async ({ page }) => {
+  await page.getByRole('button', { name: 'Logs' }).click();
+  await page.getByRole('button', { name: 'Shared services' }).last().click();
+  await expect(page.locator('#detail h1')).toHaveText('Shared services');
+});
+
+test('the Services tab copies URLs and images', async ({ page }) => {
+  await page.getByRole('button', { name: 'Services', exact: true }).click();
+  const web = page.locator('table.grid tr', { hasText: 'ddev/ddev-webserver:v1' });
+  await expect(web.getByRole('button', { name: 'Copy' })).toHaveCount(2);
+});
+
 test('logs of a stopped project', async ({ page, backend }) => {
   await page.locator('#project-list li', { hasText: 'wp' }).click();
   await page.getByRole('button', { name: 'Logs' }).click();
@@ -205,10 +229,31 @@ test('adds a project', async ({ page, backend }) => {
   await expect(page.locator('#detail h1')).toContainText('newsite');
 });
 
-test('reports a refused project directory', async ({ page, backend }) => {
+test('reports a refused project directory in the dialog, which keeps what was typed', async ({ page, backend }) => {
   backend.postReply = () => ({ status: 400, body: 'no such directory: /nope' });
+  const dialog = page.locator('#dialog');
   await page.locator('#btn-add').click();
+  await page.getByLabel('Project name').fill('gui-gamma');
   await page.getByLabel('Project directory').fill('/nope');
   await page.getByLabel('Project directory').press('Enter');
-  await expect(page.locator('#toasts .toast.error')).toHaveText('no such directory: /nope');
+  await expect(dialog.getByRole('alert')).toHaveText('no such directory: /nope');
+  await expect(dialog).toBeVisible();
+  await expect(page.getByLabel('Project directory')).toHaveValue('/nope');
+  await expect(page.getByLabel('Project name')).toHaveValue('gui-gamma');
+
+  backend.postReply = null;
+  await page.getByLabel('Project directory').fill('/home/me/projects/gamma');
+  await dialog.getByRole('button', { name: 'Configure' }).click();
+  await expect(dialog).toBeHidden();
+  expect((await nthPost(backend, 2)).form).toMatchObject({ dir: '/home/me/projects/gamma', name: 'gui-gamma' });
+  await expect(page.locator('#activity-title .job-title')).toHaveText('/api/projects');
+});
+
+test('text fields are not autocorrected', async ({ page }) => {
+  await page.locator('#btn-add').click();
+  for (const field of [page.locator('#filter'), page.getByLabel('Project directory'), page.getByLabel('Project name')]) {
+    await expect(field).toHaveAttribute('autocapitalize', 'off');
+    await expect(field).toHaveAttribute('autocorrect', 'off');
+    await expect(field).toHaveAttribute('spellcheck', 'false');
+  }
 });

@@ -238,6 +238,11 @@ dialog { max-height: 90vh; overflow: auto; }
 .project-list .sub { grid-column: 2 / 4; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar > .muted { padding: 0 16px; }
 
+.dialog-error { color: var(--bad); margin: 10px 0 0; }
+.shared-hint { margin-left: auto; font-size: 13px; }
+.linkish.link { color: var(--accent); font-weight: inherit; }
+.linkish.link:hover { text-decoration: underline; }
+
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--off); display: inline-block; }
 .dot.running { background: var(--ok); }
 .dot.paused, .dot.starting, .dot.busy { background: var(--warn); }
@@ -456,7 +461,8 @@ table.grid tr:last-child td { border-bottom: none; }
 #activity-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { width: 8px; height: 8px; margin: 4px 4px 0; border: solid var(--muted); border-width: 1.5px 1.5px 0 0; transform: rotate(-45deg); }
 .activity:not(.collapsed) .chevron { transform: rotate(135deg); margin-top: -4px; }
-.activity-body { display: flex; height: 240px; border-top: 1px solid var(--border); }
+/* In a short window the panel leaves most of the height to the page. */
+.activity-body { display: flex; height: min(240px, 35vh); border-top: 1px solid var(--border); }
 .activity.collapsed .activity-body { display: none; }
 .count { background: var(--primary); color: var(--primary-text); border-radius: 999px; padding: 0 7px; font-size: 11px; margin-left: 4px; }
 .count:empty { display: none; }
@@ -497,9 +503,20 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; ma
 .toast > span { flex: 1; padding-top: 3px; }
 .toast.error { border-left-color: var(--bad); }
 
-@media (max-width: 760px) {
+/* The GUI app's window is at least 720px wide, so it keeps two columns,
+   with a narrower sidebar. */
+@media (max-width: 900px) {
+  :root { --side-w: 230px; }
+}
+
+/* One column, in a narrow browser window. The sidebar scrolls as a whole,
+   so its parts neither shrink under the project page nor hide the list. */
+@media (max-width: 640px) {
   .layout { flex-direction: column; }
-  .sidebar { width: auto; max-height: 35vh; border-right: none; border-bottom: 1px solid var(--border); }
+  .sidebar { width: auto; max-height: 40vh; overflow-y: auto; border-right: none; border-bottom: 1px solid var(--border); }
+  .sidebar > * { flex-shrink: 0; }
+  .sidebar .project-list { overflow: visible; }
+  .detail { min-height: 0; }
   .detail { padding: 14px 16px; }
   .job-list { width: 140px; }
   .row input[type=text] { min-width: 0; }

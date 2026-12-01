@@ -18,6 +18,8 @@
     el.value = value;
     el.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  // addProject fills in the Add project dialog and submits it. The dialog
+  // closes, or shows why the directory was refused.
   const addProject = async (dir) => {
     $('#btn-add').click();
     await until('the Add project dialog', () => $('#dialog').open && $('#f-dir'));
@@ -25,7 +27,7 @@
     setValue('#f-name', 'selftest');
     $('#f-type').value = 'php';
     $('#dialog-ok').click();
-    await until('the dialog to close', () => !$('#dialog').open);
+    await until('the dialog to close or show an error', () => !$('#dialog').open || ($('#dialog .dialog-error') && !$('#dialog .dialog-error').hidden));
   };
   const report = (result) => fetch('/selftest/result', {
     method: 'POST',
@@ -42,7 +44,9 @@
 
     step = 'refused directory';
     await addProject(DDEV_SELFTEST_DIR + '/missing');
-    await until('an error toast', () => $('#toasts .toast.error'));
+    await until('an error in the dialog', () => $('#dialog').open && /no such directory/.test($('#dialog .dialog-error').textContent));
+    $('#dialog-cancel').click();
+    await until('the dialog to close', () => !$('#dialog').open);
 
     step = 'ddev config job';
     await addProject(DDEV_SELFTEST_DIR);

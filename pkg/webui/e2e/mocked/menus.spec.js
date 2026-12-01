@@ -40,6 +40,17 @@ test('a dropdown opens, closes on a second click, and picks with the keyboard', 
   await expect.poll(() => backend.logRequests.at(-1)?.service).toBe('db');
 });
 
+test('a reload shows the project shown before it', async ({ page }) => {
+  await page.locator('#project-list li', { hasText: 'wp' }).click();
+  await expect(page).toHaveURL(/#project=wp$/);
+  await page.reload();
+  await expect(page.locator('#detail h1')).toContainText('wp');
+  await page.locator('#nav-home').click();
+  await expect(page).not.toHaveURL(/#/);
+  await page.reload();
+  await expect(page.locator('#nav-home')).toHaveClass(/selected/);
+});
+
 test('loads the blog posts once the start page shows, and each hour after', async ({ page, backend }) => {
   // Opened on a project, as `ddev gui` in its directory does.
   await page.clock.install();
@@ -300,6 +311,10 @@ test('acts on several projects at once', async ({ page, backend }) => {
   await expect(page.getByRole('button', { name: 'Stop 1' })).toBeEnabled();
   await page.getByRole('button', { name: 'Start 1', exact: true }).click();
   expect(await nthPost(backend, 1)).toEqual({ path: '/api/actions/start', form: { project: 'wp' } });
+  // Only the projects in the job show it.
+  await expect(page.locator('#project-list li', { hasText: 'wp' })).toContainText('/api/actions/start…');
+  await expect(page.locator('#project-list li', { hasText: 'd11' })).not.toContainText('/api/actions/start…');
+  backend.endJob(backend.jobs[0].id);
   // Esc goes back to the project shown before.
   await page.keyboard.press('Escape');
   await expect(page.locator('#detail h1')).toContainText('d11');

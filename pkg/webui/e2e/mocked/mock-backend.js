@@ -98,8 +98,8 @@ class MockBackend {
     for (const res of this.statusClients) send(res, 'show', target);
   }
 
-  addJob(title, project) {
-    const job = { id: this.nextJob++, title, project, started: new Date().toISOString(), done: false, err: '', lines: [] };
+  addJob(title, project, projects) {
+    const job = { id: this.nextJob++, title, project, projects, started: new Date().toISOString(), done: false, err: '', lines: [] };
     this.jobs.push(job);
     this.pushStatus();
     return job;
@@ -116,7 +116,9 @@ class MockBackend {
     for (const res of this.jobClients.get(id) || []) send(res, 'partial', text);
   }
 
-  endJob(id, err = '') {
+  // endJob ends a job. With push false, the status still says it runs, as
+  // a status read just before the end does.
+  endJob(id, err = '', { push = true } = {}) {
     const job = this.job(id);
     job.done = true;
     job.err = err;
@@ -125,7 +127,7 @@ class MockBackend {
       res.end();
     }
     this.jobClients.delete(id);
-    this.pushStatus();
+    if (push) this.pushStatus();
   }
 
   logLines(lines) {
@@ -225,7 +227,10 @@ class MockBackend {
       return res.end();
     }
     const m = url.pathname.match(/^\/api\/projects\/([^/]+)\/actions\/(.+)$/);
-    const job = this.addJob(m ? `${m[2]} ${decodeURIComponent(m[1])}` : url.pathname, m ? decodeURIComponent(m[1]) : '');
+    // A job for several projects names them, as the server's does.
+    const several = /^\/api\/actions\/(start|stop|restart)$/.test(url.pathname);
+    const job = this.addJob(m ? `${m[2]} ${decodeURIComponent(m[1])}` : url.pathname, m ? decodeURIComponent(m[1]) : '',
+      several ? new URLSearchParams(body).getAll('project') : undefined);
     json(res, 202, summary(job));
   }
 
@@ -238,7 +243,7 @@ class MockBackend {
 }
 
 function summary(j) {
-  return { id: j.id, title: j.title, project: j.project, started: j.started, done: j.done, err: j.err || undefined };
+  return { id: j.id, title: j.title, project: j.project, projects: j.projects, started: j.started, done: j.done, err: j.err || undefined };
 }
 
 function sse(res) {

@@ -3,6 +3,7 @@ package webui
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -162,7 +163,7 @@ func (s *Server) handleGlobalAction(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		verb := map[string]string{"start": "Start", "stop": "Stop", "restart": "Restart"}[r.PathValue("action")]
-		s.startJob(w, verb+" "+strings.Join(names, ", "), "", "", append([]string{r.PathValue("action")}, names...)...)
+		s.startJobFor(w, verb+" "+strings.Join(names, ", "), "", names, "", append([]string{r.PathValue("action")}, names...)...)
 	default:
 		http.NotFound(w, r)
 	}
@@ -208,18 +209,26 @@ func (s *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	editor := ""
 	switch r.PathValue("target") {
 	case "folder":
 		err = util.OpenTarget(root)
 	case "vscode":
+		editor = "VS Code"
 		err = util.OpenTarget(util.EditorURL("vscode", root))
 	case "phpstorm":
+		editor = "PhpStorm"
 		err = util.OpenInPhpStorm(root)
 	default:
 		http.NotFound(w, r)
 		return
 	}
 	if err != nil {
+		// The opener only says "exit status 1" when no app handles the
+		// editor's links.
+		if editor != "" {
+			err = fmt.Errorf("unable to open %s. Is it installed? (%w)", editor, err)
+		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

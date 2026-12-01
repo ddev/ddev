@@ -36,6 +36,8 @@ const state = {
   // shownJobs are the jobs the panel has shown, so a finished one doesn't
   // take it again.
   shownJobs: new Set(),
+  // endedJobs maps the jobs whose output ended here to their error.
+  endedJobs: new Map(),
   // view is home, project, shared, or multi: what the detail area shows.
   view: 'home',
   // messages are DDEV's tips and notices, from /api/messages.
@@ -73,6 +75,13 @@ function h(tag, attrs, ...children) {
 }
 
 const $ = (id) => document.getElementById(id);
+
+// MOD is the key that adds a project to the selection with a click.
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
+
+// NO_AUTO keeps macOS from correcting or capitalizing what a text field
+// takes, such as project names and paths.
+const NO_AUTO = { autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' };
 
 function closeButton(label, onclick) {
   return h('button', { class: 'close-btn i-x', type: 'button', title: label, 'aria-label': label, onclick });
@@ -176,8 +185,14 @@ function statusClass(status) {
   return 'bad';
 }
 
+// jobTouches is whether job j acts on the project called name. A global job
+// acts on every project, unless it names the ones it acts on.
+function jobTouches(j, name) {
+  return j.project === name || (j.project === '' && (!j.projects || j.projects.includes(name)));
+}
+
 function runningJobFor(name) {
-  return state.jobs.find((j) => !j.done && (j.project === name || j.project === ''));
+  return state.jobs.find((j) => !j.done && jobTouches(j, name));
 }
 
 // ---------- status stream ----------
@@ -192,6 +207,7 @@ function connectEvents() {
     state.loaded = true;
     state.projects = st.projects || [];
     state.jobs = st.jobs || [];
+    markEnded(state.jobs);
     state.router = st.router || '';
     state.sshAgent = st.ssh_agent || '';
     state.desktop = !!st.desktop;
@@ -274,6 +290,9 @@ function selectProject(name) {
   setView('project');
   if (state.selected === name) {
     if (!wasProject) { renderProjects(); renderDetail(); }
+    // Selecting the project again reloads it, for a change made in a
+    // terminal, such as `ddev xhgui on`, which leaves its status alone.
+    loadDetail();
     return;
   }
   state.selected = name;
@@ -385,7 +404,7 @@ function renderProjects() {
     },
     h('span', {
       class: 'lead',
-      title: 'Select several projects, also with Ctrl+click or Shift+click',
+      title: `Select several projects, also with ${MOD}+click or Shift+click`,
       onclick: (e) => { e.stopPropagation(); e.preventDefault(); pick(p.name, { range: e.shiftKey, fresh: true }); },
     },
     h('input', { type: 'checkbox', class: 'pick', tabindex: '-1', checked: picking && selected, 'aria-label': `Select ${p.name}` }),
@@ -398,16 +417,20 @@ function renderProjects() {
   if (focused) (list.querySelector('li.selected') || list.querySelector('li'))?.focus();
   // An error such as Docker being unreachable empties the list; the banner
   // explains it, and "No projects yet" would not be true.
-  $('project-empty').classList.toggle('hidden', state.projects.length > 0 || !!state.error);
+  const empty = $('project-empty');
+  empty.textContent = state.loaded ? 'No projects yet. Use “Add” to configure one.' : 'Loading projects…';
+  empty.classList.toggle('hidden', state.projects.length > 0 || !!state.error);
 }
 
 // ---------- project detail ----------
 
 let detailSeq = 0;
+let detailLoaded = 0;
 async function loadDetail() {
   const p = selectedProject();
   if (!p) return;
   const seq = ++detailSeq;
+  detailLoaded = Date.now();
   state.detailFor = p.name;
   state.detailStatus = p.status;
   try {
@@ -428,7 +451,15 @@ async function loadDetail() {
 // status event would replace a control the user is clicking or typing in.
 let detailKey = '';
 
+// syncHash keeps #project=<name> in the address while a project shows, so
+// that a reload shows it again.
+function syncHash() {
+  const hash = state.view === 'project' && state.selected ? '#project=' + encodeURIComponent(state.selected) : '';
+  if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
+}
+
 function renderDetail() {
+  syncHash();
   const root = $('detail');
   const p = selectedProject();
   const running = state.jobs.filter((j) => !j.done).map((j) => [j.id, j.project]);
@@ -523,10 +554,19 @@ function projectAction(p, a, params) {
 
 // addonAction runs an add-on action. As `ddev add-on` says, a running
 // project uses the change after a restart, so the page offers one.
+// An update that finds every add-on up to date changes nothing, so it
+// offers no restart.
 async function addonAction(p, a, params) {
+  const before = a === 'addon-update' && state.detailFor === p.name && state.detail && !state.detail.error
+    ? JSON.stringify(state.detail.addons) : null;
   afterJob(await projectAction(p, a, params), () => {
     const now = state.projects.find((x) => x.name === p.name);
-    if (now && isUp(now.status)) toast(`Restart ${p.name} to use the add-on changes.`, false, { label: 'Restart', run: () => projectAction(now, 'restart') });
+    if (!now || !isUp(now.status)) return;
+    const offer = () => toast(`Restart ${p.name} to use the add-on changes.`, false, { label: 'Restart', run: () => projectAction(now, 'restart') });
+    if (before === null) { offer(); return; }
+    fetch('/api/projects/' + encodeURIComponent(p.name))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!d || JSON.stringify(d.addons) !== before) offer(); }, offer);
   });
 }
 
@@ -690,9 +730,9 @@ function servicesTab(p, d) {
       return h('tr', {},
         h('td', { class: 'lines' }, h('strong', {}, name), s['describe-info'] ? h('div', { class: 'muted' }, s['describe-info']) : null),
         h('td', {}, h('span', { class: 'dot before ' + statusClass(s.status) }), s.status),
-        h('td', {}, url && s.status === 'running' ? link(url) : ''),
+        h('td', {}, url && s.status === 'running' ? copyable(url, link(url), 'url') : ''),
         h('td', {}, ports),
-        h('td', { class: 'muted' }, s.image || ''));
+        h('td', { class: 'muted' }, s.image ? copyable(s.image) : ''));
     })));
 }
 
@@ -721,7 +761,7 @@ function databaseTab(p, d) {
 function addonsTab(p, d) {
   const busy = !!runningJobFor(p.name);
   const act = (a, params) => addonAction(p, a, params);
-  const input = h('input', { type: 'text', placeholder: 'Search add-ons or type owner/repo', 'aria-label': 'Add-on repository', autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list' });
+  const input = h('input', { type: 'text', placeholder: 'Search add-ons or type owner/repo', 'aria-label': 'Add-on repository', autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list', ...NO_AUTO });
   // WebKitGTK draws a <datalist> in the GTK theme, so the page draws the
   // suggestions, as it does for dropdowns.
   // chosen is the add-on just picked from the list, which stays closed
@@ -823,7 +863,9 @@ function logsTab(p) {
     h('div', { class: 'row' }, 'Service', select,
       h('button', { class: 'btn', onclick: () => startLogs(p, out) }, 'Reconnect'),
       h('button', { class: 'btn', onclick: () => clearOutput(out) }, 'Clear'),
-      helpLink('users/usage/commands/#logs', 'ddev logs')),
+      helpLink('users/usage/commands/#logs', 'ddev logs'),
+      h('span', { class: 'muted shared-hint' }, 'The router and SSH agent logs are in ',
+        h('button', { class: 'linkish link', type: 'button', onclick: showShared }, 'Shared services'), '.')),
     out);
   startLogs(p, out);
   return view;
@@ -1110,7 +1152,7 @@ function multiView() {
     h('div', { class: 'detail-head' },
       h('div', {},
         h('h1', {}, `${ps.length} ${ps.length === 1 ? 'project' : 'projects'} selected`),
-        h('p', { class: 'muted' }, 'Ctrl+click or Shift+click in the list to change the selection. Esc clears it.')),
+        h('p', { class: 'muted' }, `${MOD}+click or Shift+click in the list to change the selection. Esc clears it.`)),
       closeButton('Clear the selection', clearPicks)),
     h('div', { class: 'toolbar' },
       h('button', { class: 'btn primary', type: 'button', disabled: busy || !down.length, onclick: () => run('start', down) }, icon('play', 'lead'), `Start ${down.length}`),
@@ -1251,7 +1293,7 @@ function renderJobs() {
     if (j.done && !state.seenJobs.has(j.id)) {
       state.seenJobs.add(j.id);
       if (j.err) toast(`${j.title} failed: ${j.err}`, true);
-      if (j.project === '' || j.project === state.selected) loadDetail();
+      if (jobTouches(j, state.selected)) loadDetail();
     }
     if (!j.done) state.seenJobs.delete(j.id);
   }
@@ -1318,9 +1360,27 @@ function showJob(id, open) {
     out.sgr = {};
     appendOutput(out, [err ? `\n\x1b[31m✗ Failed: ${err}\x1b[0m` : '\n\x1b[32m✓ Done\x1b[0m'], partial);
     es.close();
+    // The next status, which reloads the project list first, can take
+    // seconds, so the job shows as done now.
+    state.endedJobs.set(id, err || '');
+    const j = state.jobs.find((x) => x.id === id);
+    if (j && !j.done) {
+      markEnded(state.jobs);
+      renderJobs();
+      renderProjects();
+      renderDetail();
+    }
   });
   es.addEventListener('error', () => es.close());
   renderJobs();
+}
+
+// markEnded marks the jobs whose output ended as done, also in a status
+// that was read before they ended.
+function markEnded(jobs) {
+  for (const j of jobs) {
+    if (!j.done && state.endedJobs.has(j.id)) [j.done, j.err] = [true, state.endedJobs.get(j.id)];
+  }
 }
 
 // isUp is whether a project's containers run, healthy or not.
@@ -1544,11 +1604,13 @@ function dropdown(options, value, onchange, attrs) {
 // ---------- dialogs ----------
 
 // openDialog shows a modal dialog and resolves to whether OK was chosen.
-// With info it has only the OK button, and is wider.
-function openDialog(title, body, okLabel, danger, info = false) {
+// With info it has only the OK button, and is wider. onOk, when given, runs
+// on OK; an error it returns shows in the dialog, which stays open.
+function openDialog(title, body, okLabel, danger, info = false, onOk = null) {
   const dlg = $('dialog');
   $('dialog-title').textContent = title;
-  $('dialog-body').replaceChildren(...[].concat(body));
+  const error = h('p', { class: 'dialog-error', role: 'alert', hidden: true });
+  $('dialog-body').replaceChildren(...[].concat(body), error);
   const ok = $('dialog-ok');
   ok.textContent = okLabel || 'OK';
   ok.className = 'btn ' + (danger ? 'danger' : 'primary');
@@ -1565,7 +1627,17 @@ function openDialog(title, body, okLabel, danger, info = false) {
       if (dlg.open) dlg.close();
       resolve(result);
     };
-    $('dialog-form').onsubmit = (e) => { e.preventDefault(); finish(true); };
+    $('dialog-form').onsubmit = async (e) => {
+      e.preventDefault();
+      if (!onOk) { finish(true); return; }
+      ok.disabled = true;
+      const err = await onOk();
+      ok.disabled = false;
+      if (!dlg.open) return;
+      if (!err) { finish(true); return; }
+      error.textContent = err;
+      error.hidden = false;
+    };
     $('dialog-cancel').onclick = () => finish(false);
     dlg.oncancel = (e) => { e.preventDefault(); finish(false); };
   });
@@ -1629,22 +1701,33 @@ async function addProject() {
   if (!state.types) {
     state.types = await fetch('/api/project-types').then((r) => r.json()).catch(() => []);
   }
-  const dir = h('input', { type: 'text', id: 'f-dir', placeholder: 'Full path to the project directory', required: true });
+  const dir = h('input', { type: 'text', id: 'f-dir', placeholder: 'Full path to the project directory', required: true, ...NO_AUTO });
   const type = dropdown([['', 'detect automatically'], ...state.types.map((t) => [t, t])], '', null, { id: 'f-type', 'aria-labelledby': 'f-type-label' });
-  const name = h('input', { type: 'text', id: 'f-name', placeholder: 'defaults to the directory name' });
-  const docroot = h('input', { type: 'text', id: 'f-docroot', placeholder: 'e.g. web or public' });
+  const name = h('input', { type: 'text', id: 'f-name', placeholder: 'defaults to the directory name', ...NO_AUTO });
+  const docroot = h('input', { type: 'text', id: 'f-docroot', placeholder: 'e.g. web or public', ...NO_AUTO });
   const field = (label, input, hint) => h('div', { class: 'field' },
     h('label', input.classList.contains('dropdown') ? { id: input.id + '-label' } : { for: input.id }, label),
     input, hint ? h('span', { class: 'hint' }, hint) : null);
+  // A refused directory or name shows in the dialog, which keeps what was
+  // typed.
+  let job = null;
   const ok = await openDialog('Add project', [
     field('Project directory', dir, 'An existing directory. This runs “ddev config” there.'),
     field('Project type', type),
     field('Project name', name),
     field('Docroot', docroot),
-  ], 'Configure');
-  if (!ok) return;
+  ], 'Configure', false, false, async () => {
+    try {
+      job = await post('/api/projects', { dir: dir.value, type: type.value, name: name.value, docroot: docroot.value });
+      return '';
+    } catch (e) {
+      return e.message;
+    }
+  });
+  if (!ok || !job) return;
+  showJob(job.id, true);
   const from = viewKey();
-  afterJob(await runJob('/api/projects', { dir: dir.value, type: type.value, name: name.value, docroot: docroot.value }), (j) => {
+  afterJob(job, (j) => {
     // The project shows in the status after ddev config ends, not always in
     // the same one. It is selected unless the user went elsewhere meanwhile.
     const p = state.projects.find((x) => x.name === j.project || x.approot === dir.value.trim());
@@ -1819,17 +1902,26 @@ function init() {
     if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
     e.preventDefault();
     const a = e.target.closest && e.target.closest('a[href^="http"]');
-    const selected = String(getSelection()).trim();
+    // WebKit on macOS selects the text under a right-click, which on a
+    // link is the link's own text, not a selection of the user's.
+    let selected = String(getSelection()).trim();
+    if (a && a.textContent.includes(selected)) selected = '';
     const items = [];
     if (selected) items.push({ label: 'Copy', run: () => navigator.clipboard.writeText(selected).catch(() => toast('Copy failed', true)) });
     if (a) items.push({ label: 'Open link', run: () => openURL(a.href) }, { label: 'Copy link address', run: () => copy(a.href) });
     if (items.length) openMenu({ x: e.clientX, y: e.clientY }, items);
   });
   const fromHash = () => {
-    // Clear the hash, so that the same link works again later.
-    if (showTarget(location.hash.slice(1))) history.replaceState(null, '', location.pathname + location.search);
+    // Only a project stays in the address, so that a link to About or
+    // Stop all works again later.
+    if (showTarget(location.hash.slice(1))) syncHash();
   };
   window.addEventListener('hashchange', fromHash);
+  // A change made in a terminal, such as `ddev xhgui on`, leaves the status
+  // alone, so the project shown is reloaded when the window is back.
+  window.addEventListener('focus', () => {
+    if (state.view === 'project' && Date.now() - detailLoaded > 3000) loadDetail();
+  });
   fromHash();
   connectEvents();
   loadMessages();
