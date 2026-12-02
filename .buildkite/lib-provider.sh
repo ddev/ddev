@@ -135,6 +135,7 @@ function stop_provider {
       fi
       ;;
     "kiri")
+      remove_containers_before_stop kiri
       stop_kiri
       ;;
   esac
