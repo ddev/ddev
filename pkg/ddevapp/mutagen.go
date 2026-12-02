@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	osexec "os/exec"
@@ -144,14 +145,15 @@ func SyncAndPauseMutagenSession(app *DdevApp) error {
 
 	// We don't want to flush if the web container isn't running
 	// because mutagen flush will hang forever - disconnected
+	var flushErr error
 	if projStatus == SiteRunning && (mutagenStatus == "ok" || mutagenStatus == "problems") {
 		err := app.mutagenSyncFlush()
 		if err != nil {
-			util.Error("Error on 'mutagen sync flush %s': %v", syncName, err)
+			// Returned so a caller doesn't end the session while changes are only in the volume
+			flushErr = fmt.Errorf("error on 'mutagen sync flush %s': %v", syncName, err)
 		}
 	}
-	err = PauseMutagenSync(app)
-	return err
+	return errors.Join(flushErr, PauseMutagenSync(app))
 }
 
 // GetMutagenConfigFilePath returns the canonical location where the mutagen.yml lives

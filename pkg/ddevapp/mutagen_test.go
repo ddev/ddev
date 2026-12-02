@@ -397,6 +397,24 @@ func TestMutagenSwitchToNone(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after switching a stopped project to performance_mode none and starting")
 
+	// 'ddev start' right after the switch, as 'ddev config' suggests: a write in the web
+	// container has to reach the host before the session ends. The large file keeps
+	// Mutagen busy long enough that only a flush gets it there in time.
+	err = app.Stop(false, false)
+	require.NoError(t, err)
+	startWithMutagen()
+	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "head -c 100000000 /dev/urandom > switch-to-none.bin && echo written-in-container > switch-to-none.txt"})
+	require.NoError(t, err)
+	switchToNone()
+	err = app.Start()
+	require.NoError(t, err)
+	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after switching a running project to performance_mode none and starting")
+	content, err := os.ReadFile(filepath.Join(app.AppRoot, "switch-to-none.txt"))
+	require.NoError(t, err, "a write in the web container didn't reach the host before the session ended")
+	require.Equal(t, "written-in-container\n", string(content))
+	require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "switch-to-none.txt")))
+	require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "switch-to-none.bin")))
+
 	// 'ddev mutagen reset' before a restart, while the web container still runs on the volume
 	err = app.Stop(false, false)
 	require.NoError(t, err)
