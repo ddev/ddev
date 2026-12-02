@@ -42,4 +42,7 @@ func TestDocsURL(t *testing.T) {
 
 	DdevVersion = "v1.25.3-111-geadf098e9"
 	require.Equal(t, "https://docs.ddev.com/en/latest/users/", DocsURL("users/"))
+
+	DdevVersion = "v1.26.0-rc1"
+	require.Equal(t, "https://docs.ddev.com/en/latest/users/", DocsURL("users/"))
 }

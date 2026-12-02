@@ -38,16 +38,24 @@ func IsUnreleasedDdevVersion(version string) bool {
 	return unreleasedVersionPattern.MatchString(version)
 }
 
-// DocsURL returns the docs.ddev.com URL of page, a path such as
-// "users/usage/troubleshooting/#unable-listen". Read the Docs builds only
-// "stable" (the latest release) and "latest" (main), not one version per
-// release, so a dev build links to "latest", the closer match to its code.
-func DocsURL(page string) string {
-	docsVersion := "stable"
-	if IsUnreleasedDdevVersion(DdevVersion) {
-		docsVersion = "latest"
+// releaseVersionPattern matches a final release tag such as v1.25.3, not a
+// prerelease (v1.26.0-rc1) or a dev build (v1.25.3-111-geadf098e9).
+var releaseVersionPattern = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
+
+// DocsVersion returns the docs.ddev.com version closest to version. Read the
+// Docs builds only "stable" (the latest release) and "latest" (main), not one
+// version per release, so anything but a final release uses "latest".
+func DocsVersion(version string) string {
+	if releaseVersionPattern.MatchString(version) {
+		return "stable"
 	}
-	return "https://docs.ddev.com/en/" + docsVersion + "/" + strings.TrimPrefix(page, "/")
+	return "latest"
+}
+
+// DocsURL returns the docs.ddev.com URL of page for the running DDEV, where
+// page is a path such as "users/usage/troubleshooting/#unable-listen".
+func DocsURL(page string) string {
+	return "https://docs.ddev.com/en/" + DocsVersion(DdevVersion) + "/" + strings.TrimPrefix(page, "/")
 }
 
 // Image tags are bare content hashes (see containers/hash-paths.sh), so the

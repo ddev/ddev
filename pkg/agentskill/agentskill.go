@@ -97,13 +97,9 @@ func SkillFiles(baseDir string, agents []string) ([]string, error) {
 	return files, nil
 }
 
-// DocsURL returns the docs base URL closest to version. Per-release docs
-// don't publish llms.txt, so a release uses stable and anything else latest.
+// DocsURL returns the docs base URL closest to version.
 func DocsURL(version string) string {
-	if strings.HasPrefix(version, "v") && !strings.Contains(version, "-") && !versionconstants.IsUnreleasedDdevVersion(version) {
-		return "https://docs.ddev.com/en/stable"
-	}
-	return "https://docs.ddev.com/en/latest"
+	return "https://docs.ddev.com/en/" + versionconstants.DocsVersion(version)
 }
 
 // Render returns the SKILL.md content for a DDEV version.
