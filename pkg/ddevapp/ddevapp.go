@@ -1773,22 +1773,8 @@ func (app *DdevApp) start(o StartOptions) error {
 				return fmt.Errorf("unable to create new Mutagen Docker volume %s: %v", GetMutagenVolumeName(app), err)
 			}
 		}
-	} else if MutagenMayHaveSession(app) {
-		// A session left over from before a switch to performance_mode none would keep
-		// syncing the project directory onto itself, see https://github.com/ddev/ddev/issues/9223
-		var exists bool
-		exists, err = mutagenSyncExists(app)
-		if err == nil && exists {
-			util.Warning("Terminating Mutagen sync session '%s' because Mutagen is no longer enabled for this project", MutagenSyncName(app.Name))
-			// 'ddev start' on a running project gets here without a stop, so flush first
-			err = SyncAndPauseMutagenSession(app)
-			if err == nil {
-				err = TerminateMutagenSync(app)
-			}
-		}
-		if err != nil {
-			return fmt.Errorf("unable to remove Mutagen sync session '%s' left over from before the switch to performance_mode none, not starting: %v", MutagenSyncName(app.Name), err)
-		}
+	} else if err = endLeftoverMutagenSession(app); err != nil {
+		util.Warning("Unable to terminate Mutagen sync session '%s': %v", MutagenSyncName(app.Name), err)
 	}
 
 	volumesNeeded := []string{"ddev-global-cache"}
@@ -3821,22 +3807,13 @@ func (app *DdevApp) Stop(removeData bool, createSnapshot bool) error {
 		}
 	}
 
-	if MutagenMayHaveSession(app) {
+	if app.IsMutagenEnabled() {
 		err = SyncAndPauseMutagenSession(app)
 		if err != nil {
 			util.Warning("Unable to SyncAndPauseMutagenSession: %v", err)
 		}
-		// A session left over from before a switch to performance_mode none would reconnect
-		// to the next web container. After a failed flush, keep it: switching back to Mutagen
-		// can still sync the volume, while a volume without a session gets removed then.
-		if !app.IsMutagenEnabled() && err != nil {
-			util.Warning("Keeping Mutagen sync session '%s' and volume '%s', which may hold changes missing from the host.\nTo sync them, use 'ddev config --performance-mode=mutagen && ddev start'. 'ddev start' with performance_mode none and 'ddev mutagen reset' discard them.", MutagenSyncName(app.Name), GetMutagenVolumeName(app))
-		} else if !app.IsMutagenEnabled() {
-			err = TerminateMutagenSync(app)
-			if err != nil {
-				util.Warning("Unable to terminate Mutagen sync %s: %v", MutagenSyncName(app.Name), err)
-			}
-		}
+	} else if err = endLeftoverMutagenSession(app); err != nil {
+		util.Warning("Unable to terminate Mutagen sync session '%s': %v", MutagenSyncName(app.Name), err)
 	}
 
 	// Remove the merged traefik config yaml files on stop, but don't delete certs
@@ -3862,9 +3839,11 @@ func (app *DdevApp) Stop(removeData bool, createSnapshot bool) error {
 
 	// Remove data/database/projectInfo/hosts entry if we need to.
 	if removeData {
-		err = TerminateMutagenSync(app)
-		if err != nil {
-			util.Warning("Unable to terminate Mutagen session %s: %v", MutagenSyncName(app.Name), err)
+		if app.IsMutagenEnabled() {
+			err = TerminateMutagenSync(app)
+			if err != nil {
+				util.Warning("Unable to terminate Mutagen session %s: %v", MutagenSyncName(app.Name), err)
+			}
 		}
 		// Remove .ddev/settings if it exists
 		if fileutil.FileExists(app.GetConfigPath("settings")) {
