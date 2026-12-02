@@ -107,6 +107,8 @@ IIS
 Joomla
 KDE
 Kalabox
+Kiri
+Kiri's
 Kubernetes
 Lando
 Laravel
@@ -475,6 +477,7 @@ kcachegrind
 kbox
 keychain
 keyfob
+kiri
 kool
 lando
 lastpass
@@ -483,6 +486,7 @@ launchctl
 letsencrypt
 lf
 lhA
+libracoder
 lifecycle
 like
 lima

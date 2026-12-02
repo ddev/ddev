@@ -91,6 +91,7 @@ function docker_diagnostics {
       ;;
     podman-rootless) diag_cmd 20s podman machine list ;;
     socktainer) diag_cmd 20s container system status ;;
+    kiri) diag_cmd 30s kiri doctor ;;
     docker-desktop | dockerforwindows | wsl2-docker-desktop) diag_cmd 20s docker desktop status ;;
   esac
   # A port already held by another provider makes `docker run -p 80:80` hang.

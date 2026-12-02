@@ -697,6 +697,37 @@ This usually follows an upgrade of `container`, and it hits every socktainer tes
 
 **Rerunning only socktainer.** Rebuild the failed build from the Buildkite UI. Any push to a pull request starts new builds that cancel the ones still running for it, even a push with `[skip ci]`. Wait for a build you need to finish before pushing to its branch.
 
+## Additional Kiri macOS Setup (Experimental)
+
+[Kiri](https://github.com/libracoder/kiri) serves the Docker Engine API from one small Linux VM. DDEV needs Kiri 0.3.0 or later. The `macos-kiri` pipeline (`.buildkite/macos-kiri.yml`) runs the test suite on it, and the `perf: kiri` step of `.buildkite/perf-macos-shared-providers.yml` benchmarks it nightly on `tb-macos-arm64-5`.
+
+1. `brew install --cask libracoder/kiri/kiri`
+2. Over Screen Sharing, open the app once with `open -a Kiri` and answer its prompts. It asks for an administrator password to link `/var/run/docker.sock`, creates the `kiri` Docker context, and installs the LaunchAgent `dev.kiri.daemon`. Don't do this over SSH, where the prompts can't be answered.
+3. Verify:
+
+    ```bash
+    kiri --version
+    kiri doctor
+    docker --context kiri run --rm alpine echo ok
+    ```
+
+4. Move Kiri's local-domain routers off ports 80/443, which the DDEV router of every provider's jobs needs. The setting persists, and Kiri jobs set it again:
+
+    ```bash
+    kiri domains set --http 38080 --https 38443
+    ```
+
+5. Kiri puts its `kiri` and `docker` commands in `~/.kiri/bin` and adds that directory to `PATH` only in shell startup files, which the Buildkite agent doesn't read. `lib-provider.sh` appends it to `PATH` for every job.
+6. Kiri links `/var/run/docker.sock` to its own socket, so a tool that uses that path instead of a Docker context now talks to Kiri. The test jobs select their provider with `DOCKER_CONTEXT`, so they aren't affected.
+
+Then the Buildkite agent must be configured with tag `kiri=true`.
+
+A Kiri job starts Kiri with `kiri start`, or `open -a Kiri` if that doesn't bring it up, and sets the domain ports from step 4 again. `lib-provider.sh` counts 38080/38443 as idle provider ports; if you change them, change `KIRI_DOMAIN_PORTS` there too. Jobs for other providers stop Kiri, by unloading the LaunchAgent (`launchctl bootout gui/<uid>/dev.kiri.daemon`), only when it holds a port they need; perf jobs and `testbot_disk_cleanup.sh` stop it along with every other provider. The VM sleeps after a minute idle, so leaving Kiri running between jobs costs little.
+
+Kiri updates itself, and Homebrew may upgrade it too, so the Kiri version can change between builds. Each job prints `kiri version=` near the top of its log; compare it when a build starts failing. `test.sh` uploads `~/.kiri/logs/` as build artifacts, and a job that fails to reach Docker runs `kiri doctor`.
+
+Run the `macos-kiri` pipeline only on pushes to `main`. In its Buildkite pipeline settings, turn off "Build pull requests" and set the branch filter to `main`. To test a pull request that changes Kiri support, start a build for its branch from the Buildkite UI.
+
 ## Claude Code Self-Hosted Runner (macOS)
 
 One macOS runner also runs a Claude Code self-hosted runner, so maintainers can start claude.ai sessions on it. It runs as `testbot`, from the LaunchAgent `~/Library/LaunchAgents/com.anthropic.claude-self-hosted-runner.plist` with `RunAtLoad` and `KeepAlive`. Its `ProgramArguments` are:

@@ -542,9 +542,11 @@ func TestRunSimpleContainer(t *testing.T) {
 
 	// Try the case of running nonexistent script
 	_, _, err = dockerutil.RunSimpleContainer("busybox:latest", "TestRunSimpleContainer"+basename, []string{"nocommandbythatname"}, nil, []string{"TEMPENV=someenv"}, tempmount, "25", true, false, nil, nil, nil)
-	require.Error(t, err)
-	if err != nil {
-		require.Contains(t, err.Error(), "failed to start container")
+	// Kiri starts the container and exits 127 instead of failing the start.
+	if dockerutil.IsKiri() {
+		require.ErrorContains(t, err, "container run failed with exit code 127")
+	} else {
+		require.ErrorContains(t, err, "failed to start container")
 	}
 
 	// Try the case of running a script that fails

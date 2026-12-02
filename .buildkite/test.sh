@@ -133,6 +133,10 @@ case ${DOCKER_TYPE:-none} in
   "socktainer")
     echo "socktainer version=$(socktainer --version) $(container --version)"
     ;;
+  "kiri")
+    # Kiri updates itself, so the version can change between jobs.
+    echo "kiri version=$(kiri --version)"
+    ;;
   "wsl2dockerinside")
     echo "Running wsl2dockerinside"
     ;;
@@ -241,6 +245,10 @@ fi
 # container name and internet lookup failures. The next job overwrites it.
 if [ "${DOCKER_TYPE:-}" = "socktainer" ] && [ -f ~/tmp/socktainer.log ]; then
   (cd ~/tmp && buildkite-agent artifact upload socktainer.log) || true
+fi
+# Kiri's own logs, for a failure that comes from the engine or its VM.
+if [ "${DOCKER_TYPE:-}" = "kiri" ] && [ -d ~/.kiri/logs ]; then
+  (cd ~/.kiri && buildkite-agent artifact upload "logs/*") || true
 fi
 
 ddev poweroff || true

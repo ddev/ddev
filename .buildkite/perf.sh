@@ -72,6 +72,16 @@ if [ "${DOCKER_TYPE:-}" = "socktainer" ]; then
   fi
 fi
 
+# Kiri older than 0.3.0 can't start a DDEV project, and a ddev without Kiri
+# detection reports a generic platform, so skip the leg until both are in place.
+if [ "${DOCKER_TYPE:-}" = "kiri" ]; then
+  docker_platform=$(ddev version -j | jq -r '.raw["docker-platform"]')
+  if [ "${docker_platform}" != "kiri" ]; then
+    echo "+++ SKIP: this ddev does not recognize Kiri (docker-platform=${docker_platform})"
+    exit 0
+  fi
+fi
+
 echo "--- Provisioning benchmark project"
 # Reused across nightly runs rather than recreated every time: re-running
 # `composer create-project` nightly would add Composer/network variance
