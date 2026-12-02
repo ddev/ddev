@@ -5,7 +5,6 @@ import (
 	"crypto/sha1"
 	"embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	osexec "os/exec"
@@ -84,20 +83,17 @@ func MutagenSyncName(name string) string {
 	return name
 }
 
-// MutagenMayHaveSession reports whether the project can have a Mutagen sync session:
-// Mutagen is enabled, or its Mutagen volume is left over from before a switch to
-// performance_mode none. Callers check it first because 'mutagen sync list' starts
-// the Mutagen daemon, see https://github.com/ddev/ddev/pull/5868
-func MutagenMayHaveSession(app *DdevApp) bool {
-	return app.IsMutagenEnabled() || dockerutil.VolumeExists(GetMutagenVolumeName(app))
-}
-
 // TerminateMutagenSync destroys a Mutagen sync session
 // It is not an error if the sync session does not exist
 func TerminateMutagenSync(app *DdevApp) error {
-	if !MutagenMayHaveSession(app) {
+	if !app.IsMutagenEnabled() {
 		return nil
 	}
+	return terminateMutagenSync(app)
+}
+
+// terminateMutagenSync is TerminateMutagenSync without the IsMutagenEnabled() check
+func terminateMutagenSync(app *DdevApp) error {
 	syncName := MutagenSyncName(app.Name)
 	if MutagenSyncExists(app) {
 		_, err := exec.RunHostCommand(globalconfig.GetMutagenPath(), "sync", "terminate", syncName)
@@ -124,9 +120,14 @@ func PauseMutagenSync(app *DdevApp) error {
 
 // SyncAndPauseMutagenSession syncs and pauses a Mutagen sync session
 func SyncAndPauseMutagenSession(app *DdevApp) error {
-	if !MutagenMayHaveSession(app) {
+	if !app.IsMutagenEnabled() {
 		return nil
 	}
+	return syncAndPauseMutagenSession(app)
+}
+
+// syncAndPauseMutagenSession is SyncAndPauseMutagenSession without the IsMutagenEnabled() check
+func syncAndPauseMutagenSession(app *DdevApp) error {
 	if app.Name == "" {
 		return fmt.Errorf("no app.Name provided to SyncAndPauseMutagenSession")
 	}
@@ -145,15 +146,46 @@ func SyncAndPauseMutagenSession(app *DdevApp) error {
 
 	// We don't want to flush if the web container isn't running
 	// because mutagen flush will hang forever - disconnected
-	var flushErr error
 	if projStatus == SiteRunning && (mutagenStatus == "ok" || mutagenStatus == "problems") {
 		err := app.mutagenSyncFlush()
 		if err != nil {
-			// Returned so a caller doesn't end the session while changes are only in the volume
-			flushErr = fmt.Errorf("error on 'mutagen sync flush %s': %v", syncName, err)
+			util.Error("Error on 'mutagen sync flush %s': %v", syncName, err)
 		}
 	}
-	return errors.Join(flushErr, PauseMutagenSync(app))
+	err = PauseMutagenSync(app)
+	return err
+}
+
+// endLeftoverMutagenSession flushes and terminates a sync session left over from
+// before a switch to performance_mode none, see https://github.com/ddev/ddev/issues/9223
+// It runs only while the web container still mounts the Mutagen volume, checked with
+// Docker because 'mutagen sync list' starts the Mutagen daemon, see
+// https://github.com/ddev/ddev/pull/5868
+func endLeftoverMutagenSession(app *DdevApp) error {
+	if app.IsMutagenEnabled() || !webContainerMountsMutagenVolume(app) {
+		return nil
+	}
+	util.Warning("Terminating Mutagen sync session '%s' because Mutagen is no longer enabled for this project", MutagenSyncName(app.Name))
+	err := syncAndPauseMutagenSession(app)
+	if err != nil {
+		return err
+	}
+	return terminateMutagenSync(app)
+}
+
+// webContainerMountsMutagenVolume reports whether the project's existing web container,
+// running or not, mounts the Mutagen volume
+func webContainerMountsMutagenVolume(app *DdevApp) bool {
+	c, err := GetContainer(app, "web")
+	if err != nil {
+		return false
+	}
+	for _, m := range c.Mounts {
+		if m.Name == GetMutagenVolumeName(app) {
+			return true
+		}
+	}
+	return false
 }
 
 // GetMutagenConfigFilePath returns the canonical location where the mutagen.yml lives
@@ -633,8 +665,7 @@ func (app *DdevApp) MutagenSyncFlush() error {
 	return app.mutagenSyncFlush()
 }
 
-// mutagenSyncFlush is MutagenSyncFlush without the IsMutagenEnabled() check, so a
-// running container's changes reach the host before a leftover session ends
+// mutagenSyncFlush is MutagenSyncFlush without the IsMutagenEnabled() check
 func (app *DdevApp) mutagenSyncFlush() error {
 	// Without Docker no container is running to sync with
 	if _, err := dockerutil.GetDockerVersion(); err != nil {
@@ -694,27 +725,18 @@ func (app *DdevApp) mutagenSyncFlush() error {
 
 // MutagenSyncExists detects whether the named sync exists
 func MutagenSyncExists(app *DdevApp) bool {
-	exists, err := mutagenSyncExists(app)
-	if err != nil {
-		util.Warning("%v", err)
-	}
-	return exists
-}
-
-// mutagenSyncExists is MutagenSyncExists with the error from 'mutagen sync list'
-func mutagenSyncExists(app *DdevApp) (bool, error) {
 	syncName := MutagenSyncName(app.Name)
 
 	if !fileutil.FileExists(globalconfig.GetMutagenPath()) {
-		return false, nil
+		return false
 	}
 	// List syncs with this name that also match appropriate labels
 	c := []string{globalconfig.GetMutagenPath(), "sync", "list", syncName}
 	out, err := exec.RunHostCommand(c[0], c[1:]...)
 	if err != nil && !strings.Contains(out, "Error: unable to locate requested sessions") {
-		return false, fmt.Errorf("%v failed: %v output=%v", c, err, out)
+		util.Warning("%v failed: %v output=%v", c, err, out)
 	}
-	return err == nil, nil
+	return err == nil
 }
 
 // DownloadMutagen gets the Mutagen binary and related and puts it into
@@ -813,27 +835,33 @@ func DownloadMutagenIfNeeded() error {
 
 // MutagenReset stops (with flush), removes the Docker volume, starts again (with flush)
 func MutagenReset(app *DdevApp) error {
-	if MutagenMayHaveSession(app) {
+	if app.IsMutagenEnabled() {
 		err := app.Stop(false, false)
 		if err != nil {
 			util.Warning("Failed to stop project '%s': %v", app.Name, err)
 			return fmt.Errorf("failed to stop project %s: %v", app.Name, err)
 		}
-	}
-	// After a switch to performance_mode none the volume can hold files missing from the host
-	if app.IsMutagenEnabled() {
-		err := dockerutil.RemoveVolume(GetMutagenVolumeName(app))
+		err = dockerutil.RemoveVolume(GetMutagenVolumeName(app))
 		if err != nil {
 			util.Warning("Failed to remove Docker volume '%s': %v", GetMutagenVolumeName(app), err)
 			return err
 		}
 		util.Debug("Removed Docker volume %s", GetMutagenVolumeName(app))
 	}
-	err := TerminateMutagenSync(app)
+	// Without the IsMutagenEnabled() check, so a session left over from before a switch
+	// to performance_mode none ends too
+	err := terminateMutagenSync(app)
 	if err != nil {
 		return err
 	}
 	util.Debug("Terminated Mutagen sync session %s", MutagenSyncName(app.Name))
+	if !app.IsMutagenEnabled() {
+		err = dockerutil.RemoveVolume(GetMutagenVolumeName(app))
+		if err != nil {
+			return err
+		}
+		util.Debug("Removed Docker volume %s", GetMutagenVolumeName(app))
+	}
 	return nil
 }
 
