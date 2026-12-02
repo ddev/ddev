@@ -1790,7 +1790,6 @@ func (app *DdevApp) start(o StartOptions) error {
 	} else if dockerutil.VolumeExists(GetMutagenVolumeName(app)) && MutagenSyncExists(app) {
 		// A session left over from before a switch to performance_mode none would keep
 		// syncing the project directory onto itself, see https://github.com/ddev/ddev/issues/9223
-		// The volume check comes first because 'mutagen sync list' starts the Mutagen daemon.
 		util.Warning("Terminating Mutagen sync session '%s' because Mutagen is no longer enabled for this project", MutagenSyncName(app.Name))
 		err = TerminateMutagenSync(app)
 		if err != nil {
