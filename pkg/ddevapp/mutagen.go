@@ -85,9 +85,13 @@ func MutagenSyncName(name string) string {
 
 // TerminateMutagenSync destroys a Mutagen sync session
 // It is not an error if the sync session does not exist
-// It doesn't check IsMutagenEnabled(), so it also removes a session left over
-// from before a switch to performance_mode none
+// With Mutagen disabled it still removes a session left over from before a switch
+// to performance_mode none, but only while the project's Mutagen volume exists:
+// 'mutagen sync list' starts the Mutagen daemon, see https://github.com/ddev/ddev/pull/5868
 func TerminateMutagenSync(app *DdevApp) error {
+	if !app.IsMutagenEnabled() && !dockerutil.VolumeExists(GetMutagenVolumeName(app)) {
+		return nil
+	}
 	syncName := MutagenSyncName(app.Name)
 	if MutagenSyncExists(app) {
 		_, err := exec.RunHostCommand(globalconfig.GetMutagenPath(), "sync", "terminate", syncName)

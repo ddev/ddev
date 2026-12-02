@@ -391,9 +391,22 @@ func TestMutagenSwitchToNone(t *testing.T) {
 	require.NoError(t, err)
 	startWithMutagen()
 	switchToNone()
-	err = ddevapp.MutagenReset(app)
-	require.NoError(t, err)
+	out, err := exec.RunHostCommand(DdevBin, "mutagen", "reset", app.Name)
+	require.NoError(t, err, "output=%s", out)
+	require.Contains(t, out, "Mutagen has been reset")
 	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after 'ddev mutagen reset' with performance_mode none")
+
+	// Without the volume, deleting a project that doesn't use Mutagen must not start
+	// the Mutagen daemon, see https://github.com/ddev/ddev/pull/5868
+	err = app.Stop(false, false)
+	require.NoError(t, err)
+	err = dockerutil.RemoveVolume(ddevapp.GetMutagenVolumeName(app))
+	require.NoError(t, err)
+	ddevapp.StopMutagenDaemon("")
+	err = app.Stop(true, false)
+	require.NoError(t, err)
+	out, err = exec.RunHostCommand("pgrep", "-fl", "mutagen daemon run")
+	require.Error(t, err, "Mutagen daemon is running after deleting a project without Mutagen: %s", out)
 }
 
 // TestMutagenDiagnose tests the MutagenDiagnose function
