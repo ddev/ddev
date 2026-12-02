@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
-	"github.com/ddev/ddev/pkg/dockerutil"
 	"github.com/ddev/ddev/pkg/util"
 	"github.com/spf13/cobra"
 )
@@ -30,8 +29,7 @@ var MutagenResetCmd = &cobra.Command{
 		if err != nil {
 			util.Failed("Failed to get active project: %v", err)
 		}
-		// The volume outlives a switch to performance_mode none, and so can the session
-		if !app.IsMutagenEnabled() && !dockerutil.VolumeExists(ddevapp.GetMutagenVolumeName(app)) {
+		if !ddevapp.MutagenMayHaveSession(app) {
 			util.Warning("Mutagen is not enabled on project %s", app.Name)
 			return
 		}

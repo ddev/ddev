@@ -1773,13 +1773,17 @@ func (app *DdevApp) start(o StartOptions) error {
 				return fmt.Errorf("unable to create new Mutagen Docker volume %s: %v", GetMutagenVolumeName(app), err)
 			}
 		}
-	} else if dockerutil.VolumeExists(GetMutagenVolumeName(app)) && MutagenSyncExists(app) {
+	} else if MutagenMayHaveSession(app) {
 		// A session left over from before a switch to performance_mode none would keep
 		// syncing the project directory onto itself, see https://github.com/ddev/ddev/issues/9223
-		util.Warning("Terminating Mutagen sync session '%s' because Mutagen is no longer enabled for this project", MutagenSyncName(app.Name))
-		err = TerminateMutagenSync(app)
+		var exists bool
+		exists, err = mutagenSyncExists(app)
+		if err == nil && exists {
+			util.Warning("Terminating Mutagen sync session '%s' because Mutagen is no longer enabled for this project", MutagenSyncName(app.Name))
+			err = TerminateMutagenSync(app)
+		}
 		if err != nil {
-			util.Warning("Unable to terminate Mutagen sync %s: %v", MutagenSyncName(app.Name), err)
+			return fmt.Errorf("unable to remove Mutagen sync session '%s' left over from before the switch to performance_mode none, not starting: %v", MutagenSyncName(app.Name), err)
 		}
 	}
 
@@ -3813,10 +3817,18 @@ func (app *DdevApp) Stop(removeData bool, createSnapshot bool) error {
 		}
 	}
 
-	if app.IsMutagenEnabled() {
+	if MutagenMayHaveSession(app) {
 		err = SyncAndPauseMutagenSession(app)
 		if err != nil {
 			util.Warning("Unable to SyncAndPauseMutagenSession: %v", err)
+		}
+		// A session left over from before a switch to performance_mode none would
+		// reconnect to the next web container, even after the volume is removed
+		if !app.IsMutagenEnabled() {
+			err = TerminateMutagenSync(app)
+			if err != nil {
+				util.Warning("Unable to terminate Mutagen sync %s: %v", MutagenSyncName(app.Name), err)
+			}
 		}
 	}
 
