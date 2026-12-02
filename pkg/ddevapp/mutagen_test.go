@@ -379,14 +379,25 @@ func TestMutagenSwitchToNone(t *testing.T) {
 		require.NoError(t, app.WriteConfig())
 	}
 
-	// The documented way to disable Mutagen on a project:
-	// ddev config --performance-mode=none && ddev restart
+	// The documented 'ddev config --performance-mode=none && ddev restart': the session
+	// has to end at the stop, before the volume can be removed
 	startWithMutagen()
 	switchToNone()
-	err = app.Restart()
+	err = app.Stop(false, false)
 	require.NoError(t, err)
-	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after switching to performance_mode none and restarting")
+	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after switching to performance_mode none and stopping")
 
+	// Stopped with Mutagen enabled, which pauses the session, then switched
+	startWithMutagen()
+	err = app.Stop(false, false)
+	require.NoError(t, err)
+	require.True(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session missing after Stop() with performance_mode mutagen")
+	switchToNone()
+	err = app.Start()
+	require.NoError(t, err)
+	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after switching a stopped project to performance_mode none and starting")
+
+	// 'ddev mutagen reset' before a restart, while the web container still runs on the volume
 	err = app.Stop(false, false)
 	require.NoError(t, err)
 	startWithMutagen()
@@ -395,11 +406,11 @@ func TestMutagenSwitchToNone(t *testing.T) {
 	require.NoError(t, err, "output=%s", out)
 	require.Contains(t, out, "Mutagen has been reset")
 	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after 'ddev mutagen reset' with performance_mode none")
+	status, _ := app.SiteStatus()
+	require.Equal(t, ddevapp.SiteStopped, status, "'ddev mutagen reset' left the project running on the Mutagen volume")
 
 	// Without the volume, deleting a project that doesn't use Mutagen must not start
 	// the Mutagen daemon, see https://github.com/ddev/ddev/pull/5868
-	err = app.Stop(false, false)
-	require.NoError(t, err)
 	err = dockerutil.RemoveVolume(ddevapp.GetMutagenVolumeName(app))
 	require.NoError(t, err)
 	ddevapp.StopMutagenDaemon("")
