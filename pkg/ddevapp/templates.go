@@ -156,7 +156,8 @@ const ConfigInstructions = `
 # external_urls:
 #   "8080": "https://myproject--myworkspace--me.coder.example.com"
 # For cloud environments whose proxy forwards each port under its own hostname:
-# the URLs describe, start, list and launch show for each router HTTP port.
+# the URLs describe, start, list, launch and xhgui show for each router HTTP port,
+# or for each host port when ddev-router is omitted.
 # external_urls entries take precedence over the template for their port.
 # Put these in an uncommitted config.*.yaml, since they name one workspace.
 

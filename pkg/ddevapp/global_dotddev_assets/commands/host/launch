@@ -67,9 +67,9 @@ while :; do
       FULLURL=$(replace_port_in_cloud "${DDEV_HOST_MAILPIT_PORT}")
     else
       if [ "${HTTPS}" = "" ]; then
-        FULLURL="${FULLURL%:[0-9]*}:${DDEV_MAILPIT_PORT}"
+        FULLURL="${DDEV_PRIMARY_URL%:[0-9]*}:${DDEV_MAILPIT_PORT}"
       else
-        FULLURL="${FULLURL%:[0-9]*}:${DDEV_MAILPIT_HTTPS_PORT}"
+        FULLURL="${DDEV_PRIMARY_URL%:[0-9]*}:${DDEV_MAILPIT_HTTPS_PORT}"
       fi
     fi
     ;;

@@ -327,7 +327,7 @@
       "pattern": "^https?://.*\\{\\{port\\}\\}"
     },
     "external_urls": {
-      "description": "External URLs for individual router HTTP ports, keyed by port; they take precedence over external_url_template.",
+      "description": "External URLs for individual router HTTP ports, or host ports when ddev-router is omitted, keyed by port; they take precedence over external_url_template.",
       "type": "object",
       "propertyNames": {
         "pattern": "^[0-9]+$"

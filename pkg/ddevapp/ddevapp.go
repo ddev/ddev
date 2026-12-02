@@ -3383,7 +3383,7 @@ func (app *DdevApp) DockerEnv() map[string]string {
 		"DDEV_XHPROF_MODE":               app.GetXHProfMode(),
 		"DDEV_PRIMARY_URL":               primaryURL,
 		"DDEV_PRIMARY_EXTERNAL_URL":      app.GetPrimaryExternalURL(),
-		"DDEV_MAILPIT_EXTERNAL_URL":      app.GetExternalURL(app.GetMailpitHTTPPort()),
+		"DDEV_MAILPIT_EXTERNAL_URL":      app.GetMailpitExternalURL(),
 		"DDEV_PRIMARY_URL_PORT":          primaryURLPort,
 		"DDEV_PRIMARY_URL_WITHOUT_PORT":  primaryURLWithoutPort,
 		"DDEV_SCHEME":                    scheme,

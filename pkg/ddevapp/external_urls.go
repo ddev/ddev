@@ -46,6 +46,24 @@ func (app *DdevApp) GetPrimaryExternalURL() string {
 	return app.GetExternalURL(app.GetPrimaryRouterHTTPPort())
 }
 
+// GetMailpitExternalURL returns the external URL of Mailpit, or "".
+// Without the router, Mailpit is published on host_mailpit_port.
+func (app *DdevApp) GetMailpitExternalURL() string {
+	if IsRouterDisabled(app) {
+		return app.GetExternalURL(app.HostMailpitPort)
+	}
+	return app.GetExternalURL(app.GetMailpitHTTPPort())
+}
+
+// GetXHGuiExternalURL returns the external URL of XHGui, or "".
+// Without the router, XHGui is published on host_xhgui_port.
+func (app *DdevApp) GetXHGuiExternalURL() string {
+	if IsRouterDisabled(app) {
+		return app.GetExternalURL(app.HostXHGuiPort)
+	}
+	return app.GetExternalURL(app.GetXHGuiHTTPPort())
+}
+
 // GetPrimaryDisplayURL returns the URL to show a person for the project:
 // the external URL when one is configured, otherwise the primary URL.
 // Code that runs inside the workspace or containers should keep GetPrimaryURL.
@@ -57,11 +75,12 @@ func (app *DdevApp) GetPrimaryDisplayURL() string {
 }
 
 // GetExternalURLMap maps every router port the project uses, HTTP and HTTPS,
-// to its external URL. An HTTPS port maps to the URL of its paired HTTP port,
-// because the external proxy terminates TLS and forwards to the HTTP port.
+// to its external URL, plus every external_urls entry. An HTTPS port maps to
+// the URL of its paired HTTP port, because the external proxy terminates TLS.
+// Without the router, it maps the host ports of the web server, Mailpit and XHGui.
 func (app *DdevApp) GetExternalURLMap() map[string]string {
 	m := map[string]string{}
-	if !app.HasExternalURLs() || IsRouterDisabled(app) {
+	if !app.HasExternalURLs() {
 		return m
 	}
 	add := func(httpPort, httpsPort string) {
@@ -74,17 +93,30 @@ func (app *DdevApp) GetExternalURLMap() map[string]string {
 			m[httpsPort] = u
 		}
 	}
-	add(app.GetPrimaryRouterHTTPPort(), app.GetPrimaryRouterHTTPSPort())
-	add(app.GetMailpitHTTPPort(), app.GetMailpitHTTPSPort())
-	add(app.GetXHGuiHTTPPort(), app.GetXHGuiHTTPSPort())
-	for _, p := range app.WebExtraExposedPorts {
-		add(strconv.Itoa(p.HTTPPort), strconv.Itoa(p.HTTPSPort))
-	}
-	if app.ComposeYaml != nil {
-		for name := range app.ComposeYaml.Services {
-			for _, pair := range app.serviceRouterPorts(name) {
-				add(pair[0], pair[1])
+	if IsRouterDisabled(app) {
+		if port, err := app.GetWebContainerDirectHTTPPort(); err == nil {
+			add(strconv.Itoa(port), "")
+		}
+		add(app.HostMailpitPort, "")
+		add(app.HostXHGuiPort, "")
+	} else {
+		add(app.GetPrimaryRouterHTTPPort(), app.GetPrimaryRouterHTTPSPort())
+		add(app.GetMailpitHTTPPort(), app.GetMailpitHTTPSPort())
+		add(app.GetXHGuiHTTPPort(), app.GetXHGuiHTTPSPort())
+		for _, p := range app.WebExtraExposedPorts {
+			add(strconv.Itoa(p.HTTPPort), strconv.Itoa(p.HTTPSPort))
+		}
+		if app.ComposeYaml != nil {
+			for name := range app.ComposeYaml.Services {
+				for _, pair := range app.serviceRouterPorts(name) {
+					add(pair[0], pair[1])
+				}
 			}
+		}
+	}
+	for port, u := range app.ExternalURLs {
+		if _, ok := m[port]; !ok {
+			m[port] = u
 		}
 	}
 	return m

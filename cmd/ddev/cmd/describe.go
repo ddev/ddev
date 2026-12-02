@@ -228,7 +228,7 @@ func renderAppDescribe(app *ddevapp.DdevApp, desc map[string]any) (string, error
 		if _, ok := desc["mailpit_https_url"]; ok && !app.CanUseHTTPOnly() {
 			mailpitURL = desc["mailpit_https_url"].(string)
 		}
-		if u := app.GetExternalURL(app.GetMailpitHTTPPort()); u != "" {
+		if u := app.GetMailpitExternalURL(); u != "" {
 			mailpitURL = u
 		}
 		t.AppendRow("Mailpit", "", link(mailpitURL)+"\nLaunch: ddev mailpit")

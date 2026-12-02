@@ -256,13 +256,15 @@ Relative path to the document root containing `index.php` or `index.html`.
 
 ## `external_url_template`
 
-The URL a browser outside the workspace uses to reach each router port, for cloud development environments like Coder whose proxy forwards each port under its own hostname. `{{port}}` is replaced by the router HTTP port. When it is set, `ddev describe`, `ddev start`, `ddev list` and `ddev launch` show these URLs instead of the `*.ddev.site` URLs a browser elsewhere can't reach.
+The URL a browser outside the workspace uses to reach each router port, for cloud development environments like Coder whose proxy forwards each port under its own hostname. `{{port}}` is replaced by the router HTTP port. When it is set, `ddev describe`, `ddev start`, `ddev list`, `ddev launch` and `ddev xhgui` show these URLs instead of the `*.ddev.site` URLs a browser elsewhere can't reach.
 
 | Type | Default | Usage
 | -- | -- | --
 | :octicons-file-directory-16: project | `""` | Must start with `http://` or `https://` and contain `{{port}}`.
 
 The external proxy is expected to terminate TLS and forward to the router's HTTP port, so a router HTTPS port shows the URL of its paired HTTP port. DDEV only displays these URLs: the proxy and any `ddev-router` routing it needs are set up separately. The URLs inside the containers, like `DDEV_PRIMARY_URL`, don't change.
+
+With `ddev-router` [omitted](#omit_containers), the ports are host ports instead: `host_webserver_port` for the project, `host_mailpit_port` for Mailpit and `host_xhgui_port` for XHGui.
 
 This setting belongs in a `config.*.yaml` file that isn't committed, since it names one workspace. For example, in `.ddev/config.coder.yaml`:
 

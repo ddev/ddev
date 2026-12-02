@@ -34,6 +34,8 @@ func TestGetExternalURLMap(t *testing.T) {
 		RouterHTTPSPort:      "8443",
 		MailpitHTTPPort:      "8025",
 		MailpitHTTPSPort:     "8026",
+		XHGuiHTTPPort:        "8143",
+		XHGuiHTTPSPort:       "8142",
 		WebExtraExposedPorts: []WebExposedPort{{Name: "vite", WebContainerPort: 5173, HTTPPort: 5172, HTTPSPort: 5173}},
 		ExternalURLTemplate:  "https://{{port}}--main--ws--me.example.com",
 		ExternalURLs:         map[string]string{"8080": "https://exturls--ws--me.example.com"},
@@ -53,6 +55,30 @@ func TestGetExternalURLMap(t *testing.T) {
 	require.Equal(t, "https://8036--main--ws--me.example.com", app.serviceExternalURL("phpmyadmin"))
 	require.Equal(t, "https://exturls--ws--me.example.com", app.serviceExternalURL("web"))
 	require.Equal(t, "https://exturls--ws--me.example.com", app.GetPrimaryDisplayURL())
+	require.Equal(t, "https://8025--main--ws--me.example.com", app.GetMailpitExternalURL())
+	require.Equal(t, "https://8143--main--ws--me.example.com", app.GetXHGuiURL())
+}
+
+func TestGetExternalURLMapRouterDisabled(t *testing.T) {
+	app := &DdevApp{
+		Name:            "exturls",
+		OmitContainers:  []string{"ddev-router"},
+		HostMailpitPort: "18025",
+		HostXHGuiPort:   "18143",
+		ExternalURLs: map[string]string{
+			"18080": "https://drupal-site--ws--me.example.com",
+			"18025": "https://mailpit--ws--me.example.com",
+		},
+	}
+	require.True(t, IsRouterDisabled(app))
+	m := app.GetExternalURLMap()
+	require.Equal(t, app.ExternalURLs, m)
+	require.Equal(t, "https://mailpit--ws--me.example.com", app.GetMailpitExternalURL())
+	require.Empty(t, app.GetXHGuiExternalURL())
+
+	app.ExternalURLTemplate = "https://{{port}}--main--ws--me.example.com"
+	require.Equal(t, "https://18143--main--ws--me.example.com", app.GetExternalURLMap()["18143"])
+	require.Equal(t, "https://18143--main--ws--me.example.com", app.GetXHGuiURL())
 }
 
 func TestValidateExternalURLs(t *testing.T) {
