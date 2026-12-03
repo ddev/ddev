@@ -112,9 +112,9 @@ docker volume prune -a -f || true
 # Pruning every unused image on every job would re-pull old database images
 # each time; the scheduled testbot_disk_cleanup.sh does that weekly, and this
 # does it only when space is already short.
-free=$(free_gb || true)
-if [ "${free:-999}" -lt "${LOW_DISK_GB}" ]; then
-    echo "Only ${free}GB free on $(hostname), pruning all unused images and the Go build cache"
+used=$(used_pct || true)
+if [ "${used:-0}" -ge "${LOW_DISK_PCT}" ]; then
+    echo "Disk is ${used}% used on $(hostname), $(free_gb)GB free; pruning all unused images and the Go build cache"
     docker system prune -a --volumes --force || true
     go clean -cache || true
 fi
