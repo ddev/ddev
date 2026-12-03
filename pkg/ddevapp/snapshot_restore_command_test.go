@@ -49,7 +49,7 @@ func TestSnapshotRestoreContainerCommand(t *testing.T) {
 	// /mnt/snapshots.
 	require.Equal(t, RestoreSnapshotCommand+" /mnt/seed/outside-mariadb_10.11.zst", mariadb.snapshotRestoreContainerCommand("/mnt/seed/outside-mariadb_10.11.zst"))
 
-	for _, pgVersion := range []string{nodeps.Postgres14, nodeps.Postgres18} {
+	for _, pgVersion := range []string{nodeps.Postgres14, nodeps.Postgres18, nodeps.Postgres19} {
 		pg := &DdevApp{Name: "test"}
 		pg.Database = DatabaseDesc{Type: nodeps.Postgres, Version: pgVersion}
 		command := pg.snapshotRestoreContainerCommand("seed-postgres_" + pgVersion + ".zst")
