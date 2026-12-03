@@ -260,6 +260,9 @@ func renderAppDescribe(app *ddevapp.DdevApp, desc map[string]any) (string, error
 			}
 			t.AppendRow("Project URLs", "", strings.Join(linkedURLs, "\n"))
 		}
+	} else if u := app.GetMailpitExternalURL(); u != "" {
+		// Without the router, Mailpit has a row only when an external URL maps its host port
+		t.AppendRow("Mailpit", "", link(u)+"\nLaunch: ddev mailpit")
 	}
 	bindInfo := []string{}
 	if app.BindAllInterfaces || dockerutil.IsRemoteDockerHost() {

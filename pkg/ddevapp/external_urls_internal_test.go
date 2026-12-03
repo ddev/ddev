@@ -75,10 +75,12 @@ func TestGetExternalURLMapRouterDisabled(t *testing.T) {
 	require.Equal(t, app.ExternalURLs, m)
 	require.Equal(t, "https://mailpit--ws--me.example.com", app.GetMailpitExternalURL())
 	require.Empty(t, app.GetXHGuiExternalURL())
+	require.Empty(t, app.serviceExternalURL("xhgui"))
 
 	app.ExternalURLTemplate = "https://{{port}}--main--ws--me.example.com"
 	require.Equal(t, "https://18143--main--ws--me.example.com", app.GetExternalURLMap()["18143"])
 	require.Equal(t, "https://18143--main--ws--me.example.com", app.GetXHGuiURL())
+	require.Equal(t, "https://18143--main--ws--me.example.com", app.serviceExternalURL("xhgui"))
 }
 
 func TestValidateExternalURLs(t *testing.T) {

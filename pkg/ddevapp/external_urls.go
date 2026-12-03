@@ -124,9 +124,13 @@ func (app *DdevApp) GetExternalURLMap() map[string]string {
 
 // serviceExternalURL returns the external URL for the first HTTP_EXPOSE port
 // of a compose service, the same port describe shows its router URL for.
+// Without the router, only web and XHGui, which have their own host ports, have one.
 func (app *DdevApp) serviceExternalURL(serviceName string) string {
-	if serviceName == "web" {
+	switch {
+	case serviceName == "web":
 		return app.GetPrimaryExternalURL()
+	case serviceName == "xhgui" && IsRouterDisabled(app):
+		return app.GetXHGuiExternalURL()
 	}
 	pairs := app.serviceRouterPorts(serviceName)
 	if len(pairs) == 0 || IsRouterDisabled(app) {
