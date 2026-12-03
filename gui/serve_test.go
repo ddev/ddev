@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -146,7 +149,7 @@ func TestServeClient(t *testing.T) {
 	select {
 	case <-changed:
 	case <-time.After(30 * time.Second):
-		t.Fatal("no status arrived")
+		t.Fatalf("no status arrived in 30s\nlast lines from ddev gui:\n%s\n%s", c.Output(), dockerVersionReport())
 	}
 	require.NotEmpty(t, c.Version())
 	// Without Docker the status carries an error instead of projects. With
@@ -171,6 +174,16 @@ func TestServeClient(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("ddev gui did not stop when its stdin closed")
 	}
+}
+
+// dockerVersionReport times `docker version`. ddev gui's first status waits
+// on the same engine, with no timeout and no log line.
+func dockerVersionReport() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	start := time.Now()
+	out, err := exec.CommandContext(ctx, "docker", "version").CombinedOutput()
+	return fmt.Sprintf("`docker version` took %s, err=%v:\n%s", time.Since(start).Round(time.Millisecond), err, out)
 }
 
 func TestStartServeReportsOldDdev(t *testing.T) {
