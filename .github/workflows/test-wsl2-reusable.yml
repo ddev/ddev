@@ -96,12 +96,15 @@ jobs:
           Write-Host "Verifying WSL installation"
           wsl --list --verbose
 
-      - name: Shut down WSL so systemd and default user take effect
+      # Stop only the distro: wsl.conf changes need a distro restart, and `wsl --shutdown`
+      # of the whole WSL VM sometimes freezes the runner.
+      - name: Stop the DDEV distro so systemd and default user take effect
         timeout-minutes: 2
         shell: pwsh
         run: |
-          wsl --shutdown
-          Start-Sleep -Seconds 5
+          wsl --terminate DDEV
+          # Microsoft documents waiting 8 seconds after a distro stops before wsl.conf changes apply
+          Start-Sleep -Seconds 8
 
       - name: Boot WSL and check default user
         timeout-minutes: 3
