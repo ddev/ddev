@@ -1,0 +1,43 @@
+name: Upstream release check
+defaults:
+  run:
+    shell: bash
+
+# Runs cmd/upstream-check, which opens an upstream-release issue for each
+# upstream version DDEV doesn't support or track yet, such as a new PostgreSQL
+# major. It never opens an issue whose title any issue already has.
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+    inputs:
+      create_issues:
+        description: 'Open issues for new findings (unchecked only lists them)'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  upstream-check:
+    if: github.repository == 'ddev/ddev' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Check upstream releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CREATE_ISSUES: ${{ github.event_name == 'schedule' || inputs.create_issues }}
+        run: |
+          args=()
+          if [ "${CREATE_ISSUES}" = "true" ]; then args+=(-create-issues); fi
+          go run ./cmd/upstream-check -repo "${GITHUB_REPOSITORY}" "${args[@]}"
