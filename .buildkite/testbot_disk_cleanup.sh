@@ -27,6 +27,7 @@ if [ -z "${providers}" ]; then
   if [ -x ~/.rd/bin/rdctl ]; then providers+=" rancher-desktop"; fi
   if command -v podman >/dev/null && podman machine inspect >/dev/null 2>&1; then providers+=" podman-rootless"; fi
   if command -v orb >/dev/null; then providers+=" orbstack"; fi
+  if command -v kiri >/dev/null && [ -d ~/Library/Application\ Support/Kiri ]; then providers+=" kiri"; fi
 fi
 
 function provider_stop {
@@ -36,6 +37,7 @@ function provider_stop {
     rancher-desktop) ~/.rd/bin/rdctl shutdown ;;
     podman-rootless) podman machine stop ;;
     orbstack) stop_orbstack ;;
+    kiri) stop_kiri ;;
   esac
 }
 
@@ -77,6 +79,10 @@ function cleanup_provider {
     docker builder prune -a -f || true
   fi
   provider_fstrim "${DOCKER_TYPE}" || true
+  # Kiri has no VM shell to run fstrim in; it returns freed blocks itself.
+  if [ "${DOCKER_TYPE}" = "kiri" ]; then
+    bounded 5m kiri storage reclaim </dev/null || true
+  fi
 
   local used
   used=$(docker_disk_percent || true)
@@ -97,9 +103,16 @@ function cleanup_apple_container {
   container system stop || true
 }
 
+# host_cache_cleanup empties download and build caches that refill on demand.
+function host_cache_cleanup {
+  go clean -cache || true
+  brew cleanup --prune=all -s || true
+  rm -rf ~/Library/Caches/rancher-desktop-updater
+}
+
 trap provider_shutdown EXIT
 
-echo "--- $(hostname): $(free_gb)GB free before cleanup; providers:${providers}"
+echo "--- $(hostname): $(used_pct)% used, $(free_gb)GB free before cleanup; providers:${providers}"
 failed=""
 for p in ${providers}; do
   echo "--- cleaning ${p}"
@@ -119,7 +132,8 @@ if command -v container >/dev/null; then
 fi
 
 host_disk_cleanup
-echo "--- $(hostname): $(free_gb)GB free after cleanup"
+host_cache_cleanup
+echo "--- $(hostname): $(used_pct)% used, $(free_gb)GB free after cleanup"
 if [ -n "${failed}" ]; then
   echo "Cleanup failed for:${failed}" && exit 1
 fi

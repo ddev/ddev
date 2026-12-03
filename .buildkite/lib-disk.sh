@@ -6,13 +6,22 @@
 # shellcheck source=lib-diag.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib-diag.sh"
 
-# Below this many GB free on the host, testbot_maintenance.sh prunes all
-# unused images and the Go build cache instead of only dangling images.
-LOW_DISK_GB=${LOW_DISK_GB:-40}
+# At or above this percentage used, testbot_maintenance.sh prunes all unused
+# images and the Go build cache instead of only dangling images. It sits below
+# the Icinga disk warning (DISK_WARN_PCT, 80) so that a testbot under heavy
+# testing gets pruned before it crosses the warning, not just after.
+LOW_DISK_PCT=${LOW_DISK_PCT:-75}
 
 # free_gb prints the GB available on the filesystem holding $1, default $HOME.
 function free_gb {
   df -k "${1:-$HOME}" | awk 'NR==2 {print int($4/1048576)}'
+}
+
+# used_pct prints the percentage used of the filesystem holding $1, default
+# $HOME, computed as icinga/testbot_icinga_push.sh does: on APFS, df's own
+# Capacity column counts the other volumes' space as free and reads lower.
+function used_pct {
+  df -k "${1:-$HOME}" | awk 'NR==2 {printf "%d", $3 * 100 / ($3 + $4)}'
 }
 
 # provider_fstrim returns blocks freed inside a provider's VM to the host;
