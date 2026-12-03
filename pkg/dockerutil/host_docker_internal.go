@@ -2,7 +2,6 @@ package dockerutil
 
 import (
 	"fmt"
-	"github.com/ddev/ddev/pkg/versionconstants"
 	"net"
 	"os/exec"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/util"
+	"github.com/ddev/ddev/pkg/versionconstants"
 	"github.com/moby/moby/client"
 )
 

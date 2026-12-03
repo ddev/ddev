@@ -38,7 +38,10 @@ const (
 	ProviderRemote        Provider = "a remote Docker host"
 )
 
-var rootlessSocket = regexp.MustCompile(`^unix:///run/user/\d+/docker\.sock$`)
+var (
+	rootlessSocket = regexp.MustCompile(`^unix:///run/user/\d+/docker\.sock$`)
+	userRunDir     = regexp.MustCompile(`^unix:///run/user/\d+/`)
+)
 
 // DetectProvider guesses the provider from the endpoint and context name,
 // and returns the Lima instance or Colima profile when the path names one.
@@ -110,7 +113,7 @@ func ConnectionHelp(in Input) string {
 	case strings.Contains(errText, "context not found") || strings.Contains(errText, "context does not exist"):
 		b.WriteString("The selected Docker context does not exist.")
 		if in.DockerCtxEnv != "" {
-			fmt.Fprintf(&b, " It comes from DOCKER_CONTEXT=%s; unset it to use the default context:\n\n", in.DockerCtxEnv)
+			fmt.Fprintf(&b, " It comes from DOCKER_CONTEXT=%s; unset it to use the current context:\n\n", in.DockerCtxEnv)
 			b.WriteString(indent(unsetEnvCommand(in.GOOS, "DOCKER_CONTEXT")))
 			b.WriteString("\n\nOr")
 		} else {
@@ -170,10 +173,14 @@ func writeStartHint(b *strings.Builder, in Input, provider Provider, instance st
 		b.WriteString(indent("rdctl start"))
 	case ProviderPodman:
 		fmt.Fprintf(b, "Docker is set up to use Podman%s, which does not seem to be running. Start it, then run the ddev command again:\n\n", location)
-		if in.GOOS == "linux" {
-			b.WriteString(indent("systemctl --user start podman.socket"))
-		} else {
+		switch {
+		case in.GOOS != "linux":
 			b.WriteString(indent("podman machine start"))
+		case userRunDir.MatchString(in.Host):
+			b.WriteString(indent("systemctl --user start podman.socket"))
+		default:
+			// Rootful Podman, such as unix:///run/podman/podman.sock
+			b.WriteString(indent("sudo systemctl start podman.socket"))
 		}
 	case ProviderDockerDesktop:
 		fmt.Fprintf(b, "Docker is set up to use Docker Desktop%s, which does not seem to be running. Start it, then run the ddev command again:\n\n", location)
@@ -182,6 +189,12 @@ func writeStartHint(b *strings.Builder, in Input, provider Provider, instance st
 			b.WriteString(indent("open -a Docker"))
 		case "windows":
 			b.WriteString(indent(`Start-Process "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe"`))
+			// Rancher Desktop with the moby engine also serves the docker_engine
+			// pipe, so this endpoint doesn't tell the two apart.
+			if strings.Contains(strings.ToLower(in.Host), "docker_engine") {
+				b.WriteString("\n\nIf you use Rancher Desktop instead, start the Rancher Desktop app, or run:\n\n")
+				b.WriteString(indent("rdctl start"))
+			}
 		default:
 			b.WriteString(indent("systemctl --user start docker-desktop"))
 		}

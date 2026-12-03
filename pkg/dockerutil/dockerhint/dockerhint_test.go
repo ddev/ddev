@@ -74,6 +74,29 @@ func TestConnectionHelp(t *testing.T) {
 			name: "docker desktop on Windows",
 			in:   Input{GOOS: "windows", ContextName: "desktop-linux", Host: "npipe:////./pipe/dockerDesktopLinuxEngine", Err: notRunning},
 			want: []string{`Docker Desktop.exe"`},
+			not:  []string{"Rancher"},
+		},
+		{
+			name: "docker_engine pipe on Windows",
+			in:   Input{GOOS: "windows", ContextName: "default", Host: "npipe:////./pipe/docker_engine", Err: notRunning},
+			want: []string{`Docker Desktop.exe"`, "Rancher Desktop", "    rdctl start\n"},
+		},
+		{
+			name: "rootless podman on Linux",
+			in:   Input{GOOS: "linux", ContextName: "default", Host: "unix:///run/user/1000/podman/podman.sock", Err: notRunning},
+			want: []string{"    systemctl --user start podman.socket\n"},
+			not:  []string{"sudo"},
+		},
+		{
+			name: "rootful podman on Linux",
+			in:   Input{GOOS: "linux", ContextName: "default", Host: "unix:///run/podman/podman.sock", Err: notRunning},
+			want: []string{"    sudo systemctl start podman.socket\n"},
+			not:  []string{"--user"},
+		},
+		{
+			name: "podman machine on macOS",
+			in:   Input{GOOS: "darwin", ContextName: "podman", Host: "unix:///var/folders/xy/T/podman/podman-machine-default-api.sock", Err: notRunning},
+			want: []string{"    podman machine start\n"},
 		},
 		{
 			name: "docker ce on Linux",
@@ -95,7 +118,7 @@ func TestConnectionHelp(t *testing.T) {
 		{
 			name: "missing context from DOCKER_CONTEXT",
 			in:   Input{GOOS: "darwin", DockerCtxEnv: "gone", Err: errors.New(`context "gone": context not found: open /Users/me/.docker/contexts/meta/x/meta.json: no such file or directory`)},
-			want: []string{"DOCKER_CONTEXT=gone", "    unset DOCKER_CONTEXT\n", "    docker context use <name>\n"},
+			want: []string{"DOCKER_CONTEXT=gone", "use the current context", "    unset DOCKER_CONTEXT\n", "    docker context use <name>\n"},
 			not:  []string{"start"},
 		},
 		{
