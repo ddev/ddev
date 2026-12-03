@@ -313,15 +313,18 @@ func getInjectedEnvForBash(app *DdevApp, installDesc InstallDesc) (string, error
 
 var bashVarName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
+// bashReadonlyVars are variables bash sets as readonly, so exporting them fails.
+var bashReadonlyVars = []string{"BASHOPTS", "BASH_VERSINFO", "EUID", "PPID", "SHELLOPTS", "UID"}
+
 // bashExportLine returns a bash export statement that sets each variable
 // in envMap to its literal value, or "" if there is nothing to export.
 // Values are single-quoted, so no character in them is interpreted by bash.
-// Keys bash can't export, such as FOO.BAR, are skipped, because export
-// would print their value in its error message.
+// Keys bash can't export, such as FOO.BAR or the readonly UID, are skipped,
+// because export would print an error, and for an invalid name, the value.
 func bashExportLine(envMap map[string]string) string {
 	var b strings.Builder
 	for _, k := range slices.Sorted(maps.Keys(envMap)) {
-		if bashVarName.MatchString(k) {
+		if bashVarName.MatchString(k) && !slices.Contains(bashReadonlyVars, k) {
 			fmt.Fprintf(&b, " %s='%s'", k, strings.ReplaceAll(envMap[k], `'`, `'\''`))
 		}
 	}

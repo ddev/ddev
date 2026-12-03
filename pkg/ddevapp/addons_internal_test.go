@@ -14,6 +14,7 @@ func TestBashExportLine(t *testing.T) {
 	require.Empty(t, bashExportLine(nil))
 	require.Empty(t, bashExportLine(map[string]string{"FOO.BAR": "secret", "1X": "secret"}))
 	require.Equal(t, "export OK='1'", bashExportLine(map[string]string{"FOO-BAR": "secret", "OK": "1"}))
+	require.Equal(t, "export OK='1'", bashExportLine(map[string]string{"UID": "4242", "EUID": "4242", "PPID": "1", "OK": "1"}))
 
 	values := map[string]string{
 		"PARENS":    "ab(c)d",
