@@ -21,32 +21,15 @@ import (
 
 const (
 	installerPath = "../.gotmp/bin/windows_amd64/ddev_windows_amd64_installer.exe"
-	// A normal run takes seconds (traditional) to about a minute (WSL2); two
-	// attempts must still fit in go test's 15m timeout.
+	// A normal run takes seconds (traditional) to about a minute (WSL2).
 	installerTimeout = 4 * time.Minute
 )
 
-// runInstaller runs the installer, and once more if that fails. The installer
-// sometimes crashes in ntdll with 0xc0000005 or never exits, both after it has
-// logged success, and neither repeats on the next run.
+// runInstaller runs the installer, kills it if it outlives installerTimeout,
+// and logs its debug log when it fails.
 func runInstaller(t *testing.T, installerFullPath string, args ...string) error {
 	t.Helper()
-	var err error
-	for attempt := 1; attempt <= 2; attempt++ {
-		t.Logf("Running installer (attempt %d): %s %s", attempt, installerFullPath, strings.Join(args, " "))
-		err = runInstallerOnce(t, installerFullPath, args...)
-		if err == nil {
-			return nil
-		}
-		t.Logf("Installer attempt %d failed: %v", attempt, err)
-		if logs := getInstallerDebugLogs(t); logs != "" {
-			t.Log(logs)
-		}
-	}
-	return err
-}
-
-func runInstallerOnce(t *testing.T, installerFullPath string, args ...string) error {
+	t.Logf("Running installer: %s %s", installerFullPath, strings.Join(args, " "))
 	ctx, cancel := context.WithTimeout(context.Background(), installerTimeout)
 	defer cancel()
 	// Stdout and stderr stay unset: silent NSIS prints nothing, and a pipe that
@@ -59,7 +42,12 @@ func runInstallerOnce(t *testing.T, installerFullPath string, args ...string) er
 	}
 	err := cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
-		return fmt.Errorf("installer did not exit within %v: %w", installerTimeout, err)
+		err = fmt.Errorf("installer did not exit within %v: %w", installerTimeout, err)
+	}
+	if err != nil {
+		if logs := getInstallerDebugLogs(t); logs != "" {
+			t.Log(logs)
+		}
 	}
 	return err
 }
