@@ -366,25 +366,39 @@ func TestMutagenSwitchToNone(t *testing.T) {
 		}
 	})
 
-	app.SetPerformanceMode(types.PerformanceModeMutagen)
-	require.NoError(t, app.WriteConfig())
-	require.NoError(t, app.Start())
-	require.True(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session missing after Start() with performance_mode mutagen")
+	startWithMutagenAndWriteThenSwitchToNone := func() {
+		app.SetPerformanceMode(types.PerformanceModeMutagen)
+		require.NoError(t, app.WriteConfig())
+		require.NoError(t, app.Start())
+		require.True(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session missing after Start() with performance_mode mutagen")
 
-	// The large file keeps Mutagen busy long enough that only a flush gets the
-	// small one to the host before the session ends
-	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "head -c 100000000 /dev/urandom > switch-to-none.bin && echo written-in-container > switch-to-none.txt"})
-	require.NoError(t, err)
+		// The large file keeps Mutagen busy long enough that only a flush gets the
+		// small one to the host before the session ends
+		_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "head -c 100000000 /dev/urandom > switch-to-none.bin && echo written-in-container > switch-to-none.txt"})
+		require.NoError(t, err)
 
-	app.SetPerformanceMode(types.PerformanceModeNone)
-	require.NoError(t, app.WriteConfig())
+		app.SetPerformanceMode(types.PerformanceModeNone)
+		require.NoError(t, app.WriteConfig())
+	}
+	requireWriteOnHost := func() {
+		content, err := os.ReadFile(filepath.Join(app.AppRoot, "switch-to-none.txt"))
+		require.NoError(t, err, "a write in the web container didn't reach the host before the session ended")
+		require.Equal(t, "written-in-container\n", string(content))
+		require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "switch-to-none.txt")))
+		require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "switch-to-none.bin")))
+	}
+
+	startWithMutagenAndWriteThenSwitchToNone()
 	require.NoError(t, app.Restart())
 	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after switching to performance_mode none and restarting")
-	content, err := os.ReadFile(filepath.Join(app.AppRoot, "switch-to-none.txt"))
-	require.NoError(t, err, "a write in the web container didn't reach the host before the session ended")
-	require.Equal(t, "written-in-container\n", string(content))
-	require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "switch-to-none.txt")))
-	require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "switch-to-none.bin")))
+	requireWriteOnHost()
+
+	require.NoError(t, app.Stop(false, false))
+	startWithMutagenAndWriteThenSwitchToNone()
+	require.NoError(t, ddevapp.MutagenReset(app))
+	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after switching to performance_mode none and MutagenReset()")
+	require.False(t, dockerutil.VolumeExists(ddevapp.GetMutagenVolumeName(app)), "Mutagen volume still exists after switching to performance_mode none and MutagenReset()")
+	requireWriteOnHost()
 }
 
 // TestMutagenDiagnose tests the MutagenDiagnose function

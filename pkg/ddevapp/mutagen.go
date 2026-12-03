@@ -162,7 +162,7 @@ func syncAndPauseMutagenSession(app *DdevApp) error {
 // Docker because 'mutagen sync list' starts the Mutagen daemon, see
 // https://github.com/ddev/ddev/pull/5868
 func endLeftoverMutagenSession(app *DdevApp) error {
-	if app.IsMutagenEnabled() || !webContainerMountsMutagenVolume(app) {
+	if app.IsMutagenEnabled() || !webContainerMountsMutagenVolume(app) || !MutagenSyncExists(app) {
 		return nil
 	}
 	util.Warning("Terminating Mutagen sync session '%s' because Mutagen is no longer enabled for this project", MutagenSyncName(app.Name))
@@ -835,33 +835,28 @@ func DownloadMutagenIfNeeded() error {
 
 // MutagenReset stops (with flush), removes the Docker volume, starts again (with flush)
 func MutagenReset(app *DdevApp) error {
-	if app.IsMutagenEnabled() {
+	// After a switch to performance_mode none, Stop() flushes and ends the leftover
+	// session and removes the web container that still mounts the volume
+	if app.IsMutagenEnabled() || webContainerMountsMutagenVolume(app) {
 		err := app.Stop(false, false)
 		if err != nil {
 			util.Warning("Failed to stop project '%s': %v", app.Name, err)
 			return fmt.Errorf("failed to stop project %s: %v", app.Name, err)
 		}
-		err = dockerutil.RemoveVolume(GetMutagenVolumeName(app))
-		if err != nil {
-			util.Warning("Failed to remove Docker volume '%s': %v", GetMutagenVolumeName(app), err)
-			return err
-		}
-		util.Debug("Removed Docker volume %s", GetMutagenVolumeName(app))
 	}
+	err := dockerutil.RemoveVolume(GetMutagenVolumeName(app))
+	if err != nil {
+		util.Warning("Failed to remove Docker volume '%s': %v", GetMutagenVolumeName(app), err)
+		return err
+	}
+	util.Debug("Removed Docker volume %s", GetMutagenVolumeName(app))
 	// Without the IsMutagenEnabled() check, so a session left over from before a switch
 	// to performance_mode none ends too
-	err := terminateMutagenSync(app)
+	err = terminateMutagenSync(app)
 	if err != nil {
 		return err
 	}
 	util.Debug("Terminated Mutagen sync session %s", MutagenSyncName(app.Name))
-	if !app.IsMutagenEnabled() {
-		err = dockerutil.RemoveVolume(GetMutagenVolumeName(app))
-		if err != nil {
-			return err
-		}
-		util.Debug("Removed Docker volume %s", GetMutagenVolumeName(app))
-	}
 	return nil
 }
 
