@@ -19,30 +19,38 @@ func TestProjectToolsDockerfile(t *testing.T) {
 	custom := "RUN echo user-customization\n"
 	require.NoError(t, os.WriteFile(filepath.Join(customDir, "Dockerfile"), []byte(custom), 0644))
 
-	tools := []string{
-		"/usr/local/bin/wp-cli", "/usr/local/bin/magerun\n", "/usr/local/bin/magerun2\n",
-		"/usr/local/bin/drush8", "/var/tmp/backdrop_drush_commands", "symfony-cli", "/usr/local/bin/shopware-cli",
+	// Text that appears in the Dockerfile only when the tool is installed
+	tools := map[string]string{
+		"backdrop-drush": "/var/tmp/backdrop_drush_commands",
+		"drush8":         "/usr/local/bin/drush8",
+		"laravel":        "/usr/local/bin/laravel",
+		"magerun":        "/usr/local/bin/magerun\n",
+		"magerun2":       "/usr/local/bin/magerun2\n",
+		"shopware-cli":   "/usr/local/bin/shopware-cli",
+		"symfony":        "symfony-cli",
+		"wp-cli":         "/usr/local/bin/wp-cli",
 	}
 	cases := []struct {
 		projectType string
-		want        []int
+		want        []string
 	}{
-		{"wordpress", []int{0}},
-		{"wp-bedrock", []int{0}},
-		{"magento", []int{1}},
-		{"magento2", []int{2}},
-		{"drupal6", []int{3}},
-		{"drupal7", []int{3}},
-		{"backdrop", []int{3, 4}},
-		{"symfony", []int{5}},
-		{"shopware6", []int{6}},
+		{"backdrop", []string{"drush8", "backdrop-drush"}},
 		{"drupal", nil},
+		{"drupal6", []string{"drush8"}},
+		{"drupal7", []string{"drush8"}},
 		{"drupal8", nil},
 		{"drupal9", nil},
 		{"drupal10", nil},
 		{"drupal11", nil},
 		{"drupal12", nil},
+		{"laravel", []string{"laravel"}},
+		{"magento", []string{"magerun"}},
+		{"magento2", []string{"magerun2"}},
 		{"php", nil},
+		{"shopware6", []string{"shopware-cli"}},
+		{"symfony", []string{"symfony"}},
+		{"wordpress", []string{"wp-cli"}},
+		{"wp-bedrock", []string{"wp-cli"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.projectType, func(t *testing.T) {
@@ -52,12 +60,12 @@ func TestProjectToolsDockerfile(t *testing.T) {
 			data, err := os.ReadFile(app.GetConfigPath(".webimageBuild/Dockerfile"))
 			require.NoError(t, err)
 			content := string(data)
-			for i, tool := range tools {
-				if slices.Contains(tc.want, i) {
-					require.Contains(t, content, tool)
-					require.Less(t, strings.Index(content, tool), strings.Index(content, custom))
+			for name, marker := range tools {
+				if slices.Contains(tc.want, name) {
+					require.Contains(t, content, marker, name)
+					require.Less(t, strings.Index(content, marker), strings.Index(content, custom), name)
 				} else {
-					require.NotContains(t, content, tool)
+					require.NotContains(t, content, marker, name)
 				}
 			}
 			require.Contains(t, content, custom)

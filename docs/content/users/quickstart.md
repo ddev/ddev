@@ -1458,7 +1458,7 @@ Start a new [Kirby CMS](https://getkirby.com) project or use an existing one.
 
 ## Laravel
 
-Use a new or existing Composer project, or clone a Git repository.
+Create a new project with Composer or the Laravel CLI, or clone a Git repository.
 
 The Laravel project type can be used for [StarterKits](https://laravel.com/docs/starter-kits), [Laravel Livewire](https://livewire.laravel.com/) and others, as it is used with basic Laravel. DDEV automatically updates or creates the `.env` file with the database information.
 
@@ -1595,25 +1595,15 @@ The Laravel project type can be used for [StarterKits](https://laravel.com/docs/
         ./switch-laravel-sqlite.sh
         ```
 
-=== "Laravel Installer"
+=== "Laravel CLI"
 
     Create the project directory and configure DDEV:
 
     ```bash
-    mkdir -p my-laravel-installer-site && cd my-laravel-installer-site
+    mkdir -p my-laravel-cli-site && cd my-laravel-cli-site
     ddev config --project-type=laravel --docroot=public
     # For SQLite instead, use:
     # ddev config --project-type=laravel --docroot=public --omit-containers=db
-    ```
-
-    Create Dockerfile to add Laravel installer:
-
-    ```bash
-    cat <<'DOCKERFILEEND' >.ddev/web-build/Dockerfile.laravel
-    ARG COMPOSER_HOME=/usr/local/composer
-    RUN composer global require laravel/installer
-    RUN ln -s $COMPOSER_HOME/vendor/bin/laravel /usr/local/bin/laravel
-    DOCKERFILEEND
     ```
 
     Start DDEV (this may take a minute):
@@ -1622,27 +1612,34 @@ The Laravel project type can be used for [StarterKits](https://laravel.com/docs/
     ddev start
     ```
 
-    Run Laravel installer (follow prompts and select starter kit):
+    Create the application with the Laravel CLI, which DDEV installs for the `laravel` project type, and choose the starter kit and front-end stack you want:
 
     ```bash
-    ddev exec laravel new temp --database=sqlite
-    # SQLite is used here as other database types would fail due to
-    # the .env file not being ready, which DDEV will fix on 'ddev restart'
+    ddev exec laravel new temp --php
     ```
 
-    Move files and clean up:
+    To skip the questions, pass the starter kit as a flag, for example:
+
+    ```bash
+    ddev exec laravel new temp --php --react
+    ddev exec laravel new temp --php --svelte
+    ddev exec laravel new temp --php --vue
+    ddev exec laravel new temp --php --livewire
+    ```
+
+    Run `ddev exec laravel new --help` for all options. Ignore the `composer run dev` hint at the end, since DDEV serves the site.
+
+    Move the files into the project root:
 
     ```bash
     ddev exec 'rsync -rltgopD temp/ ./ && rm -rf temp'
-    rm -f .ddev/web-build/Dockerfile.laravel .env
     ```
 
-    Restart and finalize:
+    The Laravel CLI sets up SQLite and runs migrations there. Restart so DDEV switches `.env` to its database, and run migrations again:
 
     ```bash
     ddev restart
-    ddev composer run-script post-root-package-install
-    ddev composer run-script post-create-project-cmd
+    ddev artisan migrate
     ```
 
     Launch the site:
@@ -1655,29 +1652,20 @@ The Laravel project type can be used for [StarterKits](https://laravel.com/docs/
         To run the whole setup as a script, examine and run this script:
 
         ```bash
-        cat > setup-laravel-installer.sh << 'EOF'
+        cat > setup-laravel-cli.sh << 'EOF'
         #!/usr/bin/env bash
         set -euo pipefail
-        mkdir -p my-laravel-installer-site && cd my-laravel-installer-site
+        mkdir -p my-laravel-cli-site && cd my-laravel-cli-site
         ddev config --project-type=laravel --docroot=public
-
-        cat <<'INNEREOF' >.ddev/web-build/Dockerfile.laravel
-        ARG COMPOSER_HOME=/usr/local/composer
-        RUN composer global require laravel/installer
-        RUN ln -s $COMPOSER_HOME/vendor/bin/laravel /usr/local/bin/laravel
-        INNEREOF
-
         ddev start -y
-        ddev exec laravel new temp --database=sqlite
+        ddev exec laravel new temp --php
         ddev exec 'rsync -rltgopD temp/ ./ && rm -rf temp'
-        rm -f .ddev/web-build/Dockerfile.laravel .env
         ddev restart
-        ddev composer run-script post-root-package-install
-        ddev composer run-script post-create-project-cmd
+        ddev artisan migrate
         ddev launch
         EOF
-        chmod +x setup-laravel-installer.sh
-        ./setup-laravel-installer.sh
+        chmod +x setup-laravel-cli.sh
+        ./setup-laravel-cli.sh
         ```
 
 === "Git Clone"

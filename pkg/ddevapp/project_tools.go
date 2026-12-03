@@ -4,20 +4,22 @@ import "github.com/ddev/ddev/pkg/nodeps"
 
 func projectToolsInstallDockerfile(projectType string) string {
 	switch projectType {
-	case nodeps.AppTypeWordPress, nodeps.AppTypeWPBedrock:
-		return wpCLIInstallDockerfile
+	case nodeps.AppTypeBackdrop:
+		return drush8InstallDockerfile + backdropDrushInstallDockerfile
+	case nodeps.AppTypeDrupal6, nodeps.AppTypeDrupal7:
+		return drush8InstallDockerfile
+	case nodeps.AppTypeLaravel:
+		return laravelCLIInstallDockerfile
 	case nodeps.AppTypeMagento:
 		return magerunInstallDockerfile
 	case nodeps.AppTypeMagento2:
 		return magerun2InstallDockerfile
-	case nodeps.AppTypeDrupal6, nodeps.AppTypeDrupal7:
-		return drush8InstallDockerfile
-	case nodeps.AppTypeBackdrop:
-		return drush8InstallDockerfile + backdropDrushInstallDockerfile
-	case nodeps.AppTypeSymfony:
-		return symfonyCLIInstallDockerfile
 	case nodeps.AppTypeShopware6:
 		return shopwareCLIInstallDockerfile
+	case nodeps.AppTypeSymfony:
+		return symfonyCLIInstallDockerfile
+	case nodeps.AppTypeWordPress, nodeps.AppTypeWPBedrock:
+		return wpCLIInstallDockerfile
 	default:
 		return ""
 	}
@@ -90,4 +92,10 @@ RUN <<EOF
     apt-get clean
     rm -rf /var/lib/apt/lists/*
 EOF
+`
+
+const laravelCLIInstallDockerfile = `
+### DDEV-injected Laravel CLI install for laravel projects
+RUN curl --fail -sSL https://laravel.com/install.sh | LARAVEL_CLI_UNMANAGED_INSTALL=/usr/local/bin sh && \
+    /usr/local/bin/laravel --version
 `
