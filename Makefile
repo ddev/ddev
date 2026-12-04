@@ -423,10 +423,13 @@ windows_binaries: windows_amd64_binaries windows_arm64_binaries
 windows_%_gui:
 	$(MAKE) -C gui GOOS=windows GOARCH=$* VERSION=$(VERSION) binary
 
+# An RFC 3161 timestamp keeps the signature valid after the certificate expires.
+SIGNTOOL_TSA ?= http://timestamp.digicert.com
+
 windows_%_sign_binaries:
 	@if [ "$(DDEV_WINDOWS_SIGN)" != "true" ] ; then echo "Skipping signing $* binaries, DDEV_WINDOWS_SIGN not set"; else \
 		echo "Signing windows $* binaries..." && \
-		signtool sign -fd SHA256 "$(GOTMP)/bin/windows_$*/ddev.exe" "$(GOTMP)/bin/windows_$*/ddev-hostname.exe" "$(GOTMP)/bin/windows_$*/mkcert.exe" "$(GOTMP)/bin/windows_$*/ddev_gen_autocomplete.exe" "$(GOTMP)/bin/windows_$*/ddev-gui.exe"; \
+		signtool sign -fd SHA256 -tr "$(SIGNTOOL_TSA)" -td SHA256 "$(GOTMP)/bin/windows_$*/ddev.exe" "$(GOTMP)/bin/windows_$*/ddev-hostname.exe" "$(GOTMP)/bin/windows_$*/mkcert.exe" "$(GOTMP)/bin/windows_$*/ddev_gen_autocomplete.exe" "$(GOTMP)/bin/windows_$*/ddev-gui.exe"; \
 	fi
 
 windows_sign_binaries: windows_amd64_sign_binaries windows_arm64_sign_binaries
@@ -440,7 +443,7 @@ windows_%_package:
 windows_%_sign_installer:
 	@if [ "$(DDEV_WINDOWS_SIGN)" != "true" ] ; then echo "Skipping signing $* installer, DDEV_WINDOWS_SIGN not set"; else \
 		echo "Signing windows $* installer..." && \
-		signtool sign -fd SHA256 "$(GOTMP)/bin/windows_$*/ddev_windows_$*_installer.exe"; \
+		signtool sign -fd SHA256 -tr "$(SIGNTOOL_TSA)" -td SHA256 "$(GOTMP)/bin/windows_$*/ddev_windows_$*_installer.exe"; \
 	fi
 	$(MAKE) windows_$*_installer_checksum
 
