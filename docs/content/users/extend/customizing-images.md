@@ -283,13 +283,14 @@ DDEV installs these utilities when building the web image for the configured pro
 
 | Project type | Utilities |
 | --- | --- |
-| `wordpress`, `wp-bedrock` | WP-CLI (`wp`, `wp-cli`) |
+| `backdrop` | Drush 8 (`drush8`) and the Backdrop Drush extension |
+| `drupal6`, `drupal7` | Drush 8 (`drush8`) |
+| `laravel` | Laravel CLI (`laravel`) |
 | `magento` | `magerun` and Bash completion |
 | `magento2` | `magerun2` and Bash completion |
-| `drupal6`, `drupal7` | Drush 8 |
-| `backdrop` | Drush 8 and the Backdrop Drush extension |
-| `symfony` | Symfony CLI |
-| `shopware6` | Shopware CLI |
+| `shopware6` | Shopware CLI (`shopware-cli`) |
+| `symfony` | Symfony CLI (`symfony`) |
+| `wordpress`, `wp-bedrock` | WP-CLI (`wp`, `wp-cli`) |
 
 Building without a cached image downloads the required utilities. Subsequent starts reuse the built image. After changing the project type, run `ddev restart` to rebuild with the corresponding utilities. Modern Drupal projects should install Drush through their project's Composer dependencies.
 
