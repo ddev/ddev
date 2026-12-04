@@ -88,54 +88,6 @@ builds:
     path: .gotmp/bin/completions.tar.gz
   binary: completions.tar.gz
 
-- id: ddev_bash_completion.sh
-  # requires make completions
-  builder: prebuilt
-  goos:
-  - linux
-  - darwin
-  - windows
-  goarch:
-  - arm64
-  - amd64
-  goamd64:
-  - v1
-  prebuilt:
-    path: .gotmp/bin/completions/ddev_bash_completion.sh
-  binary: ddev_bash_completion.sh
-
-- id: ddev_zsh_completion.sh
-  # requires make completions
-  builder: prebuilt
-  goos:
-  - linux
-  - darwin
-  - windows
-  goarch:
-  - arm64
-  - amd64
-  goamd64:
-  - v1
-  prebuilt:
-    path: .gotmp/bin/completions/ddev_zsh_completion.sh
-  binary: ddev_zsh_completion.sh
-
-- id: ddev_fish_completion.sh
-  # requires make completions
-  builder: prebuilt
-  goos:
-  - linux
-  - darwin
-  - windows
-  goarch:
-  - arm64
-  - amd64
-  goamd64:
-  - v1
-  prebuilt:
-    path: .gotmp/bin/completions/ddev_fish_completion.sh
-  binary: ddev_fish_completion.sh
-
 - id: ddev-windows-amd64-installer
   builder: prebuilt
   goos:
@@ -209,9 +161,6 @@ archives:
     - ddev-hostname
     - ddev-gui
     - mkcert
-    - ddev_bash_completion.sh
-    - ddev_zsh_completion.sh
-    - ddev_fish_completion.sh
   formats:
   - tar.gz
   name_template: >-
@@ -221,8 +170,12 @@ archives:
     formats:
     - zip
   wrap_in_directory: false
+  # Files, not builds, so GoReleaser doesn't add .exe to them on Windows.
+  # Homebrew and AUR install them from the archive by name.
   files:
   - LICENSE
+  - src: .gotmp/bin/completions/ddev_*_completion.sh
+    strip_parent: true
   allow_different_binary_count: true
 
 - id: completions-tarball
