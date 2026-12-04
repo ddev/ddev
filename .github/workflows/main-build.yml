@@ -129,6 +129,7 @@ jobs:
     needs: build
     env:
       DDEV_WINDOWS_SIGN: ${{ vars.DDEV_WINDOWS_SIGN }}
+      SIGNTOOL_TSAS: http://timestamp.digicert.com http://timestamp.sectigo.com http://timestamp.globalsign.com/tsa/r6advanced1
     steps:
       # This runner is self-hosted and persistent, so incoming/ and bin/ can
       # hold leftovers from a previous run; clear them before downloading.
@@ -152,8 +153,19 @@ jobs:
         run: |
           set -eu -o pipefail
           if [ "${DDEV_WINDOWS_SIGN}" != "true" ]; then echo "Warning: DDEV_WINDOWS_SIGN=${DDEV_WINDOWS_SIGN} is not true"; exit 0; fi
+          # Without an RFC 3161 timestamp the signature expires with the
+          # certificate. signtool doesn't retry a failed TSA request, so fall
+          # back to the next server; never sign without a timestamp.
+          sign() {
+            for tsa in ${SIGNTOOL_TSAS}; do
+              if signtool sign -fd SHA256 -tr "${tsa}" -td SHA256 "$@"; then return 0; fi
+              echo "signtool sign with timestamp server ${tsa} failed, trying the next one"
+              sleep 10
+            done
+            return 1
+          }
           for arch in amd64 arm64; do
-            signtool sign -fd SHA256 \
+            sign \
               "bin/windows_${arch}/ddev.exe" \
               "bin/windows_${arch}/ddev-hostname.exe" \
               "bin/windows_${arch}/mkcert.exe" \
@@ -177,7 +189,8 @@ jobs:
           set -eu -o pipefail
           for arch in amd64 arm64; do
             for f in ddev.exe ddev-hostname.exe mkcert.exe ddev-gui.exe; do
-              signtool verify -pa "bin/windows_${arch}/${f}"
+              # -tw exits nonzero when the signature has no timestamp.
+              signtool verify -pa -tw "bin/windows_${arch}/${f}"
             done
           done
 
@@ -244,6 +257,7 @@ jobs:
     needs: build-installers
     env:
       DDEV_WINDOWS_SIGN: ${{ vars.DDEV_WINDOWS_SIGN }}
+      SIGNTOOL_TSAS: http://timestamp.digicert.com http://timestamp.sectigo.com http://timestamp.globalsign.com/tsa/r6advanced1
     steps:
       # This runner is self-hosted and persistent, so bin/ can hold
       # leftovers from a previous run; clear it before downloading.
@@ -259,8 +273,17 @@ jobs:
         run: |
           set -eu -o pipefail
           if [ "${DDEV_WINDOWS_SIGN}" != "true" ]; then echo "Warning: DDEV_WINDOWS_SIGN=${DDEV_WINDOWS_SIGN} is not true"; exit 0; fi
+          # See "Sign Windows binaries" for why every signature is timestamped.
+          sign() {
+            for tsa in ${SIGNTOOL_TSAS}; do
+              if signtool sign -fd SHA256 -tr "${tsa}" -td SHA256 "$@"; then return 0; fi
+              echo "signtool sign with timestamp server ${tsa} failed, trying the next one"
+              sleep 10
+            done
+            return 1
+          }
           for arch in amd64 arm64; do
-            signtool sign -fd SHA256 "bin/windows_${arch}/ddev_windows_${arch}_installer.exe"
+            sign "bin/windows_${arch}/ddev_windows_${arch}_installer.exe"
           done
 
       - name: Verify that installers were signed
@@ -268,7 +291,7 @@ jobs:
         run: |
           set -eu -o pipefail
           for arch in amd64 arm64; do
-            signtool verify -pa "bin/windows_${arch}/ddev_windows_${arch}_installer.exe"
+            signtool verify -pa -tw "bin/windows_${arch}/ddev_windows_${arch}_installer.exe"
           done
 
       - name: Upload signed installers
