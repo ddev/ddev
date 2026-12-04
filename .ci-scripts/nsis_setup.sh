@@ -3,13 +3,15 @@
 # Set up NSIS and the plugins the DDEV Windows installer needs.
 # $1 is the NSIS directory, the one holding Stubs, Plugins and Include.
 #
-# If that directory has no NSIS yet (no Stubs), NSIS_VERSION below is
-# installed into it first. If it already has one, that NSIS is left alone and
-# only the plugins are installed or updated, so the script can be run again on
-# a build machine to pick up new plugin releases, such as a new EnVar.
+# If that directory has no NSIS yet (no Stubs), NSIS is installed into it
+# first, the same version as the makensis on the PATH so the stubs match the
+# compiler, or NSIS_DEFAULT_VERSION if there's no makensis. If it already has
+# NSIS, that is left alone and only the plugins are installed or updated, so
+# the script can be run again on a build machine to pick up new plugin
+# releases, such as a new EnVar.
 set -eu -o pipefail
 
-NSIS_VERSION=3.06.1
+NSIS_DEFAULT_VERSION=3.13
 
 if [ $# -lt 1 ] || [ -z "$1" ]; then
   echo "first arg must be the NSIS_HOME"
@@ -53,6 +55,11 @@ install_zip() {
 if [ -d "${NSIS_HOME}/Stubs" ]; then
   echo "NSIS already installed in ${NSIS_HOME}, leaving it as it is and only updating plugins"
 else
+  NSIS_VERSION=${NSIS_DEFAULT_VERSION}
+  if command -v makensis >/dev/null 2>&1; then
+    # makensis -VERSION prints e.g. "v3.11"; Debian builds may add "-1".
+    NSIS_VERSION=$(makensis -VERSION | sed -e 's/^v//' -e 's/-.*$//')
+  fi
   echo "Installing NSIS ${NSIS_VERSION} into ${NSIS_HOME}"
   curl -sfL -o "${tmpdir}/nsis.zip" "https://sourceforge.net/projects/nsis/files/NSIS%203/${NSIS_VERSION}/nsis-${NSIS_VERSION}.zip/download"
   unzip -q -o -d "${tmpdir}/nsis" "${tmpdir}/nsis.zip"
