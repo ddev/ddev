@@ -450,7 +450,7 @@ nfpms:
   formats:
     - deb
     - rpm
-  builds:
+  ids:
     - ddev-wsl2-hostname-amd64
     - ddev-wsl2-hostname-arm64
     - ddev-wsl2-mkcert-amd64
@@ -621,7 +621,7 @@ aurs:
     name: Randy Fay
     email: randy.fay@ddev.com
 
-furies:
+gemfury:
 - account: "{{ .Env.FURY_ACCOUNT }}"
   secret_name: "FURY_TOKEN"
   disable: '{{ ne .Prerelease "" }}'
