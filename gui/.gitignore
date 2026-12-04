@@ -1,0 +1,2 @@
+# Windows resources that `make binary` generates with go-winres.
+/rsrc_windows_*.syso
