@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Checks that every Windows executable in a release, including the copies
-# packed in the installers, has a valid Authenticode signature from the
-# DDEV Foundation certificate with an RFC 3161 timestamp. Uses osslsigncode
-# and 7-Zip, so it runs on Linux or macOS. BIN_DIR defaults to .gotmp/bin.
+# Checks that every Windows executable the release ships, as .goreleaser.yml
+# lists them, and every one packed in the installers, has a valid
+# Authenticode signature from the DDEV Foundation certificate with an
+# RFC 3161 timestamp. Uses osslsigncode and 7-Zip, so it runs on Linux or
+# macOS. BIN_DIR defaults to .gotmp/bin.
 set -eu -o pipefail
 
 BIN_DIR=${BIN_DIR:-.gotmp/bin}
@@ -11,6 +12,11 @@ failed=0
 
 check() {
   local f=$1 name=${2:-$1} out=""
+  if [ ! -f "${f}" ]; then
+    echo "FAIL ${name}: missing"
+    failed=1
+    return
+  fi
   # osslsigncode fetches CRLs, so retry a network failure before judging.
   for _ in 1 2 3; do
     out=$(osslsigncode verify -in "${f}" 2>&1) || true
@@ -32,14 +38,21 @@ check() {
   fi
 }
 
-shopt -s nullglob
-files=("${BIN_DIR}"/windows_*/*.exe "${BIN_DIR}"/wsl_*/*.exe)
-if [ ${#files[@]} -eq 0 ]; then echo "No Windows executables found in ${BIN_DIR}"; exit 1; fi
+# .gotmp/bin also holds executables that are built but never shipped, such
+# as upstream-check.exe, so name the shipped ones.
+files=()
+for arch in amd64 arm64; do
+  for name in ddev.exe ddev-hostname.exe mkcert.exe ddev-gui.exe "ddev_windows_${arch}_installer.exe"; do
+    files+=("${BIN_DIR}/windows_${arch}/${name}")
+  done
+  files+=("${BIN_DIR}/wsl_${arch}/ddev-hostname.exe" "${BIN_DIR}/wsl_${arch}/mkcert.exe")
+done
 
 extract_dir=$(mktemp -d)
 trap 'rm -rf "${extract_dir}"' EXIT
 for f in "${files[@]}"; do
   check "${f}"
+  [ -f "${f}" ] || continue
   case "${f}" in
     *_installer.exe)
       dest="${extract_dir}/$(basename "${f}" .exe)"
