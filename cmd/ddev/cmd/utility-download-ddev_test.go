@@ -214,6 +214,12 @@ func TestDownloadDdevURLs(t *testing.T) {
 	require.Equal(t, "https://github.com/ddev/ddev/releases/download/v1.25.3/ddev_linux-amd64.v1.25.3.tar.gz", rel.url)
 	require.Equal(t, "https://github.com/ddev/ddev/releases/download/v1.25.3/checksums.txt", rel.shaSumURL)
 	require.False(t, rel.isZip)
+	require.Empty(t, rel.guiZipURL)
+
+	mac := buildTarget{goos: "darwin", osName: "macos", arch: "arm64"}
+	relMac := resolveReleaseTag("ddev", "ddev", "v1.26.0", mac)
+	require.Equal(t, "https://github.com/ddev/ddev/releases/download/v1.26.0/ddev_macos-arm64.v1.26.0.tar.gz", relMac.url)
+	require.Equal(t, "https://github.com/ddev/ddev/releases/download/v1.26.0/ddev-gui_macos-universal.v1.26.0.zip", relMac.guiZipURL)
 
 	// Windows release uses a zip archive.
 	win := buildTarget{goos: "windows", osName: "windows", arch: "amd64", exeExt: ".exe"}
