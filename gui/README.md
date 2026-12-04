@@ -83,7 +83,7 @@ Windows app cross-builds anywhere.
 
 | OS | How | Where |
 | --- | --- | --- |
-| macOS | `brew install --cask ddev/ddev/ddev-gui`, which also installs the `ddev` formula. Or download `ddev-gui_macos-universal.v<version>.zip` from a release. | `/Applications/DDEV.app`, one universal app for Apple silicon and Intel |
+| macOS | `brew install ddev/ddev/ddev ddev/ddev/ddev-gui`, naming the formula too so that Homebrew trusts it. Or download `ddev-gui_macos-universal.v<version>.zip` from a release. | `/Applications/DDEV.app`, one universal app for Apple silicon and Intel |
 | Windows | The DDEV installer, for every install type. Start it from the Start Menu: DDEV, then DDEV GUI (experimental). | `%LOCALAPPDATA%\Programs\DDEV\ddev-gui.exe` |
 | Linux | `sudo apt install ddev-gui` or `sudo dnf install ddev-gui` from DDEV's package repository, which depends on `ddev`. The Linux release archives also hold `ddev-gui`. | `/usr/bin/ddev-gui`, with a launcher entry |
 

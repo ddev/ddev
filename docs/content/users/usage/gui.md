@@ -14,10 +14,10 @@ The app contains no DDEV code. It runs `ddev gui --desktop` from the `ddev` you 
 === "macOS"
 
     ```bash
-    brew install --cask ddev/ddev/ddev-gui
+    brew install ddev/ddev/ddev ddev/ddev/ddev-gui
     ```
 
-    This also installs the `ddev` formula. The app is `/Applications/DDEV.app`. You can instead download `ddev-gui_macos-universal.v<version>.zip` from a [DDEV release](https://github.com/ddev/ddev/releases).
+    This installs the `ddev` formula and the app, `/Applications/DDEV.app`. Name both, because Homebrew won't load the app's `ddev` dependency from the `ddev/ddev` tap unless you named or trusted it. You can instead download `ddev-gui_macos-universal.v<version>.zip` from a [DDEV release](https://github.com/ddev/ddev/releases).
 
 === "Windows"
 
