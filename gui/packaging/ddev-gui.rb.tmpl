@@ -11,7 +11,7 @@ cask "ddev-gui" do
 
   # The app holds no DDEV code; it runs the ddev this formula installs.
   depends_on formula: "@OWNER@/ddev/ddev"
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "DDEV.app"
 
