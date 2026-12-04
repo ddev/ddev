@@ -77,6 +77,23 @@ func registerDeleteImagesCmd() {
 	DeleteCmd.AddCommand(DeleteImagesCmd)
 }
 
+// isCurrentDdevImageTag reports whether tag names an image this DDEV version
+// uses, including project -built images derived from it.
+func isCurrentDdevImageTag(tag string) bool {
+	webImage := ddevImages.GetWebImage()
+	dbImagePrefix := versionconstants.DBImg
+	dbImageTag := ddevImages.DBImageTag()
+	return tag == webImage ||
+		(strings.HasPrefix(tag, webImage) && strings.HasSuffix(tag, "-built")) ||
+		(strings.HasPrefix(tag, dbImagePrefix) && strings.HasSuffix(tag, ":"+dbImageTag)) ||
+		(strings.HasPrefix(tag, dbImagePrefix) && strings.Contains(tag, ":"+dbImageTag+"-") && strings.HasSuffix(tag, "-built")) ||
+		(strings.HasPrefix(tag, "postgres:") && strings.HasSuffix(tag, "-built")) ||
+		tag == ddevImages.GetRouterImage() ||
+		tag == ddevImages.GetSSHAuthImage() ||
+		tag == ddevImages.GetXhguiImage() ||
+		strings.HasPrefix(tag, versionconstants.UtilitiesImage)
+}
+
 // deleteDdevImages removes Docker images prefixed with "ddev/ddev-", or "drud/ddev-",
 // or com.docker.compose.project starting with "ddev-"
 // If dryRun is true, it only prints images to be deleted without removing them.
@@ -142,14 +159,6 @@ func deleteDdevImages(deleteAll, dryRun bool) error {
 			composeProjectNames = append(composeProjectNames, name)
 		}
 
-		webImage := ddevImages.GetWebImage()
-		dbImagePrefix := versionconstants.DBImg
-		dbImageSuffix := versionconstants.BaseDBTag
-		routerImage := ddevImages.GetRouterImage()
-		sshImage := ddevImages.GetSSHAuthImage()
-		xhguiImage := ddevImages.GetXhguiImage()
-		utilitiesImage := versionconstants.UtilitiesImage
-
 		var filteredImages []image.Summary
 		for _, img := range images {
 			projectName := img.Labels["com.docker.compose.project"]
@@ -188,15 +197,7 @@ func deleteDdevImages(deleteAll, dryRun bool) error {
 					break
 				}
 
-				if tag == webImage ||
-					(strings.HasPrefix(tag, webImage) && strings.HasSuffix(tag, "-built")) ||
-					(strings.HasPrefix(tag, dbImagePrefix) && strings.HasSuffix(tag, dbImageSuffix)) ||
-					(strings.HasPrefix(tag, dbImagePrefix) && strings.Contains(tag, dbImageSuffix) && strings.HasSuffix(tag, "-built")) ||
-					(strings.HasPrefix(tag, "postgres:") && strings.HasSuffix(tag, "-built")) ||
-					tag == routerImage ||
-					tag == sshImage ||
-					tag == xhguiImage ||
-					strings.HasPrefix(tag, utilitiesImage) {
+				if isCurrentDdevImageTag(tag) {
 					skip = true
 					break
 				}
