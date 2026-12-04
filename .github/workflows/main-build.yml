@@ -380,6 +380,13 @@ jobs:
             fi
           done
 
+      # A tag build must be notarized, so it is checked even if notarization
+      # was disabled.
+      - name: Verify macOS signatures
+        env:
+          SKIP_NOTARIZATION_CHECK: ${{ vars.DISABLE_NOTARIZATION == 'true' && !startsWith(github.ref, 'refs/tags/v1') }}
+        run: ./.github/workflows/verify-macos-signatures.sh .gotmp/bin/darwin_*/ddev .gotmp/bin/darwin_*/ddev-hostname
+
       - name: Upload notarized binaries
         uses: actions/upload-artifact@v7
         with:
@@ -449,6 +456,11 @@ jobs:
           else
             make -C gui zip
           fi
+
+      - name: Verify DDEV.app signature
+        env:
+          SKIP_NOTARIZATION_CHECK: ${{ vars.DISABLE_NOTARIZATION == 'true' && !startsWith(github.ref, 'refs/tags/v1') }}
+        run: ./.github/workflows/verify-macos-signatures.sh .gotmp/bin/darwin_universal/DDEV.app.zip
 
       - name: Upload DDEV.app.zip
         uses: actions/upload-artifact@v7
@@ -555,6 +567,16 @@ jobs:
       # first point at which they can be hashed.
       - name: Generate installer checksums and WSL2 copies
         run: make windows_amd64_installer_checksum windows_arm64_installer_checksum wsl_amd64_copy wsl_arm64_copy
+
+      # The last check before anything is published, covering the files
+      # inside the installers too. A tag build must be signed, so it is
+      # checked even if DDEV_WINDOWS_SIGN is off.
+      - name: Verify Windows signatures
+        if: vars.DDEV_WINDOWS_SIGN == 'true' || startsWith(github.ref, 'refs/tags/v1')
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osslsigncode 7zip
+          ./.github/workflows/verify-windows-signatures.sh
 
       - name: Build chocolatey on release
         if: startsWith( github.ref, 'refs/tags/v1')
