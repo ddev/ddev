@@ -302,10 +302,25 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  notarize-macos:
-    name: Sign and Notarize ddev on macOS
+  # The only macOS job: macOS runners are scarce, so one job signs and
+  # notarizes the ddev binaries cross-compiled by the build jobs and also
+  # builds, signs, and notarizes DDEV.app.
+  #
+  # DDEV.app is the experimental GUI app (gui/README.md). It holds no DDEV
+  # code and no ddev binary, and runs the installed ddev. The Windows app
+  # builds and is signed with the other Windows binaries and goes into the
+  # installers. macOS and Linux need CGO, so they build natively, and the
+  # artifacts job releases them: DDEV.app as a zip and a Homebrew cask, the
+  # Linux app in the Linux archives and a ddev-gui deb and rpm.
+  sign-macos:
+    name: Sign and notarize ddev and DDEV.app on macOS
     runs-on: macos-latest
     needs: build
+    env:
+      # `make -C gui app` also writes per-arch ddev-gui binaries into
+      # $(GOTMP)/bin/darwin_<arch>, so it builds in its own GOTMP to keep them
+      # out of the notarized ddev binaries.
+      GUI_GOTMP: ${{ github.workspace }}/.gotmp-gui
     steps:
       - name: Load 1password secret(s)
         uses: 1password/load-secrets-action@v5
@@ -337,6 +352,12 @@ jobs:
           # We need to get all branches and tags for git describe to work properly
           fetch-depth: 0
 
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '>=1.23'
+          check-latest: true
+          cache-dependency-path: gui/go.sum
+
       - name: Restore darwin builds
         uses: actions/download-artifact@v8
         with:
@@ -352,7 +373,7 @@ jobs:
             chmod +x ".gotmp/bin/darwin_${arch}"/*
           done
 
-      - name: Sign and notarize binaries (amd64 and arm64)
+      - name: Sign and notarize binaries and DDEV.app
         env:
           OP_SERVICE_ACCOUNT_TOKEN: "${{ secrets.DDEV_SIGNING_SERVICE_ACCOUNT_TOKEN }}"
           DISABLE_NOTARIZATION: ${{ vars.DISABLE_NOTARIZATION }}
@@ -366,7 +387,7 @@ jobs:
           op read --out-file "${DDEV_MACOS_CERT_FILE}" "op://ddev-signing/2prggopnzml4kqotzzs3dgcsr4/ddev-developer-id-2026.p12"
           chmod 600 "${DDEV_MACOS_CERT_FILE}"
           # The binaries came from build jobs, so signing them directly avoids
-          # Makefile prerequisites that would require Go on this runner.
+          # Makefile prerequisites that would rebuild them here.
           signing_tools_url="https://raw.githubusercontent.com/ddev/signing_tools/main"
           cert_name="Developer ID Application: DDEV Foundation (9HQ298V2BW)"
           for item in .gotmp/bin/darwin*/ddev .gotmp/bin/darwin*/ddev-hostname; do
@@ -379,13 +400,20 @@ jobs:
               echo "Notarization disabled via DISABLE_NOTARIZATION=true environment variable"
             fi
           done
+          echo "Building, signing, and notarizing DDEV.app ..."
+          make -C gui GOTMP="${GUI_GOTMP}" app sign
+          if [ "${DISABLE_NOTARIZATION:-}" != "true" ]; then
+            make -C gui GOTMP="${GUI_GOTMP}" notarize
+          else
+            make -C gui GOTMP="${GUI_GOTMP}" zip
+          fi
 
       # A tag build must be notarized, so it is checked even if notarization
       # was disabled.
       - name: Verify macOS signatures
         env:
           SKIP_NOTARIZATION_CHECK: ${{ vars.DISABLE_NOTARIZATION == 'true' && !startsWith(github.ref, 'refs/tags/v1') }}
-        run: ./.github/workflows/verify-macos-signatures.sh .gotmp/bin/darwin_*/ddev .gotmp/bin/darwin_*/ddev-hostname
+        run: ./.github/workflows/verify-macos-signatures.sh .gotmp/bin/darwin_*/ddev .gotmp/bin/darwin_*/ddev-hostname "${GUI_GOTMP}/bin/darwin_universal/DDEV.app.zip"
 
       - name: Upload notarized binaries
         uses: actions/upload-artifact@v7
@@ -395,81 +423,13 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # The experimental GUI app (gui/README.md). It holds no DDEV code
-  # and no ddev binary, and runs the installed ddev. The Windows app builds
-  # and is signed with the other Windows binaries and goes into the
-  # installers. macOS and Linux need CGO, so they build here, and the
-  # artifacts job releases them: DDEV.app as a zip and a Homebrew cask, the
-  # Linux app in the Linux archives and a ddev-gui deb and rpm.
-  gui-macos:
-    name: Build, sign, and notarize DDEV.app
-    runs-on: macos-latest
-    steps:
-      - name: Load 1password secret(s)
-        uses: 1password/load-secrets-action@v5
-        with:
-          export-env: true
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: "${{ secrets.PUSH_SERVICE_ACCOUNT_TOKEN }}"
-          DDEV_MACOS_APP_PASSWORD: "op://push-secrets/DDEV_MACOS_APP_PASSWORD/credential"
-
-      - name: Install 1Password CLI
-        uses: 1password/install-cli-action@v4
-
-      - name: Load signing-certificate password
-        uses: 1password/load-secrets-action@v5
-        with:
-          export-env: true
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: "${{ secrets.DDEV_SIGNING_SERVICE_ACCOUNT_TOKEN }}"
-          DDEV_MACOS_SIGNING_PASSWORD: "op://ddev-signing/2prggopnzml4kqotzzs3dgcsr4/certificate_password"
-
-      - name: "setup macOS"
-        run: |
-          brew untap aws/tap || true
-          brew install coreutils gnu-getopt jq
-
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version: '>=1.23'
-          check-latest: true
-          cache-dependency-path: gui/go.sum
-
-      - name: Build, sign, and notarize the universal app
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: "${{ secrets.DDEV_SIGNING_SERVICE_ACCOUNT_TOKEN }}"
-          DISABLE_NOTARIZATION: ${{ vars.DISABLE_NOTARIZATION }}
-        run: |
-          set -o errexit -o pipefail
-          cert_dir=$(mktemp -d "${TMPDIR:-/tmp}/ddev-signing-cert.XXXXXXXX")
-          trap 'rm -rf "${cert_dir}"' EXIT
-          export DDEV_MACOS_CERT_FILE="${cert_dir}/ddev-developer-id-2026.p12"
-          op read --out-file "${DDEV_MACOS_CERT_FILE}" "op://ddev-signing/2prggopnzml4kqotzzs3dgcsr4/ddev-developer-id-2026.p12"
-          chmod 600 "${DDEV_MACOS_CERT_FILE}"
-          make -C gui app sign
-          if [ "${DISABLE_NOTARIZATION:-}" != "true" ]; then
-            make -C gui notarize
-          else
-            make -C gui zip
-          fi
-
-      - name: Verify DDEV.app signature
-        env:
-          SKIP_NOTARIZATION_CHECK: ${{ vars.DISABLE_NOTARIZATION == 'true' && !startsWith(github.ref, 'refs/tags/v1') }}
-        run: ./.github/workflows/verify-macos-signatures.sh .gotmp/bin/darwin_universal/DDEV.app.zip
-
       - name: Upload DDEV.app.zip
         uses: actions/upload-artifact@v7
         with:
           name: gui-darwin_universal
-          path: .gotmp/bin/darwin_universal/DDEV.app.zip
+          path: ${{ env.GUI_GOTMP }}/bin/darwin_universal/DDEV.app.zip
           retention-days: 1
           if-no-files-found: error
-
   # Wails needs CGO on Linux, so each architecture builds on its own runner.
   gui-linux:
     name: Build the GUI app for Linux ${{ matrix.arch }}
@@ -513,7 +473,7 @@ jobs:
       DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
     name: Upload artifacts
     runs-on: ubuntu-26.04
-    needs: [build, sign-windows-installers, notarize-macos, gui-macos, gui-linux]
+    needs: [build, sign-windows-installers, sign-macos, gui-linux]
     steps:
       - name: Load 1password secret(s)
         uses: 1password/load-secrets-action@v5
