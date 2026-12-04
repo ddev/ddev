@@ -34,6 +34,12 @@ The app contains no DDEV code. It runs `ddev gui --desktop` from the `ddev` you 
     sudo dnf install ddev-gui
     ```
 
+    On Arch Linux, EndeavourOS, and Manjaro, install the [ddev-gui-bin](https://aur.archlinux.org/packages/ddev-gui-bin/) package from AUR, which needs `ddev-bin`:
+
+    ```bash
+    yay -S ddev-bin ddev-gui-bin
+    ```
+
     The app needs GTK 4 and WebKitGTK 6, as in Ubuntu 24.04 or Debian 13 and later. The tray icon needs a StatusNotifierItem host: Ubuntu's GNOME and KDE Plasma have one, and GNOME elsewhere needs the AppIndicator extension.
 
 ## Starting and Quitting

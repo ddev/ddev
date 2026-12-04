@@ -85,7 +85,7 @@ Windows app cross-builds anywhere.
 | --- | --- | --- |
 | macOS | `brew install ddev/ddev/ddev ddev/ddev/ddev-gui`, naming the formula too so that Homebrew trusts it. Or download `ddev-gui_macos-universal.v<version>.zip` from a release. | `/Applications/DDEV.app`, one universal app for Apple silicon and Intel |
 | Windows | The DDEV installer, for every install type. Start it from the Start Menu: DDEV, then DDEV GUI (experimental). | `%LOCALAPPDATA%\Programs\DDEV\ddev-gui.exe` |
-| Linux | `sudo apt install ddev-gui` or `sudo dnf install ddev-gui` from DDEV's package repository, which depends on `ddev`. The Linux release archives also hold `ddev-gui`. | `/usr/bin/ddev-gui`, with a launcher entry |
+| Linux | `sudo apt install ddev-gui` or `sudo dnf install ddev-gui` from DDEV's package repository, which depends on `ddev`. On Arch Linux, `yay -S ddev-gui-bin` from AUR, which depends on `ddev-bin` or `ddev-edge-bin`. The Linux release archives also hold `ddev-gui`. | `/usr/bin/ddev-gui`, with a launcher entry |
 
 The Linux app needs glibc 2.38 or later, GTK 4, and WebKitGTK 6, as in
 Ubuntu 24.04 or Debian 13. The tray icon needs a StatusNotifierItem host.
@@ -247,7 +247,7 @@ their output.
 - **Windows:** nobody has seen a notification there.
   The app has no icon resource, so a notification has no icon. The installer
   does not check for the WebView2 runtime.
-- **Linux:** no AUR or Homebrew package holds the app yet. On Ubuntu 26.04
+- **Linux:** no Homebrew package holds the app yet. On Ubuntu 26.04
   arm64, a closed window once did not come back, from the tray or by
   relaunching. On amd64 it comes back with GNOME and KDE Plasma, on Wayland
   and through XWayland.
