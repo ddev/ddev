@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 
-# Set up nsis after it's installed
-# $1 should be the target directory where nsis is
+# Set up NSIS and the plugins the DDEV Windows installer needs.
+# $1 is the NSIS directory, the one holding Stubs, Plugins and Include.
+#
+# If that directory has no NSIS yet (no Stubs), NSIS_VERSION below is
+# installed into it first. If it already has one, that NSIS is left alone and
+# only the plugins are installed or updated, so the script can be run again on
+# a build machine to pick up new plugin releases, such as a new EnVar.
 set -eu -o pipefail
-
-SUDO=sudo
-if [ "$OSTYPE" = "msys" ]; then SUDO=gsudo; fi
 
 NSIS_VERSION=3.06.1
 
-if [ $1 = "" ]; then
+if [ $# -lt 1 ] || [ -z "$1" ]; then
   echo "first arg must be the NSIS_HOME"
   echo "For example nsis_setup.sh /usr/share/nsis"
   echo "For example nsis_setup.sh /usr/local/share/nsis"
@@ -20,11 +22,49 @@ if [ $1 = "" ]; then
   exit 1
 fi
 NSIS_HOME=$1
-curl -sfL -o /tmp/nsis.zip https://sourceforge.net/projects/nsis/files/NSIS%203/${NSIS_VERSION}/nsis-${NSIS_VERSION}.zip/download && unzip -o -d /tmp/nsistemp /tmp/nsis.zip && $SUDO mv /tmp/nsistemp/*/* "${NSIS_HOME}" && rm -rf /tmp/nsistemp /tmp/nsis.zip
-curl -sfL -o /tmp/EnVar-Plugin.zip https://github.com/ddev/EnVar/releases/latest/download/EnVar-Plugin.zip && $SUDO unzip -o -d $"${NSIS_HOME}" /tmp/EnVar-Plugin.zip && rm /tmp/EnVar-Plugin.zip
-curl -sfL -o /tmp/INetC.zip https://github.com/ddev/NSIS-INetC-plugin/releases/latest/download/INetC.zip && $SUDO unzip -o -d "${NSIS_HOME}/Plugins" /tmp/INetC.zip && rm /tmp/INetC.zip
-curl -sfL -o /tmp/ExecDos.zip https://nsis.sourceforge.io/mediawiki/images/0/0f/ExecDos.zip && $SUDO unzip -o -d "${NSIS_HOME}" /tmp/ExecDos.zip && rm /tmp/ExecDos.zip
-curl -sfL -o /tmp/NsUnzip.zip https://nsis.sourceforge.io/mediawiki/images/8/88/NsUnzip.zip && $SUDO unzip -o -d "${NSIS_HOME}/Plugins/x86-unicode" /tmp/NsUnzip.zip && rm /tmp/NsUnzip.zip
-curl -sfL -o /tmp/NSISunzU.zip https://nsis.sourceforge.io/mediawiki/images/5/5a/NSISunzU.zip && $SUDO unzip -o -d "${NSIS_HOME}/Plugins/x86-unicode" /tmp/NSISunzU.zip && rm /tmp/NSISunzU.zip
-$SUDO cp "$NSIS_HOME/Plugins/x86-unicode/NSISunzU/Plugin unicode/nsisunz.dll" "$NSIS_HOME/Plugins/x86-unicode"
 
+# Elevate only when NSIS_HOME, or the nearest existing directory above it,
+# can't be written as the current user. This tries a write rather than using
+# `test -w`, which on Git Bash reports "C:\Program Files (x86)" as writable
+# from a shell that isn't elevated.
+writable_dir=${NSIS_HOME}
+while [ ! -d "${writable_dir}" ]; do writable_dir=$(dirname "${writable_dir}"); done
+probe="${writable_dir}/.nsis_setup_write_test.$$"
+SUDO=""
+if touch "${probe}" 2>/dev/null; then
+  rm -f "${probe}"
+else
+  SUDO=sudo
+  if [ "$OSTYPE" = "msys" ]; then SUDO=gsudo; fi
+fi
+
+tmpdir=$(mktemp -d)
+trap 'rm -rf "${tmpdir}"' EXIT
+
+# Download a zip and unzip it into a directory.
+# $1: URL, $2: target directory
+install_zip() {
+  local zip="${tmpdir}/download.zip"
+  curl -sfL -o "${zip}" "$1"
+  $SUDO unzip -q -o -d "$2" "${zip}"
+  rm -f "${zip}"
+}
+
+if [ -d "${NSIS_HOME}/Stubs" ]; then
+  echo "NSIS already installed in ${NSIS_HOME}, leaving it as it is and only updating plugins"
+else
+  echo "Installing NSIS ${NSIS_VERSION} into ${NSIS_HOME}"
+  curl -sfL -o "${tmpdir}/nsis.zip" "https://sourceforge.net/projects/nsis/files/NSIS%203/${NSIS_VERSION}/nsis-${NSIS_VERSION}.zip/download"
+  unzip -q -o -d "${tmpdir}/nsis" "${tmpdir}/nsis.zip"
+  $SUDO mkdir -p "${NSIS_HOME}"
+  $SUDO cp -R "${tmpdir}/nsis/nsis-${NSIS_VERSION}/." "${NSIS_HOME}/"
+fi
+
+install_zip https://github.com/ddev/EnVar/releases/latest/download/EnVar-Plugin.zip "${NSIS_HOME}"
+install_zip https://github.com/ddev/NSIS-INetC-plugin/releases/latest/download/INetC.zip "${NSIS_HOME}/Plugins"
+install_zip https://nsis.sourceforge.io/mediawiki/images/0/0f/ExecDos.zip "${NSIS_HOME}"
+install_zip https://nsis.sourceforge.io/mediawiki/images/8/88/NsUnzip.zip "${NSIS_HOME}/Plugins/x86-unicode"
+install_zip https://nsis.sourceforge.io/mediawiki/images/5/5a/NSISunzU.zip "${NSIS_HOME}/Plugins/x86-unicode"
+$SUDO cp "${NSIS_HOME}/Plugins/x86-unicode/NSISunzU/Plugin unicode/nsisunz.dll" "${NSIS_HOME}/Plugins/x86-unicode"
+
+echo "NSIS plugins installed in ${NSIS_HOME}"
