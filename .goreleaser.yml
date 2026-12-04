@@ -595,6 +595,79 @@ aurs:
     name: Randy Fay
     email: randy.fay@ddev.com
 
+# The experimental GUI app, apart from ddev as in the ddev-gui deb and rpm,
+# so that ddev itself needs no GTK or WebKitGTK. It uses the same archives,
+# which hold ddev-gui but not its launcher entry or icon, so the package
+# writes those. GoReleaser indents every line of `package`, which breaks a
+# heredoc, so it uses printf.
+# Keep the launcher entry the same as gui/packaging/com.ddev.gui.desktop
+# and the icon the same as pkg/webui/assets/favicon.svg.
+- name: "{{ .Env.AUR_PACKAGE_NAME }}-gui"
+  ids:
+  - ddev
+  homepage: "https://github.com/ddev/ddev"
+  description: "Experimental GUI app for DDEV, with a window and a tray menu"
+  maintainers:
+  - 'Randy Fay <randy.fay@ddev.com>'
+  - 'Stas Zhuk <stas.zhuk@ddev.com>'
+  license: "Apache 2"
+  # Uploaded only on non-prerelease, as the ddev package
+  skip_upload: auto
+  private_key: '{{ .Env.AUR_SSH_PRIVATE_KEY }}'
+  # AUR_GUI_STABLE_GIT_URL should be something like ssh://aur@aur.archlinux.org/ddev-gui-bin.git or ssh://aur@aur.archlinux.org/ddev-test-gui-bin.git
+  git_url: '{{ .Env.AUR_GUI_STABLE_GIT_URL }}'
+  # Without these, GoReleaser would make it provide and conflict with ddev.
+  provides:
+  - ddev-gui
+  conflicts:
+  - ddev-gui
+  # Every ddev AUR package provides ddev, without a version, so this
+  # cannot require a version.
+  depends:
+  - ddev
+  - gtk4
+  - webkitgtk-6.0
+  optdepends:
+  - 'xdg-utils: Open folder'
+  package: &aur-gui-package |-
+    install -Dm755 "./ddev-gui" "${pkgdir}/usr/bin/ddev-gui"
+    install -Dm644 "./LICENSE" "${pkgdir}/usr/share/licenses/ddev-gui/LICENSE"
+    install -d "${pkgdir}/usr/share/applications" "${pkgdir}/usr/share/icons/hicolor/scalable/apps"
+    printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=DDEV' 'GenericName=DDEV GUI (experimental)' 'Comment=Manage DDEV projects' 'Exec=ddev-gui' 'Icon=com.ddev.gui' 'Terminal=false' 'Categories=Development;' 'Keywords=ddev;docker;php;' > "${pkgdir}/usr/share/applications/com.ddev.gui.desktop"
+    printf '%s\n' '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-13.06 -43.99 287.28 287.28"><g fill="#02a8e2" fill-rule="evenodd"><path d="M116.77,18.59h84.55l45.32,45.33v71.47l-45.32,45.32H125.2a11.84,11.84,0,0,0-8.72-4.07,11.33,11.33,0,1,0,8.72,18.59h82.22l53.74-53.74V57.81L207.42,4.07H116.77A11.82,11.82,0,0,0,108.06,0a11.33,11.33,0,0,0,0,22.66A11.82,11.82,0,0,0,116.77,18.59Zm-8.71-12.2a4.59,4.59,0,0,1,4.64,4.54V11a4.65,4.65,0,0,1-9.29.43,3.09,3.09,0,0,1,0-.43A4.78,4.78,0,0,1,108.06,6.39Zm8.71,176.93a4.65,4.65,0,1,1-4.65,4.65h0a4.58,4.58,0,0,1,4.53-4.65Z"/><path d="M195.5,33.12H87.43v.29a10.58,10.58,0,0,0-8.14-3.49,11.34,11.34,0,1,0,9.3,18H189.4L217.59,76.1v47.35L189.4,151.64H86.85a11.84,11.84,0,0,0-8.72-4.07,11.33,11.33,0,1,0,8.72,18.59H195.21l36.61-36.6V69.73ZM79.29,36.61a4.65,4.65,0,1,1-4.64,4.66v0C74.36,38.64,76.68,36.61,79.29,36.61ZM78.42,154a4.65,4.65,0,1,1-4.65,4.65h0C73.48,156,75.81,154,78.42,154Z"/><path d="M178.65,136.55H47.34a10.75,10.75,0,0,1-7.85,3.19,11.33,11.33,0,1,1,0-22.66,11.59,11.59,0,0,1,9.3,4.94h36l-15.1-15.11H20A11.82,11.82,0,0,1,11.31,111,11.33,11.33,0,1,1,20,92.41H75.81L105.73,122H177.2L188,111.27v-23L177.2,77.57H110.67l15.11,15.11h29.34a11.84,11.84,0,0,1,8.72-4.07,11.33,11.33,0,1,1-8.72,18.59H119.68L90,77.28H50.82a11.85,11.85,0,0,1-8.71,4.07,11.33,11.33,0,1,1,8.71-18.6H183.3l19.47,19.47v35.15L183.3,136.55ZM163.84,94.71a4.65,4.65,0,1,0,4.65,4.65h0C168.78,97,166.45,94.71,163.84,94.71ZM42.4,65.08a4.65,4.65,0,1,0,4.65,4.65A4.78,4.78,0,0,0,42.4,65.08Zm-2.91,58.68a4.65,4.65,0,1,0,4.65,4.65C44.43,125.8,42.11,123.76,39.49,123.76ZM11.6,94.71a4.65,4.65,0,1,0,0,9.3,4.6,4.6,0,0,0,4.65-4.53v-.12A4.78,4.78,0,0,0,11.6,94.71Z"/></g></svg>' > "${pkgdir}/usr/share/icons/hicolor/scalable/apps/com.ddev.gui.svg"
+  commit_author:
+    name: Randy Fay
+    email: randy.fay@ddev.com
+
+- name: "{{ .Env.AUR_PACKAGE_NAME }}-gui-edge"
+  ids:
+  - ddev
+  homepage: "https://github.com/ddev/ddev"
+  description: "Experimental GUI app for DDEV, with a window and a tray menu (edge)"
+  maintainers:
+  - 'Randy Fay <randy.fay@ddev.com>'
+  - 'Stas Zhuk <stas.zhuk@ddev.com>'
+  license: "Apache 2"
+  # Always upload, even on prerelease
+  skip_upload: "false"
+  private_key: '{{ .Env.AUR_SSH_PRIVATE_KEY }}'
+  # AUR_GUI_EDGE_GIT_URL should be something like ssh://aur@aur.archlinux.org/ddev-gui-edge-bin.git or ssh://aur@aur.archlinux.org/ddev-test-gui-edge-bin.git
+  git_url: '{{ .Env.AUR_GUI_EDGE_GIT_URL }}'
+  provides:
+  - ddev-gui
+  conflicts:
+  - ddev-gui
+  depends:
+  - ddev
+  - gtk4
+  - webkitgtk-6.0
+  optdepends:
+  - 'xdg-utils: Open folder'
+  package: *aur-gui-package
+  commit_author:
+    name: Randy Fay
+    email: randy.fay@ddev.com
+
 furies:
 - account: "{{ .Env.FURY_ACCOUNT }}"
   secret_name: "FURY_TOKEN"

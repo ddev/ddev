@@ -28,6 +28,8 @@ DDEV releases are built with GoReleaser Pro in GitHub Actions.
 These are normally configured in the repository environment variables.
 
 * `AUR_EDGE_GIT_URL`: The Git URL for AUR edge (normally `ddev-edge-bin`), for example `ssh://aur@aur.archlinux.org/ddev-edge-bin.git`.
+* `AUR_GUI_EDGE_GIT_URL`: The Git URL for the AUR edge GUI app (normally `ddev-gui-edge-bin`), for example `ssh://aur@aur.archlinux.org/ddev-gui-edge-bin.git`.
+* `AUR_GUI_STABLE_GIT_URL`: The Git URL for the AUR stable GUI app (normally `ddev-gui-bin`), for example `ssh://aur@aur.archlinux.org/ddev-gui-bin.git`.
 * `AUR_PACKAGE_NAME`: The base name of the AUR package. Normally `ddev` for production, but `ddev-test` for testing repository.
 * `AUR_STABLE_GIT_URL`: The Git URL for AUR stable (normally `ddev-bin`), for example `ssh://aur@aur.archlinux.org/ddev-bin.git`.
 * `CLOUDSMITH_ORG`: The organization on [Cloudsmith](https://cloudsmith.com) that receives `apt`/`yum` package pushes.
