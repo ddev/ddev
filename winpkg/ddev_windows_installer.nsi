@@ -253,6 +253,7 @@ Function DistroSelectionPage
 
     Push "Creating dialog..."
     Call LogPrint
+    !insertmacro MUI_HEADER_TEXT "WSL2 Distribution" "Choose the WSL2 distro to install DDEV into."
     nsDialogs::Create 1018
     Pop $0
     Push "Dialog create result: $0"
@@ -354,11 +355,8 @@ Function DistroSelectionPageLeave
         Call LogPrint
         ${WordFind} "$DISTRO_LIST" "|" "+1{" $SELECTED_DISTRO
     ${EndIf}
-    
-    ; Store the selected distro for next time
-    WriteRegStr ${REG_SETTINGS_ROOT} "${REG_SETTINGS_KEY}" "SelectedDistro" $SELECTED_DISTRO
-    Push "Stored selected distro: $SELECTED_DISTRO"
-    Call LogPrint
+    ; The selected distro is stored for next time in Section -Post,
+    ; so silent installs record it too.
 
     ; Copy all scripts to temp directory for later use
     Push "Copying all scripts to temp directory..."
@@ -475,6 +473,7 @@ Page custom DockerCheckPage DockerCheckPageLeave
 ReserveFile /plugin EnVar.dll
 
 Function InstallScopePage
+    !insertmacro MUI_HEADER_TEXT "Installation Scope" "Choose who DDEV is installed for."
     nsDialogs::Create 1018
     Pop $0
     ${If} $0 == error
@@ -508,6 +507,7 @@ Function InstallChoicePage
         Abort
     ${EndIf}
 
+    !insertmacro MUI_HEADER_TEXT "Installation Type" "Choose how DDEV is installed."
     nsDialogs::Create 1018
     Pop $0
     ${If} $0 == error
@@ -563,9 +563,9 @@ Function InstallChoicePageLeave
   StrCmp $0 ${BST_CHECKED} 0 +2
     StrCpy $INSTALL_OPTION "traditional"
 
-  ; Store the selected installation type for next time
-  WriteRegStr ${REG_SETTINGS_ROOT} "${REG_SETTINGS_KEY}" "InstallType" $INSTALL_OPTION
-  Push "Stored installation type: $INSTALL_OPTION"
+  ; The installation type is stored for next time in Section -Post,
+  ; so silent installs record it too.
+  Push "Selected installation type: $INSTALL_OPTION"
   Call LogPrint
 FunctionEnd
 
@@ -600,6 +600,7 @@ Function GitCheckPage
     ; Git not found - show page to inform user
     Push "Git for Windows not found, showing information page"
     Call LogPrint
+    !insertmacro MUI_HEADER_TEXT "Git for Windows Required" "Git for Windows was not found."
     nsDialogs::Create 1018
     Pop $0
     ${If} $0 == error
@@ -733,6 +734,7 @@ Function DockerCheckPage
     ; Docker not found - show page to inform user
     Push "Docker provider not found, showing information page"
     Call LogPrint
+    !insertmacro MUI_HEADER_TEXT "Docker Provider Required" "No working Docker provider was found."
     nsDialogs::Create 1018
     Pop $0
     ${If} $0 == error
@@ -913,7 +915,20 @@ Section -Post
     WriteRegStr ${REG_UNINST_ROOT} "${REG_UNINST_KEY}" "Publisher" "${PRODUCT_PUBLISHER}"
     WriteRegDWORD ${REG_UNINST_ROOT} "${REG_UNINST_KEY}" "NoModify" 1
     WriteRegDWORD ${REG_UNINST_ROOT} "${REG_UNINST_KEY}" "NoRepair" 1
-    
+
+    ; Remember the installation type and WSL2 distro so the next interactive
+    ; run preselects them. Done here rather than in the page leave functions
+    ; so silent installs (/S /traditional, /docker-ce, ...) record them too.
+    WriteRegStr ${REG_SETTINGS_ROOT} "${REG_SETTINGS_KEY}" "InstallType" $INSTALL_OPTION
+    Push "Stored installation type: $INSTALL_OPTION"
+    Call LogPrint
+    ${If} $INSTALL_OPTION != "traditional"
+    ${AndIf} $SELECTED_DISTRO != ""
+        WriteRegStr ${REG_SETTINGS_ROOT} "${REG_SETTINGS_KEY}" "SelectedDistro" $SELECTED_DISTRO
+        Push "Stored selected distro: $SELECTED_DISTRO"
+        Call LogPrint
+    ${EndIf}
+
     ; Calculate and write estimated size for Add/Remove Programs
     ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
     IntFmt $0 "0x%08X" $0
