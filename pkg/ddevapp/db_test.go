@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func GetDBTypeVersionFromString(t *testing.T) {
+func TestGetDBTypeVersionFromString(t *testing.T) {
 	expectations := map[string]string{
 		"9":    "postgres:9",
 		"9.6":  "postgres:9",
