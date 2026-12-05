@@ -17,6 +17,8 @@ teardown() {
 
   run -0 ddev config --project-type=generic --webserver-type=generic \
     --database=postgres:18
+  # DDEV passes CI from the host, and laravel-vite-plugin refuses to start Vite in CI
+  run -0 ddev config --web-environment-add=LARAVEL_BYPASS_ENV_CHECK=1
 
   cat <<'EOF' > .ddev/web-build/Dockerfile.laravel-go
 COPY --from=golang:1 /usr/local/go /usr/local/go
