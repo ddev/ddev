@@ -75,6 +75,9 @@ func IsXHGuiContainerRunning(app *DdevApp) bool {
 
 // GetXHGuiURL returns the URL for xhgui
 func (app *DdevApp) GetXHGuiURL() string {
+	if u := app.GetXHGuiExternalURL(); u != "" {
+		return u
+	}
 	var xhguiURL string
 
 	if !IsRouterDisabled(app) {
