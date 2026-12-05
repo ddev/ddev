@@ -256,6 +256,12 @@ func processBashHostAction(action string, installDesc InstallDesc, app *DdevApp,
 		script = env + "\n" + action
 	}
 
+	scriptFile, err := writeBashScript(script)
+	if err != nil {
+		return fmt.Errorf("unable to write bash action script: %v", err)
+	}
+	defer os.Remove(scriptFile)
+
 	out := ""
 	interactiveAction := GetAddonDdevInteractive(action)
 	interactiveTerminal := isatty.IsTerminal(os.Stdin.Fd()) && !output.JSONOutput
@@ -263,9 +269,9 @@ func processBashHostAction(action string, installDesc InstallDesc, app *DdevApp,
 		if desc != "" {
 			output.UserOut.Infof("%s  %s (bash)", "\u2699\ufe0f", desc)
 		}
-		err = exec.RunInteractiveCommand(util.FindBashPath(), []string{"-c", script})
+		err = exec.RunInteractiveCommand(util.FindBashPath(), []string{scriptFile})
 	} else {
-		out, err = exec.RunHostCommand(util.FindBashPath(), "-c", script)
+		out, err = exec.RunHostCommand(util.FindBashPath(), scriptFile)
 	}
 	if err != nil {
 		warningCode := GetAddonDdevWarningExitCode(action)
@@ -296,6 +302,26 @@ func processBashHostAction(action string, installDesc InstallDesc, app *DdevApp,
 		util.Warning(out)
 	}
 	return err
+}
+
+// writeBashScript writes script to a temp file and returns its path with
+// forward slashes, for running as "bash <path>". Passing the script with
+// "bash -c" instead would let Git Bash on Windows turn each \\ into \ while
+// it parses the Windows command line. The caller removes the file.
+func writeBashScript(script string) (string, error) {
+	f, err := os.CreateTemp("", "ddev-addon-action-*.sh")
+	if err != nil {
+		return "", err
+	}
+	_, err = f.WriteString(script)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	return filepath.ToSlash(f.Name()), nil
 }
 
 // getInjectedEnvForBash returns bash export string for env variables

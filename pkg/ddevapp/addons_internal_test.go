@@ -1,6 +1,7 @@
 package ddevapp
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -34,7 +35,10 @@ func TestBashExportLine(t *testing.T) {
 	t.Chdir(tmpDir)
 
 	for k, want := range values {
-		out, err := exec.RunHostCommand(util.FindBashPath(), "-c", "set -eu -o pipefail\n"+line+"\nprintf '%s' \"$"+k+"\"")
+		scriptFile, err := writeBashScript("set -eu -o pipefail\n" + line + "\nprintf '%s' \"$" + k + "\"")
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = os.Remove(scriptFile) })
+		out, err := exec.RunHostCommand(util.FindBashPath(), scriptFile)
 		require.NoError(t, err, "output=%s", out)
 		require.Equal(t, want, out, "value of %s", k)
 	}
