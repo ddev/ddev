@@ -8,6 +8,24 @@ Modern Firefox on Windows supports using the Windows system certificate store au
 
 If that setting is already enabled and Firefox still shows errors, import the CA manually (see below).
 
+## Firefox on Linux
+
+`mkcert -install` adds the CA to Firefox profiles in `~/.mozilla/firefox` and to the profile of snap Firefox. Current Firefox creates new profiles in `~/.config/mozilla/firefox`, which `mkcert` doesn't know:
+
+* On Fedora and Arch Linux, Firefox from the distribution trusts the CA anyway, because its NSS library reads the system trust store.
+* On Debian, NSS doesn't read the system trust store, so Firefox shows a security warning for DDEV's HTTPS URLs.
+* Flatpak Firefox has its own NSS library and needs the CA in its profile on every distribution.
+
+To add the CA to the profiles in `~/.config/mozilla/firefox`, run this, then restart Firefox:
+
+```bash
+for profile in ~/.config/mozilla/firefox/*/; do
+  [ -f "$profile/cert9.db" ] && certutil -A -d "sql:$profile" -t C,, -n "mkcert development CA" -i "$(mkcert -CAROOT)/rootCA.pem"
+done
+```
+
+`certutil` is in the `libnss3-tools` package on Debian and Ubuntu, `nss-tools` on Fedora, and `nss` on Arch Linux. You can also import the CA in Firefox's settings, as described below.
+
 DDEV generates SSL certificates to enable local projects to use the HTTPS protocol. It uses a custom root Certificate Authority (CA) to generate SSL certificates for `*.ddev.site` domains.
 
 However, since this is a custom CA, web browsers display an ERR_CERT_AUTHORITY_INVALID warning when trying to access a local DDEV site over HTTPS.

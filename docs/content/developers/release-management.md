@@ -227,16 +227,16 @@ However, you can manually publish the release to [the DDEV AUR repository](https
 
 !!!tip "This is done by the release process, but the manual process is documented here."
 
-This is done automatically by the release build on a dedicated Windows test runner (GitHub Actions runner) named `testbot-asus-win10pro`. You would need to do this process manually on that build machine or install the fob on another machine.
+This is done automatically by the release build on a dedicated Windows test runner (GitHub Actions runner) named `tb-win11-06`. You would need to do this process manually on that build machine or install the fob on another machine.
 
-**After rebooting this machine, sometimes an automated reboot, the password for the security fob has to be re-entered or Windows signing will fail. We do this by opening up `tb-win11-06` using Chrome Remote Desktop (or manually physically opening it), opening Git Bash, and `cd ~/tmp && signtool sign gsudo.exe`. There happens to be a `gsudo.exe` there but it doesn’t matter what you sign—the idea is to pop up the GUI where you enter the password (which is in 1Password).**
+**After rebooting this machine, sometimes an automated reboot, and once a month when the password changes, the password for the security fob has to be re-entered or Windows signing will fail. We do this by opening up `tb-win11-06` using Chrome Remote Desktop (or manually physically opening it), opening Git Bash, and running `~/tmp/fixit.sh`, which signs and verifies a throwaway `~/tmp/junk.exe`. The point is to pop up the GUI where you enter the password (which is in 1Password).**
 
 ### Basic Instructions
 
 1. Install the suggested [Windows SDK](https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/). Only the signing component is required.
 2. Add the path of the kit binaries to the Windows system PATH, `C:/Program Files (x86)/Windows Kits/10/bin/10.0.22621.0/x64/`.
 3. The keyfob and Safenet Authentication Client must be installed. The best documentation for the Safenet software is at <https://support.globalsign.com/digital-certificates/manage-safeNet-eToken/safenet-drivers>. You must configure the advanced client settings to “Enable single logon” or it will require the password on each run.
-4. After `make windows_amd64_install` the `ddev_windows_amd64_installer.exe` will be in `.ddev/bin/windows_amd64/ddev_windows_amd64_installer.exe` and you can sign it with `signtool sign ddev_windows_amd64_installer.exe`.
+4. After `make windows_amd64_install` the `ddev_windows_amd64_installer.exe` will be in `.gotmp/bin/windows_amd64/ddev_windows_amd64_installer.exe` and you can sign it with `signtool sign -fd SHA256 -tr http://timestamp.digicert.com -td SHA256 ddev_windows_amd64_installer.exe`. Always pass the timestamp server (`-tr`): without a timestamp the signature becomes invalid when the certificate expires. Check the result with `signtool verify -pa -tw ddev_windows_amd64_installer.exe`, which fails if the signature has no timestamp. Use the dash forms of the options, because Git Bash turns an argument that starts with `/` into a Windows path.
 5. If you need to install the GitHub self-hosted Windows runner, do it with the instructions in project settings → Actions → Runners.
 6. Currently the `actions/cache` runner does not work out of the box on Windows, so you have to install tar and zstd as described in [this issue](https://github.com/actions/cache/issues/580#issuecomment-1165839728).
 
@@ -245,11 +245,11 @@ This is done automatically by the release build on a dedicated Windows test runn
 
 ## APT and YUM/RPM Package Management
 
-* The `nfpms` section of [.goreleaser.yml](https://github.com/ddev/ddev/blob/main/.goreleaser.yml) builds the actual `.deb`/`.rpm` packages; `furies` and `cloudsmiths` each push those same built packages to their respective repository.
+* The `nfpms` section of [.goreleaser.yml](https://github.com/ddev/ddev/blob/main/.goreleaser.yml) builds the actual `.deb`/`.rpm` packages; `gemfury` and `cloudsmiths` each push those same built packages to their respective repository.
 * The primary location for APT/YUM packages is [Cloudsmith](https://cloudsmith.com), pushed via the `cloudsmiths` section of [.goreleaser.yml](https://github.com/ddev/ddev/blob/main/.goreleaser.yml), using the `CLOUDSMITH_ORG`/`CLOUDSMITH_REPO` variables and `DDEV_CLOUDSMITH_API_TOKEN` secret.
 * We provided and uploaded a custom GPG signing key to the Cloudsmith repository (backed up as `DDEV_CLOUDSMITH_SIGNING_KEY` in 1Password). This is a one-time repository setting on Cloudsmith's side, not part of the release process — Cloudsmith signs every pushed package with it automatically, and neither `.goreleaser.yml` nor the GitHub Actions workflow references it.
 * Cloudsmith's [custom domain](https://help.cloudsmith.io/docs/custom-domains) `packages.ddev.com` is live and serves the same content as `dl.cloudsmith.io/public/ddev/ddev/...` (drop the `ddev/ddev` organization/repository segment, keep `public`, e.g. `packages.ddev.com/public/deb/ubuntu`, `packages.ddev.com/public/rpm/any-distro/any-version`, `packages.ddev.com/public/gpg.key`).
-* Linux `apt` and `yum`/`rpm` packages are also pushed in parallel to the historical Gemfury repository using the `furies` sections of the [.goreleaser.yml](https://github.com/ddev/ddev/blob/main/.goreleaser.yml) file. This will eventually be phased out.
+* Linux `apt` and `yum`/`rpm` packages are also pushed in parallel to the historical Gemfury repository using the `gemfury` section of the [.goreleaser.yml](https://github.com/ddev/ddev/blob/main/.goreleaser.yml) file. This will eventually be phased out.
 * The Gemfury packages are served by [gemfury.com](https://gemfury.com/).
 * The name of the organization in GemFury is `drud`, managed at `https://manage.fury.io/dashboard/drud`.
 * [Randy Fay](https://github.com/rfay), [Matt Stein](https://github.com/mattstein), and [Simon Gillis](https://github.com/gilbertsoft) are authorized as owners on this dashboard.

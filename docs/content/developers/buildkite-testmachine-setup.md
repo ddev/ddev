@@ -273,6 +273,10 @@ For a runner with a public IP:
     hostAddressLoopback=true
     ```
 
+    A Docker Desktop runner skips the networking settings, but every WSL2 runner
+    should add `sparseVhd=true` under `[experimental]` and make its existing
+    distro sparse, as described in [Sparse WSL2 Disks](#sparse-wsl2-disks).
+
 7. **Before running the setup script**, configure mkcert CAROOT on Windows (PowerShell as the testbot user). This must happen first so that `mkcert -install` in WSL2 installs the Windows CA (not a separate Linux-local one) into the Linux trust store:
 
     ```powershell
@@ -471,6 +475,72 @@ make testwsl2scripts TESTARGS="-run TestWSL2InstallScripts/docker-inside"
 4. Restart `sudo systemctl restart icinga2`
 5. On `monitor.ddev.com` edit `/usr/local/bin/check_buildkite_agents.sh` to include the hostname of the new instance.
 
+## Icinga2 Monitoring for macOS and Windows Runners
+
+Icinga publishes no macOS agent, so macOS and native Windows runners push their
+own results. Every 5 minutes, a launchd agent on macOS runs
+`.buildkite/icinga/testbot_icinga_push.sh` from this repository, and a
+Scheduled Task on Windows runs `.buildkite/icinga/testbot_icinga_push.ps1`.
+Each posts its results to the Icinga API on `monitor.ddev.com` as passive
+check results. Each check is also active, running the `dummy` command every
+10 minutes; a pushed result postpones it, so the check only fires, and alerts,
+when a runner stops pushing.
+
+The scripts report:
+
+| Service | Problem state |
+| --- | --- |
+| Host check | DOWN after 10 minutes without a result |
+| `disk` | `/System/Volumes/Data` on macOS or `C:` on Windows 80% (WARNING) or 90% (CRITICAL) used |
+| `load-average` | macOS only: 15-minute load average 7 (WARNING) or 10 (CRITICAL) |
+| `buildkite-agent` | Not running (CRITICAL), or a job running 4 hours (WARNING) or 8 hours (CRITICAL) |
+| `docker-providers` | A Docker context whose daemon doesn't answer within 20 seconds (CRITICAL); a stopped provider is normal |
+| `leftover-containers` | Containers in any running provider while no job runs (WARNING) |
+
+### Icinga Configuration on `monitor.ddev.com`
+
+Each runner needs a host in Icinga Director and an Icinga API user that can
+submit results only for that host. Pull request code runs on the runner and can
+read the password, so the user can't touch any other host. The host imports
+`ddev-macos-runner` or `ddev-windows-runner`, and is named with the runner's
+Tailscale short name. The Windows side of a WSL2 testbot imports
+`ddev-windows-host` and is named `<runner>-windows`. Maintainers create the
+hosts and users; the steps are in the private `ddev/maintainer-info`
+repository, under "Pushed Checks for macOS and Windows Runners" in
+`topics/monitoring.md`.
+
+### Runner Setup
+
+1. Create `~/.config/ddev-icinga/env`, readable only by the `testbot` user.
+   On Windows, `~` is `%USERPROFILE%`.
+
+    ```bash
+    ICINGA_URL=https://monitor.ddev.com:5665
+    ICINGA_HOST=tb-macos-arm64-7
+    ICINGA_API_USER=push-tb-macos-arm64-7
+    ICINGA_API_PASSWORD=<the API user's password>
+    ```
+
+    On the Windows side of a WSL2 testbot, whose Buildkite agent runs inside
+    WSL, add `ICINGA_CHECKS=host,disk` so only the host and `C:` are checked.
+
+2. Copy the Icinga CA certificate, `/var/lib/icinga2/certs/ca.crt` on
+   `monitor.ddev.com`, to `~/.config/ddev-icinga/ca.crt`.
+3. From a checkout of this repository, see the results without sending them,
+   then install:
+    * macOS: `.buildkite/icinga/testbot_icinga_push.sh --dry-run`, then
+      `.buildkite/icinga/install_icinga_push.sh`.
+    * Windows, in an elevated PowerShell:
+      `powershell -ExecutionPolicy Bypass -File .buildkite\icinga\testbot_icinga_push.ps1 -DryRun`,
+      then the same with `install_icinga_push.ps1`. The Scheduled Task runs
+      as `testbot` without a window, whether or not `testbot` is logged in.
+
+    After that, `testbot_maintenance.sh` reinstalls the script on every build
+    of `main`, so runners pick up changes once they are merged. Builds of
+    other branches and pull requests don't install; try changes there with the
+    dry run.
+4. Push failures go to `~/.config/ddev-icinga/push.log`.
+
 ## macOS Docker Desktop Test Agent Setup (Apple Silicon)
 
 1. Create the user “testbot” on the machine. Use the password for `ddevtestbot@gmail.com`, available in 1Password.
@@ -627,6 +697,37 @@ This usually follows an upgrade of `container`, and it hits every socktainer tes
 
 **Rerunning only socktainer.** Rebuild the failed build from the Buildkite UI. Any push to a pull request starts new builds that cancel the ones still running for it, even a push with `[skip ci]`. Wait for a build you need to finish before pushing to its branch.
 
+## Additional Kiri macOS Setup (Experimental)
+
+[Kiri](https://github.com/libracoder/kiri) serves the Docker Engine API from one small Linux VM. DDEV needs Kiri 0.3.0 or later. The `macos-kiri` pipeline (`.buildkite/macos-kiri.yml`) runs the test suite on it, and the `perf: kiri` step of `.buildkite/perf-macos-shared-providers.yml` benchmarks it nightly on `tb-macos-arm64-5`.
+
+1. `brew install --cask libracoder/kiri/kiri`
+2. Over Screen Sharing, open the app once with `open -a Kiri` and answer its prompts. It asks for an administrator password to link `/var/run/docker.sock`, creates the `kiri` Docker context, and installs the LaunchAgent `dev.kiri.daemon`. Don't do this over SSH, where the prompts can't be answered.
+3. Verify:
+
+    ```bash
+    kiri --version
+    kiri doctor
+    docker --context kiri run --rm alpine echo ok
+    ```
+
+4. Move Kiri's local-domain routers off ports 80/443, which the DDEV router of every provider's jobs needs. The setting persists, and Kiri jobs set it again:
+
+    ```bash
+    kiri domains set --http 38080 --https 38443
+    ```
+
+5. Kiri puts its `kiri` and `docker` commands in `~/.kiri/bin` and adds that directory to `PATH` only in shell startup files, which the Buildkite agent doesn't read. `lib-provider.sh` appends it to `PATH` for every job.
+6. Kiri links `/var/run/docker.sock` to its own socket, so a tool that uses that path instead of a Docker context now talks to Kiri. The test jobs select their provider with `DOCKER_CONTEXT`, so they aren't affected.
+
+Then the Buildkite agent must be configured with tag `kiri=true`.
+
+A Kiri job starts Kiri with `kiri start`, or `open -a Kiri` if that doesn't bring it up, and sets the domain ports from step 4 again. `lib-provider.sh` counts 38080/38443 as idle provider ports; if you change them, change `KIRI_DOMAIN_PORTS` there too. Jobs for other providers stop Kiri, by unloading the LaunchAgent (`launchctl bootout gui/<uid>/dev.kiri.daemon`), only when it holds a port they need; perf jobs and `testbot_disk_cleanup.sh` stop it along with every other provider. The VM sleeps after a minute idle, so leaving Kiri running between jobs costs little.
+
+Kiri updates itself, and Homebrew may upgrade it too, so the Kiri version can change between builds. Each job prints `kiri version=` near the top of its log; compare it when a build starts failing. `test.sh` uploads `~/.kiri/logs/` as build artifacts, and a job that fails to reach Docker runs `kiri doctor`.
+
+Run the `macos-kiri` pipeline only on pushes to `main`. In its Buildkite pipeline settings, turn off "Build pull requests" and set the branch filter to `main`. To test a pull request that changes Kiri support, start a build for its branch from the Buildkite UI.
+
 ## Claude Code Self-Hosted Runner (macOS)
 
 One macOS runner also runs a Claude Code self-hosted runner, so maintainers can start claude.ai sessions on it. It runs as `testbot`, from the LaunchAgent `~/Library/LaunchAgents/com.anthropic.claude-self-hosted-runner.plist` with `RunAtLoad` and `KeepAlive`. Its `ProgramArguments` are:
@@ -703,10 +804,62 @@ Then start a session with a repository selected, and ask Claude to run `whoami`,
 
 Each provider on a shared macOS testbot keeps its own VM disk, which grows to its high-water mark and keeps every image it has pulled. Two things keep this in check:
 
-* `testbot_maintenance.sh`, run around every job, removes dangling images, returns freed blocks to the host with `fstrim`, deletes orphaned Mutagen caches and old `buildx` refs, and prunes all unused images when less than `LOW_DISK_GB` (40) GB is free.
-* `testbot_disk_cleanup.sh`, run weekly by the `testbot-disk-cleanup.yml` pipeline, starts each provider in turn, removes everything it holds, and recreates a Podman or Lima VM whose container storage is still more than 70% full. It also prunes Apple Container's own storage with the `container` CLI.
+* `testbot_maintenance.sh`, run around every job, removes dangling images, returns freed blocks to the host with `fstrim`, deletes orphaned Mutagen caches and old `buildx` refs, and prunes all unused images and the Go build cache when the disk is at least `LOW_DISK_PCT` (75) percent used. That threshold sits below the Icinga `disk` warning at 80%, computed the same way, so a busy testbot is pruned before it crosses the warning rather than after.
+* `testbot_disk_cleanup.sh`, run weekly by the `testbot-disk-cleanup.yml` pipeline, starts each provider in turn, removes everything it holds, and recreates a Podman or Lima VM whose container storage is still more than 70% full. It also prunes Apple Container's own storage with the `container` CLI, returns Kiri's freed space with `kiri storage reclaim`, and empties the Go build cache, the Homebrew download cache and Rancher Desktop's updater cache.
 
-To target one machine, the scheduled pipeline needs a `testbot=<hostname>` tag on each agent, for example `tags="...,testbot=tb-macos-arm64-5"`. The nightly `perf-*.yml` pipelines use the same tag to run each leg on one machine. `wsl2-test-runner-setup.sh` adds it on WSL2 testbots; add it by hand on macOS and Windows. Configure the pipeline in the Buildkite dashboard pointed at `.buildkite/testbot-disk-cleanup.yml`, with a weekly Scheduled Build.
+To target one machine, the scheduled pipeline needs a `testbot=<hostname>` tag on each agent, for example `tags="...,testbot=tb-macos-arm64-5"`. The nightly `perf-*.yml` pipelines use the same tag to run each leg on one machine. `wsl2-test-runner-setup.sh` adds it on WSL2 testbots; add it by hand on macOS and Windows. The Buildkite pipeline `testbot-disk-cleanup` runs `.buildkite/testbot-disk-cleanup.yml` every Sunday at 09:00 UTC. It has no push or pull request trigger.
+
+## Windows and WSL2 Disk Space Cleanup
+
+WSL2 distros and Docker Desktop keep their disks in `.vhdx` files on `C:`. A `.vhdx` file grows as data is written and doesn't shrink when data is deleted, so `C:` can fill up while the distros inside have plenty of free space. The Icinga `disk` check of `C:` warns at 80% (see [Icinga2 Monitoring for macOS and Windows Runners](#icinga2-monitoring-for-macos-and-windows-runners)).
+
+To compare each disk file with the space used inside it, in PowerShell:
+
+```powershell
+Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss | ForEach-Object { Get-ItemProperty $_.PSPath } |
+  Where-Object { $_.PSObject.Properties['BasePath'] } | ForEach-Object {
+    $vhdx = Join-Path ($_.BasePath -replace '^\\\\\?\\', '') 'ext4.vhdx'
+    if (Test-Path $vhdx) { '{0,7:N1} GB  {1}' -f ((Get-Item $vhdx).Length / 1GB), $_.DistributionName }
+  }
+'{0,7:N1} GB  Docker Desktop data' -f ((Get-Item "$env:LOCALAPPDATA\Docker\wsl\disk\docker_data.vhdx").Length / 1GB)
+wsl -d Ubuntu -e df -h /
+```
+
+### Sparse WSL2 Disks
+
+A sparse disk file gives space back to Windows soon after Linux deletes data, so it never needs compacting. Microsoft still calls sparse disks experimental. To make new distros sparse, add this to `~/.wslconfig` on Windows (see [`.wslconfig` experimental settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#experimental-settings)):
+
+```ini
+[experimental]
+sparseVhd=true
+```
+
+That setting only affects disks created after it. Convert an existing distro with `wsl --manage <distro> --set-sparse true` (see `wsl --help`). It fails with `ERROR_SHARING_VIOLATION` while WSL still has the disk open, even after `wsl --terminate`, so stop Docker Desktop and run `wsl --shutdown` first. On `tb-win11-10`, with WSL 3.0.5, `ddev-test-ubuntu2404-ce` became sparse this way. Writing 2 GB grew the file by 1.9 GB, and deleting it gave the space back within 30 seconds, without `fstrim`. Docker Desktop's `docker_data.vhdx` isn't a WSL distro, so compact it as below. Microsoft's [WSL disk space guide](https://learn.microsoft.com/en-us/windows/wsl/disk-space) covers checking and resizing disks.
+
+### Compacting Disks
+
+To shrink the files, pause the agent in Buildkite and wait for its job to finish, then in an elevated PowerShell:
+
+1. Delete what isn't needed. Run `docker system prune -af` for Docker Desktop, or for Docker CE inside a distro. Then return the freed blocks of each distro to its disk file. `fstrim` is in `/usr/sbin`, which isn't on the `PATH` that `wsl -e` uses:
+
+    ```powershell
+    wsl -d Ubuntu -u root -e /bin/sh -c 'PATH=/usr/sbin:/sbin:$PATH fstrim -av'
+    ```
+
+2. Stop Docker Desktop, then shut down WSL with `wsl --shutdown`. `start-docker-desktop.sh` never runs `docker desktop stop`, because it has broken WSL2 integration in the past, so check integration after the restart below.
+3. Compact each large file with `diskpart /s compact.txt`, where `compact.txt` holds:
+
+    ```text
+    select vdisk file="C:\Users\testbot\AppData\Local\Packages\CanonicalGroupLimited.Ubuntu_79rhkp1fndgsc\LocalState\ext4.vhdx"
+    attach vdisk readonly
+    compact vdisk
+    detach vdisk
+    ```
+
+4. Start Docker Desktop. It is a GUI app, so from an SSH session start it through a scheduled task with an interactive logon, such as `DDEVStartDockerDesktopDetached`. On a Docker Desktop WSL2 runner, Docker Desktop's integration starts the Ubuntu distro, and systemd starts `buildkite-agent` in it, which reconnects to Buildkite unpaused.
+5. Check that `docker run --rm busybox echo ok` works inside each distro that uses Docker Desktop.
+
+On 2026-11-25 this freed 81 GB on `tb-wsl-16` and 230 GB on `tb-win11-10`.
 
 ## Performance Benchmark Harness Prerequisites
 
