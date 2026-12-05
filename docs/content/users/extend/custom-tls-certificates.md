@@ -11,7 +11,7 @@ It’s possible to use “real” TLS certificates issued by a CA rather than th
 
 If you own a domain, the DDEV router can get a Let's Encrypt certificate for each local project, with no mkcert CA involved. Browsers, `curl`, PHP, Node.js, Java, and Python then trust your sites with no extra setup, on the host and in containers, and on every teammate's machine.
 
-Let's Encrypt can't reach a router that only listens on `127.0.0.1`, so the TLS challenge DDEV uses for [hosting](../topics/hosting.md) doesn't work here. The DNS-01 challenge doesn't need to reach your machine: Traefik proves that you control the domain by creating a TXT record through your DNS provider's API. Traefik supports [many DNS providers](https://doc.traefik.io/traefik/https/acme/#providers). The example below uses Cloudflare and the subdomain `ddev.example.com`.
+Let's Encrypt can't reach a router that only listens on `127.0.0.1`, so the TLS challenge DDEV uses for [hosting](../topics/hosting.md) doesn't work here. The DNS-01 challenge doesn't need to reach your machine: Traefik proves that you control the domain by creating a TXT record through your DNS provider's API. Traefik supports [many DNS providers](https://go-acme.github.io/lego/dns/). The example below uses Cloudflare and the subdomain `ddev.example.com`.
 
 All of this is global configuration in `$HOME/.ddev`. Nothing changes in your projects.
 
@@ -92,4 +92,4 @@ Traefik only requests a certificate for a hostname that no stored certificate co
 * Getting and renewing certificates needs internet access. Once a certificate is stored, sites work offline as long as their names resolve.
 * Some routers and DNS servers block public names that resolve to `127.0.0.1`, as described in [DNS rebinding](../usage/troubleshooting.md#dns-rebinding-prohibited-mostly-on-fritzbox-routers). This affects `ddev.site` in the same way.
 * Each machine creates its own private key. Never share the key or `acme.json` between machines: Let's Encrypt revokes certificates whose key has been distributed.
-* Traefik keeps the certificates in `acme.json` after you turn `use_letsencrypt` off, and keeps serving them for those hostnames. To go back to mkcert certificates, remove `$HOME/.ddev/traefik/static_config.cloudflare.yaml` and `router-compose.cloudflare.yaml`, run `ddev poweroff`, delete the stored certificates with `docker run --rm -v ddev-global-cache:/mnt/ddev-global-cache busybox rm /mnt/ddev-global-cache/traefik/acme.json`, and start your project again.
+* Traefik keeps the certificates in `acme.json` after you turn `use_letsencrypt` off, and keeps serving them for those hostnames. To go back to mkcert certificates, remove `$HOME/.ddev/traefik/static_config.cloudflare.yaml` and `router-compose.cloudflare.yaml`, run `ddev poweroff`, delete the stored certificates with `docker volume rm ddev-router-traefik`, and start your project again.
