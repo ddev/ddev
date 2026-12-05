@@ -19,16 +19,23 @@ func TestIsCurrentDdevImageTag(t *testing.T) {
 	})
 	versionconstants.BaseDBTag = "6741668817"
 
+	require.True(t, isCurrentDdevImageTag(ddevImages.GetWebImage()))
+	require.True(t, isCurrentDdevImageTag(ddevImages.GetWebImage()+"-myproject-built"))
+	require.True(t, isCurrentDdevImageTag("postgres:17-myproject-built"))
+
 	for _, branch := range []string{"v1.25.6", "20261120_some_branch"} {
 		versionconstants.BaseDBTagBranch = branch
 		dbImage := ddevImages.GetDBImage(nodeps.MariaDB, nodeps.MariaDB123)
 
 		require.True(t, isCurrentDdevImageTag(dbImage), "branch %s: %s", branch, dbImage)
 		require.True(t, isCurrentDdevImageTag(dbImage+"-myproject-built"), "branch %s", branch)
-		require.True(t, isCurrentDdevImageTag(ddevImages.GetWebImage()))
-		require.True(t, isCurrentDdevImageTag(ddevImages.GetWebImage()+"-myproject-built"))
 
 		require.False(t, isCurrentDdevImageTag(versionconstants.DBImg+"-mariadb-12.3:v1.25.5"), "branch %s", branch)
 		require.False(t, isCurrentDdevImageTag(versionconstants.DBImg+"-mariadb-12.3:v1.25.5-myproject-built"), "branch %s", branch)
 	}
+
+	t.Setenv("DDEV_DOCKER_ORG", "ddevhq")
+	dbImage := ddevImages.GetDBImage(nodeps.MariaDB, nodeps.MariaDB123)
+	require.True(t, isCurrentDdevImageTag(dbImage), dbImage)
+	require.True(t, isCurrentDdevImageTag(dbImage+"-myproject-built"), dbImage)
 }

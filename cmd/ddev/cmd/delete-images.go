@@ -10,6 +10,7 @@ import (
 	ddevImages "github.com/ddev/ddev/pkg/docker"
 	"github.com/ddev/ddev/pkg/dockerutil"
 	"github.com/ddev/ddev/pkg/heredoc"
+	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/output"
 	"github.com/ddev/ddev/pkg/util"
 	"github.com/ddev/ddev/pkg/versionconstants"
@@ -80,18 +81,22 @@ func registerDeleteImagesCmd() {
 // isCurrentDdevImageTag reports whether tag names an image this DDEV version
 // uses, including project -built images derived from it.
 func isCurrentDdevImageTag(tag string) bool {
-	webImage := ddevImages.GetWebImage()
-	dbImagePrefix := versionconstants.DBImg
-	dbImageTag := ddevImages.DBImageTag()
-	return tag == webImage ||
-		(strings.HasPrefix(tag, webImage) && strings.HasSuffix(tag, "-built")) ||
-		(strings.HasPrefix(tag, dbImagePrefix) && strings.HasSuffix(tag, ":"+dbImageTag)) ||
-		(strings.HasPrefix(tag, dbImagePrefix) && strings.Contains(tag, ":"+dbImageTag+"-") && strings.HasSuffix(tag, "-built")) ||
-		(strings.HasPrefix(tag, "postgres:") && strings.HasSuffix(tag, "-built")) ||
-		tag == ddevImages.GetRouterImage() ||
-		tag == ddevImages.GetSSHAuthImage() ||
-		tag == ddevImages.GetXhguiImage() ||
-		strings.HasPrefix(tag, versionconstants.UtilitiesImage)
+	current := []string{
+		ddevImages.GetWebImage(),
+		ddevImages.GetRouterImage(),
+		ddevImages.GetSSHAuthImage(),
+		ddevImages.GetXhguiImage(),
+	}
+	for _, db := range nodeps.GetValidDatabaseVersions() {
+		dbType, dbVersion, _ := strings.Cut(db, ":")
+		current = append(current, ddevImages.GetDBImage(dbType, dbVersion))
+	}
+	for _, img := range current {
+		if tag == img || (strings.HasPrefix(tag, img+"-") && strings.HasSuffix(tag, "-built")) {
+			return true
+		}
+	}
+	return strings.HasPrefix(tag, versionconstants.UtilitiesImage)
 }
 
 // deleteDdevImages removes Docker images prefixed with "ddev/ddev-", or "drud/ddev-",
