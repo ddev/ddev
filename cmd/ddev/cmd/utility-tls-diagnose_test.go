@@ -672,3 +672,48 @@ func TestCheckCertFileMissing(t *testing.T) {
 
 	require.True(t, issues, "missing cert file should report issues")
 }
+
+// TestFirefoxProfileDirs verifies that profiles in the old and the XDG folder
+// are found, and folders without a certificate database are skipped.
+func TestFirefoxProfileDirs(t *testing.T) {
+	home := t.TempDir()
+	oldProfile := filepath.Join(home, ".mozilla/firefox/abc.default")
+	xdgProfile := filepath.Join(home, ".config/mozilla/firefox/def.default-release")
+	for _, dir := range []string{oldProfile, xdgProfile} {
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "cert9.db"), nil, 0o644))
+	}
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".config/mozilla/firefox/Crash Reports"), 0o755))
+
+	require.ElementsMatch(t, []string{oldProfile, xdgProfile}, firefoxProfileDirs(home))
+}
+
+// TestFirefoxProfileHasCA checks a profile before and after adding the CA,
+// and that another CA under mkcert's nickname doesn't count.
+func TestFirefoxProfileHasCA(t *testing.T) {
+	if _, err := exec.LookPath("certutil"); err != nil {
+		t.Skip("certutil not installed")
+	}
+	caRoot := t.TempDir()
+	caCert, _, _ := generateSelfSignedCA(t, caRoot)
+	require.Equal(t, "mkcert development CA 1", mkcertCANickname(caCert))
+	otherRoot := t.TempDir()
+	generateSelfSignedCA(t, otherRoot)
+
+	certutil := func(profile string, args ...string) {
+		out, err := exec.Command("certutil", append([]string{"-d", "sql:" + profile}, args...)...).CombinedOutput()
+		require.NoError(t, err, string(out))
+	}
+	// The helper gives every CA the same issuer and serial, which NSS refuses
+	// twice in one database, so each CA gets its own profile.
+	other := t.TempDir()
+	certutil(other, "-N", "--empty-password")
+	certutil(other, "-A", "-t", "C,,", "-n", mkcertCANickname(caCert), "-i", filepath.Join(otherRoot, "rootCA.pem"))
+	require.False(t, firefoxProfileHasCA(other, caCert))
+
+	profile := t.TempDir()
+	certutil(profile, "-N", "--empty-password")
+	require.False(t, firefoxProfileHasCA(profile, caCert))
+	certutil(profile, "-A", "-t", "C,,", "-n", "imported by hand", "-i", filepath.Join(caRoot, "rootCA.pem"))
+	require.True(t, firefoxProfileHasCA(profile, caCert))
+}

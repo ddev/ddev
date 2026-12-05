@@ -340,13 +340,19 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
         ./ddev_windows_amd64_installer.exe /S /docker-desktop /distro=Ubuntu
 
         # Traditional Windows (requires Docker Desktop/Rancher Desktop)
-        ./ddev_windows_installer.exe /S /traditional
+        ./ddev_windows_amd64_installer.exe /S /traditional
 
         # Get help with all options
         ./ddev_windows_amd64_installer.exe /help
         ```
 
         The `/S` flag makes the installation completely silent. Use `/distro=<name>` to specify your WSL2 distribution name (required for WSL2 options).
+
+        Silent mode skips `mkcert -install`, because it opens a confirmation dialog. Until you run it, browsers show certificate warnings for DDEV's HTTPS URLs. Run it once in PowerShell after the installation, and accept the dialog:
+
+        ```powershell
+        mkcert -install
+        ```
 
     ??? "Manual Installation"
 

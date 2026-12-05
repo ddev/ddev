@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -115,7 +116,7 @@ func runTLSDiagnose() int {
 		}
 	}
 
-	firefoxWarnings := checkFirefoxStatus(wslgMode)
+	firefoxWarnings := checkFirefoxStatus(wslgMode, caRoot)
 	if firefoxWarnings {
 		hasIssues = true
 	}
@@ -351,7 +352,7 @@ func checkOSTrustStore(caRoot string) bool {
 		_, err := exec.LookPath("certutil")
 		if err != nil {
 			output.UserOut.Println("  ⚠ certutil not found — Firefox will not trust DDEV certificates")
-			output.UserOut.Println("    → Install: sudo apt install libnss3-tools  OR  brew install nss")
+			output.UserOut.Println(certutilInstallHint)
 			hasIssues = true
 		} else {
 			output.UserOut.Println("  ✓ certutil found (Firefox NSS support available)")
@@ -593,7 +594,7 @@ if ($certs.Count -gt 0) {
 }
 
 // checkFirefoxStatus checks for Firefox installations and issues warnings.
-func checkFirefoxStatus(wslgMode bool) bool {
+func checkFirefoxStatus(wslgMode bool, caRoot string) bool {
 	output.UserOut.Println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 	output.UserOut.Println("Firefox")
 	output.UserOut.Println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
@@ -604,7 +605,7 @@ func checkFirefoxStatus(wslgMode bool) bool {
 	case nodeps.IsWSL2() && wslgMode:
 		// WSLg mode: browser runs on Linux inside WSL2, same as plain Linux.
 		output.UserOut.Println("  ℹ WSLg mode: checking Linux-side Firefox (Windows Firefox is not relevant)")
-		hasWarnings = checkLinuxFirefox()
+		hasWarnings = checkLinuxFirefox(caRoot)
 
 	case nodeps.IsWSL2():
 		// Standard WSL2: browser runs on Windows side.
@@ -717,7 +718,7 @@ if ($found) { Write-Output "FOUND" } else { Write-Output "NOTFOUND" }
 		}
 
 	case nodeps.IsLinux():
-		hasWarnings = checkLinuxFirefox()
+		hasWarnings = checkLinuxFirefox(caRoot)
 	}
 
 	output.UserOut.Println()
@@ -754,10 +755,10 @@ func firefoxEnterpriseRootsEnabled() bool {
 
 // checkLinuxFirefox checks Firefox on Linux (also used for WSLg browsers inside WSL2).
 // Returns true if warnings were found.
-func checkLinuxFirefox() bool {
+func checkLinuxFirefox(caRoot string) bool {
 	hasWarnings := false
 
-	// Whether Firefox trusts DDEV certificates depends on certutil (libnss3-tools).
+	// Whether Firefox trusts DDEV certificates depends on certutil.
 	// mkcert -install registers the CA into Firefox's NSS database only when certutil is present.
 	_, certutilErr := exec.LookPath("certutil")
 	certutilFound := certutilErr == nil
@@ -768,10 +769,10 @@ func checkLinuxFirefox() bool {
 		if _, err := exec.LookPath(variant); err == nil {
 			foundAny = true
 			if certutilFound {
-				output.UserOut.Printf("  ✓ %s detected — certutil available, CA should be registered via mkcert -install\n", variant)
+				output.UserOut.Printf("  ✓ %s detected, certutil available", variant)
 			} else {
 				output.UserOut.Printf("  ⚠ %s detected but certutil not found — Firefox will not trust DDEV certificates\n", variant)
-				output.UserOut.Println("    → Install certutil: sudo apt install libnss3-tools  OR  brew install nss")
+				output.UserOut.Println(certutilInstallHint)
 				output.UserOut.Println("    → Then run: mkcert -install")
 				hasWarnings = true
 			}
@@ -792,10 +793,10 @@ func checkLinuxFirefox() bool {
 	// certutil is available, so this is only an issue when certutil is absent.
 	if snapOut, err := exec.Command("snap", "list", "firefox").Output(); err == nil && strings.Contains(string(snapOut), "firefox") {
 		if certutilFound {
-			output.UserOut.Println("  ✓ Firefox (snap) detected — certutil available, CA registered via mkcert -install")
+			output.UserOut.Println("  ✓ Firefox (snap) detected, certutil available")
 		} else {
 			output.UserOut.Println("  ⚠ Firefox (snap) detected — certutil not found, snap Firefox will not trust DDEV certificates")
-			output.UserOut.Println("    → Install: sudo apt install libnss3-tools  OR  brew install nss")
+			output.UserOut.Println(certutilInstallHint)
 			output.UserOut.Println("    → Then run: mkcert -install")
 			hasWarnings = true
 		}
@@ -803,6 +804,133 @@ func checkLinuxFirefox() bool {
 	}
 	if !foundAny {
 		output.UserOut.Println("  ✓ No Firefox detected on Linux")
+	}
+	if certutilFound && caRoot != "" {
+		if checkFirefoxProfiles(caRoot, foundAny) {
+			hasWarnings = true
+		}
+	}
+	return hasWarnings
+}
+
+// certutilInstallHint names certutil's package on each platform, since
+// mkcert -install skips Firefox without it.
+const certutilInstallHint = "    → Install certutil: libnss3-tools (Debian/Ubuntu), nss-tools (Fedora), mozilla-nss-tools (openSUSE), nss (Arch, Homebrew)"
+
+// firefoxProfileRoots are where Firefox keeps its profiles on Linux, relative
+// to the home directory. mkcert -install knows only the first and the snap's;
+// current Firefox creates new profiles in ~/.config/mozilla/firefox.
+var firefoxProfileRoots = []string{
+	".mozilla/firefox",
+	".config/mozilla/firefox",
+	"snap/firefox/common/.mozilla/firefox",
+	".var/app/org.mozilla.firefox/.mozilla/firefox",
+	".var/app/org.mozilla.firefox/config/mozilla/firefox",
+}
+
+// firefoxProfileDirs returns the Firefox profiles under home that have an NSS
+// certificate database.
+func firefoxProfileDirs(home string) []string {
+	var dirs []string
+	for _, root := range firefoxProfileRoots {
+		matches, _ := filepath.Glob(filepath.Join(home, root, "*", "cert9.db"))
+		for _, m := range matches {
+			dirs = append(dirs, filepath.Dir(m))
+		}
+	}
+	return dirs
+}
+
+// mkcertCANickname is the name mkcert -install gives its CA in an NSS database.
+func mkcertCANickname(caCert *x509.Certificate) string {
+	return "mkcert development CA " + caCert.SerialNumber.String()
+}
+
+// firefoxProfileHasCA reports whether the profile's NSS database holds the CA,
+// under any nickname: users may import it by hand. The database holds only
+// certificates added to it, so the list is short.
+func firefoxProfileHasCA(profile string, caCert *x509.Certificate) bool {
+	out, err := exec.Command("certutil", "-L", "-d", "sql:"+profile).Output()
+	if err != nil {
+		return false
+	}
+	for line := range strings.SplitSeq(string(out), "\n") {
+		line = strings.TrimRight(line, " \r")
+		i := strings.LastIndex(line, " ")
+		if i < 0 || strings.HasPrefix(line, "Certificate Nickname") {
+			continue
+		}
+		nickname := strings.TrimSpace(line[:i])
+		if nickname == "" {
+			continue
+		}
+		pemOut, err := exec.Command("certutil", "-L", "-d", "sql:"+profile, "-n", nickname, "-a").Output()
+		if err != nil {
+			continue
+		}
+		for block, rest := pem.Decode(pemOut); block != nil; block, rest = pem.Decode(rest) {
+			if bytes.Equal(block.Bytes, caCert.Raw) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// systemNSSUsesP11Kit reports whether the system's NSS takes its built-in
+// roots from p11-kit, as on Fedora and Arch. Firefox from the distribution
+// then trusts the CA in the system store, even when a profile lacks it.
+func systemNSSUsesP11Kit() bool {
+	for _, p := range []string{"/usr/lib64/libnssckbi.so", "/usr/lib/libnssckbi.so", "/usr/lib/x86_64-linux-gnu/libnssckbi.so", "/usr/lib/aarch64-linux-gnu/libnssckbi.so"} {
+		if target, err := filepath.EvalSymlinks(p); err == nil {
+			return strings.Contains(filepath.Base(target), "p11-kit")
+		}
+	}
+	return false
+}
+
+// checkFirefoxProfiles checks each Firefox profile for mkcert's CA and returns
+// true when a profile that needs it lacks it. Flatpak's Firefox isn't on PATH,
+// so its profiles count even when firefoxFound is false.
+func checkFirefoxProfiles(caRoot string, firefoxFound bool) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	caPEM, err := os.ReadFile(filepath.Join(caRoot, "rootCA.pem"))
+	if err != nil {
+		return false
+	}
+	caCert, err := parseCertFromPEM(caPEM)
+	if err != nil {
+		return false
+	}
+	profiles := firefoxProfileDirs(home)
+	if len(profiles) == 0 {
+		if firefoxFound {
+			output.UserOut.Println("  ℹ No Firefox profile found yet. Start Firefox once, then run this check again.")
+		}
+		return false
+	}
+	systemTrust := systemNSSUsesP11Kit()
+	hasWarnings := false
+	for _, profile := range profiles {
+		if firefoxProfileHasCA(profile, caCert) {
+			output.UserOut.Printf("  ✓ mkcert's CA is in Firefox profile %s", profile)
+			continue
+		}
+		// Snap and Flatpak Firefox bring their own NSS, which doesn't read the system store.
+		sandboxed := strings.Contains(profile, "/snap/") || strings.Contains(profile, "/.var/app/")
+		if systemTrust && !sandboxed {
+			output.UserOut.Printf("  ℹ mkcert's CA isn't in Firefox profile %s,", profile)
+			output.UserOut.Println("    but this system's NSS reads the system trust store, which has it")
+			continue
+		}
+		output.UserOut.Printf("  ⚠ mkcert's CA isn't in Firefox profile %s", profile)
+		output.UserOut.Println("    → mkcert -install doesn't know this profile folder. Add the CA with:")
+		output.UserOut.Printf("      certutil -A -d %q -t C,, -n %q -i %q", "sql:"+profile, mkcertCANickname(caCert), filepath.Join(caRoot, "rootCA.pem"))
+		output.UserOut.Println("    → See: https://docs.ddev.com/en/stable/users/install/configuring-browsers/#firefox-on-linux")
+		hasWarnings = true
 	}
 	return hasWarnings
 }
