@@ -141,6 +141,7 @@ Netbeans
 Netskope
 Nginx
 Nuxt
+NSS
 NTFS
 OSC
 OSs
@@ -575,6 +576,7 @@ ons
 on's
 one
 oneshot
+openSUSE
 or
 oriented
 output
