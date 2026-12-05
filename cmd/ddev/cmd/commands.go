@@ -131,7 +131,7 @@ func addCustomCommandsFromDir(rootCmd *cobra.Command, app *ddevapp.DdevApp, serv
 		}
 
 		directives := findDirectivesInScriptCommand(onHostFullPath)
-		var description, usage, example, projectTypes, osTypes, hostBinaryExists, dbTypes string
+		var description, usage, example, projectTypes, osTypes, hostBinaryExists, dbTypes, hostAppPath string
 
 		// Skip host commands that need a project if we aren't in a project directory.
 		if service == "host" && app == nil {
@@ -266,6 +266,16 @@ func addCustomCommandsFromDir(rootCmd *cobra.Command, app *ddevapp.DdevApp, serv
 			}
 		}
 
+		if val, ok := directives["HostApp"]; ok && service == "host" {
+			hostAppPath = resolveHostApp(val, runtime.GOOS, nodeps.IsWSL2(), currentHostAppEnv())
+			if hostAppPath == "" {
+				if isCustomCommandInArgs(commandName) {
+					util.Warning("Command '%s' cannot be used, skipping %s\nThe app was not found in standard locations: %s", commandName, onHostFullPath, val)
+				}
+				continue
+			}
+		}
+
 		// Import and handle DBTypes
 		if val, ok := directives["DBTypes"]; ok {
 			dbTypes = val
@@ -317,7 +327,7 @@ func addCustomCommandsFromDir(rootCmd *cobra.Command, app *ddevapp.DdevApp, serv
 
 		autocompletePathOnHost := filepath.Join(serviceDirOnHost, "autocomplete", commandName)
 		if service == "host" {
-			commandToAdd.Run = makeHostCmd(app, onHostFullPath, commandName, mutagenSync)
+			commandToAdd.Run = makeHostCmd(app, onHostFullPath, commandName, hostAppPath, mutagenSync)
 			if fileutil.FileExists(autocompletePathOnHost) {
 				// Make sure autocomplete script can be executed
 				makeExecutable(autocompletePathOnHost)
@@ -452,7 +462,7 @@ func makeContainerCompletionFunc(autocompletePathInContainer string, service str
 }
 
 // makeHostCmd creates a command which will run on the host
-func makeHostCmd(app *ddevapp.DdevApp, fullPath, name string, mutagenSync bool) func(*cobra.Command, []string) {
+func makeHostCmd(app *ddevapp.DdevApp, fullPath, name, hostAppPath string, mutagenSync bool) func(*cobra.Command, []string) {
 	var windowsBashPath = ""
 	if nodeps.IsWindows() {
 		windowsBashPath = util.FindBashPath()
@@ -476,6 +486,7 @@ func makeHostCmd(app *ddevapp.DdevApp, fullPath, name string, mutagenSync bool) 
 		if app != nil {
 			_ = app.DockerEnv()
 		}
+		_ = os.Setenv("DDEV_HOST_APP", hostAppExportPath(hostAppPath, runtime.GOOS))
 
 		runMutagenSync(app, mutagenSync)
 
