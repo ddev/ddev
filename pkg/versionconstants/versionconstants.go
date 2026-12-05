@@ -86,10 +86,10 @@ var SSHAuthTagBranch = "v1.25.6"
 var XhguiImage = "ddev/ddev-xhgui"
 
 // XhguiTag is xhgui tag
-var XhguiTag = "a72c2b4e53" // 20261120_stasadev_v1.25.6_images-a72c2b4e53
+var XhguiTag = "68b6b5117a" // 20261205_rfay_xhgui_0_24-68b6b5117a
 
 // XhguiTagBranch is the branch XhguiTag's content was built from.
-var XhguiTagBranch = "v1.25.6"
+var XhguiTagBranch = "20261205_rfay_xhgui_0_24"
 
 // UtilitiesImage is used in bash scripts
 var UtilitiesImage = "ddev/ddev-utilities:latest"
