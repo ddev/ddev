@@ -33,6 +33,16 @@ changing a file with an OS suffix such as `_windows.go` or a `//go:build`
 constraint, lint its package for that platform too, for example
 `GOOS=windows golangci-lint run ./winpkg/...`.
 
+## gopls
+
+When a gopls MCP server or LSP is connected, find a function's callers through
+its references before changing its signature or behavior. Helpers like
+`dockerutil.GetDockerClient` have dozens of callers, and a grep also matches
+longer names such as `GetDockerClientInfo`. Symbol search returns mostly
+`vendor/` results, so grep in `pkg/` and `cmd/` is often quicker for locating
+code. Diagnostics are a fast first check; `make` and `go test` have the final
+word.
+
 ## Comments
 
 The rules and the length budget in `AGENTS.md` apply here unchanged. Two Go
