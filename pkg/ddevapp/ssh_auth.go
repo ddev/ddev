@@ -32,8 +32,9 @@ const SSHAuthName = "ddev-ssh-agent"
 // relays to, so a changed ssh_agent_upstream recreates the container.
 const sshAgentUpstreamLabel = "com.ddev.ssh-agent-upstream"
 
-// hostServicesSSHAuthSock is where Docker Desktop, OrbStack, and Colima
-// (started with --ssh-agent) expose the macOS host's SSH agent to containers.
+// hostServicesSSHAuthSock is where Docker Desktop, OrbStack, Colima (started
+// with --ssh-agent), and Rancher Desktop (with Lima's ssh.forwardAgent) expose
+// the host's SSH agent to containers.
 const hostServicesSSHAuthSock = "/run/host-services/ssh-auth.sock"
 
 // SSHAgentUpstreamSocket returns the socket, as seen by the Docker host, that
@@ -52,7 +53,8 @@ func SSHAgentUpstreamSocket() (string, error) {
 	case "host":
 		// Docker Desktop on Windows forwards no agent, and from WSL2 it binds
 		// sockets from the user's distro, so $SSH_AUTH_SOCK works there.
-		if (dockerutil.IsDockerDesktop() && !nodeps.IsWSL2()) || dockerutil.IsOrbStack() || dockerutil.IsColima() {
+		// Rancher Desktop keeps the same WSL2 behavior it had before.
+		if ((dockerutil.IsDockerDesktop() || dockerutil.IsRancherDesktop()) && !nodeps.IsWSL2()) || dockerutil.IsOrbStack() || dockerutil.IsColima() {
 			return hostServicesSSHAuthSock, nil
 		}
 		if dockerutil.IsLima() {
@@ -61,7 +63,7 @@ func SSHAgentUpstreamSocket() (string, error) {
 		// Other macOS providers run Docker in a VM that cannot reach a host
 		// socket. Apple Container relays one into each container's VM.
 		if !nodeps.IsLinux() && !dockerutil.IsAppleContainer() {
-			return "", fmt.Errorf("ssh_agent_upstream=host works on this OS only with Docker Desktop, OrbStack, Colima, or Lima, which forward the host's SSH agent; use one of them or run 'ddev config global --ssh-agent-upstream=\"\"'")
+			return "", fmt.Errorf("ssh_agent_upstream=host works on this OS only with Docker Desktop, OrbStack, Colima, Lima, or Rancher Desktop, which forward the host's SSH agent; use one of them or run 'ddev config global --ssh-agent-upstream=\"\"'")
 		}
 		sock := os.Getenv("SSH_AUTH_SOCK")
 		if sock == "" {

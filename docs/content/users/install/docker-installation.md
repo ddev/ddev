@@ -63,6 +63,13 @@ You’ll need a Docker provider on your system before you can [install DDEV](dde
 
         Rancher Desktop is an easy-to-install free and open-source Docker provider. Install from [Rancher Desktop](https://rancherdesktop.io/). It has automated testing with DDEV. When installing, choose only the Docker option and turn off Kubernetes.
 
+        To let containers use your macOS SSH agent, such as 1Password, with [`ssh_agent_upstream: host`](../configuration/config.md#ssh_agent_upstream), turn on Lima's agent forwarding. Create `~/Library/Application Support/rancher-desktop/lima/_config/override.yaml` with this content, then quit and restart Rancher Desktop:
+
+        ```yaml
+        ssh:
+          forwardAgent: true
+        ```
+
         ### Colima
 
         [Colima](https://github.com/abiosoft/colima) is a free and open-source project which bundles Lima.

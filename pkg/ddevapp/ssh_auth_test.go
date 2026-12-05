@@ -391,7 +391,7 @@ func TestSSHAgentUpstreamHost(t *testing.T) {
 	err = app.EnsureSSHAgentContainer()
 	require.NoError(t, err)
 
-	// Rancher Desktop, Podman, and Lima without ssh.forwardAgent fall back to DDEV's own agent.
+	// Podman, and Lima without ssh.forwardAgent, fall back to DDEV's own agent.
 	if sockErr != nil {
 		t.Logf("No forwarded agent, expecting fallback: %v", sockErr)
 		out, _, err := dockerutil.Exec(ddevapp.SSHAuthName, "killall -0 ssh-agent", "")
@@ -407,6 +407,9 @@ func TestSSHAgentUpstreamHost(t *testing.T) {
 	stdout, stderr, err := dockerutil.Exec(ddevapp.SSHAuthName, "ssh-add -l", "")
 	if dockerutil.IsColima() && !strings.Contains(stdout, "ddev-upstream-host-test") {
 		t.Skipf("Skipping: Colima was not started with --ssh-agent: %s%s", stdout, stderr)
+	}
+	if dockerutil.IsRancherDesktop() && !strings.Contains(stdout, "ddev-upstream-host-test") {
+		t.Skipf("Skipping: Rancher Desktop doesn't set ssh.forwardAgent in override.yaml: %s%s", stdout, stderr)
 	}
 	require.NoError(t, err, stderr)
 	require.Contains(t, stdout, "ddev-upstream-host-test")

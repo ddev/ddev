@@ -192,6 +192,9 @@ func listUpstreamSSHKeys() {
 		if globalconfig.DdevGlobalConfig.SSHAgentUpstream == "host" && dockerutil.IsColima() {
 			hint += "\nColima forwards it only when started with 'colima stop && colima start --ssh-agent'."
 		}
+		if globalconfig.DdevGlobalConfig.SSHAgentUpstream == "host" && dockerutil.IsRancherDesktop() && !nodeps.IsWSL2() {
+			hint += "\nRancher Desktop forwards it only with 'ssh: {forwardAgent: true}' in its override.yaml, then a restart; see https://docs.ddev.com/en/stable/users/install/docker-installation/#rancher-desktop"
+		}
 		util.Failed("Unable to list keys from the SSH agent at %s (ssh_agent_upstream=%s): %s\n%s", upstream, globalconfig.DdevGlobalConfig.SSHAgentUpstream, strings.TrimSpace(stdout+stderr), hint)
 	}
 	output.UserOut.Printf("Containers use the SSH agent at %s, which holds these keys:\n%s", upstream, strings.TrimSpace(stdout))
