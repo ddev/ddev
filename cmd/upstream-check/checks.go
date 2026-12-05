@@ -32,7 +32,8 @@ type eolCheck struct {
 	product  string // endoflife.date product
 	name     string
 	baseline string
-	depth    int // version segments compared: 1 is majors, 2 is minors
+	literal  bool // baseline is written here, not read from DDEV code
+	depth    int  // version segments compared: 1 is majors, 2 is minors
 	lts      ltsRule
 	where    string
 	ready    func(c *client, cycle string) string
@@ -83,18 +84,18 @@ func eolChecks() ([]eolCheck, error) {
 			where: "the `drupal` project types and `AppTypeDrupalLatestStable` in `pkg/nodeps/values.go`"},
 		{product: "traefik", name: "Traefik", baseline: traefikMajor, depth: 1,
 			where: "`containers/ddev-traefik-router/Dockerfile` and the router configuration DDEV generates"},
-		{product: "docker-engine", name: "Docker Engine", baseline: "29", depth: 1,
+		{product: "docker-engine", name: "Docker Engine", literal: true, baseline: "29", depth: 1,
 			where: "`DockerMinVersion` and `DockerMinAPIVersion` in `pkg/versionconstants/versionconstants.go`"},
-		{product: "podman", name: "Podman", baseline: "6", depth: 1,
+		{product: "podman", name: "Podman", literal: true, baseline: "6", depth: 1,
 			where: "`PodmanMinVersion` in `pkg/versionconstants/versionconstants.go`"},
-		{product: "composer", name: "Composer", baseline: "2", depth: 1, where: "`ComposerDefault` in `pkg/nodeps/php_values.go`"},
-		{product: "typo3", name: "TYPO3", baseline: "14", depth: 1, where: "the `typo3` project type"},
-		{product: "wordpress", name: "WordPress", baseline: "7", depth: 1, where: "the `wordpress` and `wp-bedrock` project types"},
-		{product: "craft-cms", name: "Craft CMS", baseline: "5", depth: 1, where: "the `craftcms` project type"},
-		{product: "laravel", name: "Laravel", baseline: "13", depth: 1, where: "the `laravel` project type"},
-		{product: "symfony", name: "Symfony", baseline: "8", depth: 1, where: "the `symfony` project type"},
-		{product: "shopware", name: "Shopware", baseline: "6.7", depth: 2, where: "the `shopware6` project type"},
-		{product: "magento", name: "Magento", baseline: "2.4", depth: 2, where: "the `magento2` project type"},
+		{product: "composer", name: "Composer", literal: true, baseline: "2", depth: 1, where: "`ComposerDefault` in `pkg/nodeps/php_values.go`"},
+		{product: "typo3", name: "TYPO3", literal: true, baseline: "14", depth: 1, where: "the `typo3` project type"},
+		{product: "wordpress", name: "WordPress", literal: true, baseline: "7", depth: 1, where: "the `wordpress` and `wp-bedrock` project types"},
+		{product: "craft-cms", name: "Craft CMS", literal: true, baseline: "5", depth: 1, where: "the `craftcms` project type"},
+		{product: "laravel", name: "Laravel", literal: true, baseline: "13", depth: 1, where: "the `laravel` project type"},
+		{product: "symfony", name: "Symfony", literal: true, baseline: "8", depth: 1, where: "the `symfony` project type"},
+		{product: "shopware", name: "Shopware", literal: true, baseline: "6.7", depth: 2, where: "the `shopware6` project type"},
+		{product: "magento", name: "Magento", literal: true, baseline: "2.4", depth: 2, where: "the `magento2` project type"},
 	}, nil
 }
 
@@ -146,6 +147,9 @@ func runChecks(c *client, today string) ([]finding, []error) {
 			}
 			body := fmt.Sprintf("%s %s is out upstream (cycle %s, latest %s, released %s). DDEV is at %s.\n\nWhere DDEV tracks it: %s.",
 				ck.name, cycle, r.Name, latest, r.ReleaseDate, baseline, ck.where)
+			if ck.literal {
+				body += "\n\nWhen DDEV supports it, raise this check's baseline in `cmd/upstream-check/checks.go`."
+			}
 			if ck.ready != nil {
 				body += "\n\n" + ck.ready(c, cycle)
 			}

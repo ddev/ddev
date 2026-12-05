@@ -85,7 +85,25 @@ GitHub does not automatically subscribe you to notifications for all repositorie
 * Subscribe to each repository manually by opening the repository page, clicking the "Watch" button in the top right corner, and selecting "All Activity".
 * When new repositories are created or transferred, remember to subscribe to them as well.
 
+## Watching Upstream Releases
+
+The [Upstream release check](https://github.com/ddev/ddev/actions/workflows/upstream-check.yml) workflow runs daily. It compares upstream releases with the versions DDEV supports, and opens an [`upstream-release`](https://github.com/ddev/ddev/issues?q=label%3Aupstream-release) issue for each new one, such as a new PostgreSQL major or Node.js LTS. [`cmd/upstream-check/checks.go`](https://github.com/ddev/ddev/blob/main/cmd/upstream-check/checks.go) lists what it checks. To see the current findings without opening issues, run `go run ./cmd/upstream-check` from the repository root.
+
+When an `upstream-release` issue opens:
+
+* Add support in a PR that fixes the issue, or close the issue if DDEV won't support that version. The check never opens an issue with the same title again, even after it is closed.
+* Most baselines are read from DDEV code, such as `nodeps.ValidPostgresVersions`, and clear themselves when DDEV adds the version. The others (Docker Engine, Podman, Composer, CMS project types) are literal values in `checks.go`, and their issues say so. Raise the value in the same PR, or the next issue still says DDEV is at the old version.
+
+To track something new, add it to `checks.go`:
+
+* `eolChecks()` for a product on [endoflife.date](https://endoflife.date/), compared by release cycle.
+* `githubChecks()` for a GitHub repository, compared by its latest release.
+
+Read the baseline from DDEV code when there is one, so the check clears itself.
+
 ## Watching Third-Party Repositories
+
+The upstream release check only reports new versions. It doesn't cover bugs, deprecations, or breaking changes in minor releases, or the tools below.
 
 Subscribe to repositories outside the organization by checking what colleagues have in their [Watched repositories](https://github.com/watching).
 
@@ -97,10 +115,7 @@ It is not required to watch all activity in third-party repositories, but mainta
 * [`docker/compose`](https://github.com/docker/compose)
 * [`goreleaser/goreleaser`](https://github.com/goreleaser/goreleaser)
 * [`lima-vm/lima`](https://github.com/lima-vm/lima)
-* [`MariaDB/server`](https://github.com/MariaDB/server)
-* [`moby/moby`](https://github.com/moby/moby)
 * [`rancher-sandbox/rancher-desktop`](https://github.com/rancher-sandbox/rancher-desktop)
-* [`traefik/traefik`](https://github.com/traefik/traefik)
 * [`xdebug/xdebug`](https://github.com/xdebug/xdebug)
 
 Non-GitHub resources to monitor for important updates:
