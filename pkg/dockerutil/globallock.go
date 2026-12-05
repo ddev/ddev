@@ -15,6 +15,7 @@ import (
 	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/output"
 	"github.com/ddev/ddev/pkg/util"
+	"github.com/ddev/ddev/pkg/versionconstants"
 	"github.com/gofrs/flock"
 )
 
@@ -33,7 +34,7 @@ var (
 	gaveUpOnPID int
 )
 
-const globalLockDocsURL = "https://docs.ddev.com/en/stable/users/usage/troubleshooting/#waiting-for-another-ddev-process"
+var globalLockDocsURL = versionconstants.DocsURL("users/usage/troubleshooting/#waiting-for-another-ddev-process")
 
 // globalLockHolder describes the process holding the global lock. It lives
 // in a separate file because on Windows the locked file can't be read.

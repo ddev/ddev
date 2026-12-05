@@ -2,6 +2,7 @@ package ddevapp
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -172,7 +173,7 @@ func StartDdevRouter() (err error) {
 
 		err = CheckRouterPorts(activeApps)
 		if err != nil {
-			return fmt.Errorf("unable to listen on required ports, %v\nTroubleshooting suggestions at https://docs.ddev.com/en/stable/users/usage/troubleshooting/#unable-listen", err)
+			return fmt.Errorf("unable to listen on required ports, %v\n%s", err, portConflictHelp(err))
 		}
 
 		// Run docker-compose up -d against the ddev-router full compose file
@@ -267,7 +268,7 @@ func StartDdevRouter() (err error) {
 	traefikErr := GetRouterConfigErrors()
 	if traefikErr != "" {
 		util.Warning("Warning: There are router configuration problems:\n%s", traefikErr)
-		util.Warning("For help go to: https://docs.ddev.com/en/stable/users/extend/traefik-router/#troubleshooting-traefik-routing")
+		util.Warning("For help go to: %s", versionconstants.DocsURL("users/extend/traefik-router/#troubleshooting-traefik-routing"))
 	}
 
 	return nil
@@ -296,7 +297,7 @@ func warnUnreachableRouterPorts() {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	util.Warning("%s is running, but nothing answers on host port(s) %s, so projects may not be reachable there. Your Docker provider may not be forwarding them; see https://docs.ddev.com/en/stable/users/usage/troubleshooting/#router-ports-not-reachable", nodeps.RouterContainer, strings.Join(unreachable, ", "))
+	util.Warning("%s is running, but nothing answers on host port(s) %s, so projects may not be reachable there. Your Docker provider may not be forwarding them; see %s", nodeps.RouterContainer, strings.Join(unreachable, ", "), versionconstants.DocsURL("users/usage/troubleshooting/#router-ports-not-reachable"))
 }
 
 // ensureRouterTraefikVolume creates RouterTraefikVolume if missing, seeding it
@@ -760,6 +761,29 @@ func ProcessExposePorts(exposePorts []string, routerPorts []string) []string {
 	return routerPorts
 }
 
+// routerPortInUseError reports a router port that another process holds.
+type routerPortInUseError struct{ port string }
+
+func (e routerPortInUseError) Error() string {
+	return fmt.Sprintf("port %s is already in use", e.port)
+}
+
+// portConflictHelp says how to find what holds a router port. When the port
+// is the default global router port, it also says how to move all projects
+// off the defaults; that doesn't help with Mailpit, XHGui or project ports.
+func portConflictHelp(err error) string {
+	var b strings.Builder
+	b.WriteString("To see which process holds the port and how to stop it, run this in the project directory:\n\n    ddev utility port-diagnose\n")
+	var inUse routerPortInUseError
+	if errors.As(err, &inUse) &&
+		((inUse.port == nodeps.DdevDefaultRouterHTTPPort && globalconfig.DdevGlobalConfig.RouterHTTPPort == inUse.port) ||
+			(inUse.port == nodeps.DdevDefaultRouterHTTPSPort && globalconfig.DdevGlobalConfig.RouterHTTPSPort == inUse.port)) {
+		b.WriteString("\nOr use other ports for all projects, then start again:\n\n    ddev config global --router-http-port=8080 --router-https-port=8443\n")
+	}
+	fmt.Fprintf(&b, "\nMore troubleshooting suggestions at %s", versionconstants.DocsURL("users/usage/troubleshooting/#unable-listen"))
+	return b.String()
+}
+
 // CheckRouterPorts tries to connect to the ports the router will use as a heuristic to find out
 // if they're available for docker to bind to. Returns an error if either one results
 // in a successful connection.
@@ -782,7 +806,7 @@ func CheckRouterPorts(activeApps []*DdevApp) error {
 			continue
 		}
 		if netutil.IsPortActive(port) {
-			portError = fmt.Errorf("port %s is already in use", port)
+			portError = routerPortInUseError{port: port}
 			break
 		}
 	}
