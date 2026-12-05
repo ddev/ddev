@@ -55,7 +55,16 @@ endif
 
 # On Linux and Windows the app lands next to ddev in $(OUT), as packages
 # install it, and runs that ddev.
+#
+# On Windows, go-winres writes rsrc_windows_$(GOARCH).syso, which go build
+# links in, with appicon.ico as icon resource 3. Wails loads the window
+# icon from that ID, and Explorer and the taskbar show it for the exe,
+# such as when the Start Menu shortcut passes --wsl-distro. The tool runs
+# on the build host, so it gets the host's GOOS and GOARCH.
 binary:
+ifeq ($(GOOS),windows)
+	GOOS= GOARCH= go tool go-winres make --in packaging/winres.json --arch $(GOARCH)
+endif
 	GOOS=$(GOOS) GOARCH=$(GOARCH) CGO_ENABLED=$(CGO) go build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/ddev-gui$(EXE) .
 
 # Set DDEV_BINARY to a ddev with `ddev gui` to run the tests that start it.
