@@ -322,6 +322,85 @@ func TestMutagenConfigChange(t *testing.T) {
 	util.Debug("origSyncID=%s afterRestartSyncID=%s afterChangeSyncID=%s", origSyncID, afterRestartSyncID, afterChangeSyncID)
 }
 
+// TestMutagenSwitchToNone checks that no Mutagen sync session survives a switch
+// from performance_mode mutagen to none, see https://github.com/ddev/ddev/issues/9223
+func TestMutagenSwitchToNone(t *testing.T) {
+	if nodeps.IsWindows() {
+		t.Skip("TestMutagenSwitchToNone takes way too long on Windows, skipping")
+	}
+	testcommon.SkipUnlessDefaultEnvironment(t)
+	if globalconfig.DdevGlobalConfig.NoBindMounts {
+		t.Skip("Mutagen can't be disabled with no_bind_mounts, skipping")
+	}
+
+	// Make sure there's not an existing Mutagen running, perhaps in wrong directory
+	_, _ = exec.RunHostCommand("pkill", "mutagen")
+
+	// Make sure this leaves us in the original test directory
+	origDir, _ := os.Getwd()
+
+	site := FullTestSites[slices.IndexFunc(FullTestSites, func(s testcommon.TestSite) bool { return s.Name == "TestPkgCodeigniter4" })]
+	app := &ddevapp.DdevApp{Name: site.Name}
+	_ = app.Stop(true, false)
+	_ = globalconfig.RemoveProjectInfo(site.Name)
+
+	err := site.Prepare()
+	require.NoError(t, err)
+	runTime := util.TimeTrackC(fmt.Sprintf("%s %s", site.Name, t.Name()))
+
+	err = app.Init(site.Dir)
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		runTime()
+		err = os.Chdir(origDir)
+		require.NoError(t, err)
+		err = app.Stop(true, false)
+		require.NoError(t, err)
+		require.False(t, ddevapp.MutagenSyncExists(app))
+		require.False(t, dockerutil.VolumeExists(ddevapp.GetMutagenVolumeName(app)))
+	})
+	t.Cleanup(func() {
+		if t.Failed() {
+			logMutagenDiagnostics(t)
+		}
+	})
+
+	startWithMutagenAndWriteThenSwitchToNone := func() {
+		app.SetPerformanceMode(types.PerformanceModeMutagen)
+		require.NoError(t, app.WriteConfig())
+		require.NoError(t, app.Start())
+		require.True(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session missing after Start() with performance_mode mutagen")
+
+		// The large file keeps Mutagen busy long enough that only a flush gets the
+		// small one to the host before the session ends
+		_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "head -c 100000000 /dev/urandom > switch-to-none.bin && echo written-in-container > switch-to-none.txt"})
+		require.NoError(t, err)
+
+		app.SetPerformanceMode(types.PerformanceModeNone)
+		require.NoError(t, app.WriteConfig())
+	}
+	requireWriteOnHost := func() {
+		content, err := os.ReadFile(filepath.Join(app.AppRoot, "switch-to-none.txt"))
+		require.NoError(t, err, "a write in the web container didn't reach the host before the session ended")
+		require.Equal(t, "written-in-container\n", string(content))
+		require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "switch-to-none.txt")))
+		require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "switch-to-none.bin")))
+	}
+
+	startWithMutagenAndWriteThenSwitchToNone()
+	require.NoError(t, app.Restart())
+	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after switching to performance_mode none and restarting")
+	requireWriteOnHost()
+
+	require.NoError(t, app.Stop(false, false))
+	startWithMutagenAndWriteThenSwitchToNone()
+	require.NoError(t, ddevapp.MutagenReset(app))
+	require.False(t, ddevapp.MutagenSyncExists(app), "Mutagen sync session still exists after switching to performance_mode none and MutagenReset()")
+	require.False(t, dockerutil.VolumeExists(ddevapp.GetMutagenVolumeName(app)), "Mutagen volume still exists after switching to performance_mode none and MutagenReset()")
+	requireWriteOnHost()
+}
+
 // TestMutagenDiagnose tests the MutagenDiagnose function
 func TestMutagenDiagnose(t *testing.T) {
 	if nodeps.IsWindows() {
