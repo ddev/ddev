@@ -147,6 +147,51 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     For unusual browsers and situations that don't automatically support the `mkcert` certificate authority, [configure your browser](configuring-browsers.md).
 
+    ### openSUSE
+
+    ```bash
+    # Ensure sudo credentials are cached for copy/paste of this block
+    sudo true
+
+    # Add DDEV’s GPG key
+    sudo rpm --import https://packages.ddev.com/public/gpg.key
+
+    # Add DDEV releases to your package repository
+    echo '[ddev]
+    name=ddev
+    baseurl=https://packages.ddev.com/public/rpm/any-distro/any-version/$basearch
+    gpgkey=https://packages.ddev.com/public/gpg.key
+    gpgcheck=1
+    repo_gpgcheck=1
+    enabled=1
+    autorefresh=1' | sed 's/^ \+//' | sudo tee /etc/zypp/repos.d/ddev.repo >/dev/null
+
+    # Install DDEV
+    sudo zypper --non-interactive install ddev
+
+    # One-time initialization of mkcert
+    mkcert -install
+    ```
+
+    ??? tip "Prefer to run as a script?"
+        Create a script file, then run it:
+
+        ```bash
+        cat > /tmp/install-ddev.sh << 'SCRIPT'
+        #!/usr/bin/env bash
+        set -euo pipefail
+        sudo true
+        sudo rpm --import https://packages.ddev.com/public/gpg.key
+        printf "[ddev]\nname=ddev\nbaseurl=https://packages.ddev.com/public/rpm/any-distro/any-version/\$basearch\ngpgkey=https://packages.ddev.com/public/gpg.key\ngpgcheck=1\nrepo_gpgcheck=1\nenabled=1\nautorefresh=1\n" | sudo tee /etc/zypp/repos.d/ddev.repo >/dev/null
+        sudo zypper --non-interactive install ddev
+        mkcert -install
+        SCRIPT
+        ```
+
+        Review the script, then run it: `bash /tmp/install-ddev.sh`
+
+    For unusual browsers and situations that don't automatically support the `mkcert` certificate authority, [configure your browser](configuring-browsers.md).
+
     ### Arch Linux
 
     We maintain the [ddev-bin](https://aur.archlinux.org/packages/ddev-bin/) package in AUR for Arch-based systems including Arch Linux, EndeavourOS and Manjaro. Install with `yay` or your AUR tool of choice.
