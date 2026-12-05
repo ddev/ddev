@@ -53,6 +53,11 @@ _extra_info() {
 
 _common_teardown() {
 #  echo "# Ending test at $(date)" >&3
+  # A failed test shows the web container output, such as a daemon that never started
+  if [ -z "${BATS_TEST_COMPLETED:-}" ] && [ -z "${BATS_TEST_SKIPPED:-}" ]; then
+    echo "# ddev logs ${PROJNAME}:" >&3
+    ddev logs ${PROJNAME} 2>&1 | sed 's/^/# /' >&3
+  fi
   ddev delete -Oy ${PROJNAME} >/dev/null 2>&1
   rm -rf ${tmpdir}
 }

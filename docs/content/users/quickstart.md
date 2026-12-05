@@ -1039,7 +1039,7 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
 The [`webserver_type: generic`](./configuration/config.md#webserver_type) allows you to define your own web server process(es) and exposed ports for projects that don't use the standard `nginx-fpm` or `apache-fpm` configurations.
 
 !!!tip "Looking for more advanced generic web server examples?"
-    Check out the [Node.js](#nodejs) and [Wagtail](#wagtail-python-generic) examples below.
+    Check out the [Laravel Go](#laravel-go-generic), [Laravel Rust](#laravel-rust-generic), [Node.js](#nodejs) and [Wagtail](#wagtail-python-generic) examples below.
 
     See also the [ddev-frankenphp](https://github.com/ddev/ddev-frankenphp) add-on, which uses the `generic` webserver under the hood.
 
@@ -1462,6 +1462,8 @@ Create a new project with Composer or the Laravel CLI, or clone a Git repository
 
 The Laravel project type can be used for [StarterKits](https://laravel.com/docs/starter-kits), [Laravel Livewire](https://livewire.laravel.com/) and others, as it is used with basic Laravel. DDEV automatically updates or creates the `.env` file with the database information.
 
+For Go or Rust applications, see [Laravel Go](#laravel-go-generic) and [Laravel Rust](#laravel-rust-generic).
+
 === "Composer"
 
     Laravel defaults to SQLite, but we use MariaDB to better mimic a production environment:
@@ -1720,6 +1722,280 @@ The Laravel project type can be used for [StarterKits](https://laravel.com/docs/
 
 !!!tip "Add Vite support?"
     Since Laravel v9.19, Vite is included as the default [asset bundler](https://laravel.com/docs/vite). See the [Vite Integration](usage/vite.md#laravel) documentation for complete setup instructions.
+
+## Laravel Go (Generic)
+
+[Laravel Go](https://laravel.com/go) is the full-stack Go framework from Laravel. This quickstart adds Go and the Laravel CLI to the web image and runs `laravel dev`, which starts the Go server, a queue worker and the Vite dev server. It uses PostgreSQL, the default database of Laravel Go.
+
+Create the project directory and configure DDEV:
+
+```bash
+mkdir -p my-laravel-go-site && cd my-laravel-go-site
+ddev config --project-type=generic --webserver-type=generic \
+    --database=postgres:18
+```
+
+Add the DDEV configuration. Laravel Go reads environment variables before `.env`, so `web_environment` points the application at the DDEV database and URL:
+
+```bash
+cat <<'EOF' > .ddev/web-build/Dockerfile.laravel-go
+COPY --from=golang:1 /usr/local/go /usr/local/go
+RUN curl --fail -sSL https://laravel.com/install.sh \
+    | LARAVEL_CLI_UNMANAGED_INSTALL=/usr/local/bin sh \
+    && echo 'export PATH="$PATH:/usr/local/go/bin"' > /etc/bashrc/laravel-go.bashrc
+EOF
+cat <<'EOF' > .ddev/config.laravel-go.yaml
+web_environment:
+    - APP_URL=${DDEV_PRIMARY_URL}
+    - DATABASE_URL=postgres://db:db@db/db?sslmode=disable
+    - GOCACHE=/mnt/ddev-project-cache/go/build
+    - GOMODCACHE=/mnt/ddev-project-cache/go/mod
+    - GOPROXY=https://proxy.golang.org|file:///mnt/ddev-project-cache/go/mod/cache/download,direct
+    - SERVER_HOST=0.0.0.0
+web_extra_daemons:
+    - name: "laravel"
+      command: "laravel dev"
+      directory: /var/www/html
+web_extra_exposed_ports:
+    - name: "laravel"
+      container_port: 8000
+      http_port: 80
+      https_port: 443
+    - name: "vite"
+      container_port: 5173
+      http_port: 5172
+      https_port: 5173
+EOF
+```
+
+Start DDEV (the first start takes a few minutes):
+
+```bash
+ddev start
+```
+
+Create the application and move it into the project root:
+
+```bash
+ddev exec laravel new temp --go
+ddev exec 'rsync -rltgopD temp/ ./ && rm -rf temp'
+```
+
+Configure the Vite dev server for DDEV, as the [Vite Integration](usage/vite.md) documentation explains:
+
+```bash
+ddev exec sed -i \
+    -e "s/host: 'localhost',/host: '0.0.0.0',/" \
+    -e "/host: '0.0.0.0',/a\        origin: process.env.DDEV_PRIMARY_URL_WITHOUT_PORT + ':5173'," \
+    -e "/host: '0.0.0.0',/a\        cors: { origin: process.env.DDEV_PRIMARY_URL }," \
+    vite.config.ts
+```
+
+Run migrations, and restart so DDEV starts `laravel dev`:
+
+```bash
+ddev exec laravel migrate
+ddev restart
+```
+
+Launch the site. The first page load waits until Go compiles the application:
+
+```bash
+ddev launch
+```
+
+Run other application commands with `ddev exec laravel <command>`, for example `ddev exec laravel make:migration create_posts_table`.
+
+??? tip "Prefer to run as a script?"
+    To run the whole setup as a script, examine and run this script:
+
+    ```bash
+    cat > setup-laravel-go.sh << 'EOF'
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p my-laravel-go-site && cd my-laravel-go-site
+    ddev config --project-type=generic --webserver-type=generic \
+        --database=postgres:18
+    cat <<'INNEREOF' > .ddev/web-build/Dockerfile.laravel-go
+    COPY --from=golang:1 /usr/local/go /usr/local/go
+    RUN curl --fail -sSL https://laravel.com/install.sh \
+        | LARAVEL_CLI_UNMANAGED_INSTALL=/usr/local/bin sh \
+        && echo 'export PATH="$PATH:/usr/local/go/bin"' > /etc/bashrc/laravel-go.bashrc
+    INNEREOF
+    cat <<'INNEREOF' > .ddev/config.laravel-go.yaml
+    web_environment:
+        - APP_URL=${DDEV_PRIMARY_URL}
+        - DATABASE_URL=postgres://db:db@db/db?sslmode=disable
+        - GOCACHE=/mnt/ddev-project-cache/go/build
+        - GOMODCACHE=/mnt/ddev-project-cache/go/mod
+        - GOPROXY=https://proxy.golang.org|file:///mnt/ddev-project-cache/go/mod/cache/download,direct
+        - SERVER_HOST=0.0.0.0
+    web_extra_daemons:
+        - name: "laravel"
+          command: "laravel dev"
+          directory: /var/www/html
+    web_extra_exposed_ports:
+        - name: "laravel"
+          container_port: 8000
+          http_port: 80
+          https_port: 443
+        - name: "vite"
+          container_port: 5173
+          http_port: 5172
+          https_port: 5173
+    INNEREOF
+    ddev start -y
+    ddev exec laravel new temp --go
+    ddev exec 'rsync -rltgopD temp/ ./ && rm -rf temp'
+    ddev exec sed -i \
+        -e "s/host: 'localhost',/host: '0.0.0.0',/" \
+        -e "/host: '0.0.0.0',/a\        origin: process.env.DDEV_PRIMARY_URL_WITHOUT_PORT + ':5173'," \
+        -e "/host: '0.0.0.0',/a\        cors: { origin: process.env.DDEV_PRIMARY_URL }," \
+        vite.config.ts
+    ddev exec laravel migrate
+    ddev restart
+    ddev launch
+    EOF
+    chmod +x setup-laravel-go.sh
+    ./setup-laravel-go.sh
+    ```
+
+## Laravel Rust (Generic)
+
+[Laravel Rust](https://laravel.com/rust) is the full-stack Rust framework from Laravel. This quickstart adds Rust, a C linker and the Laravel CLI to the web image and runs `laravel dev`, which starts the Rust server, a queue worker and the Vite dev server. It uses PostgreSQL, the default database of Laravel Rust.
+
+Create the project directory and configure DDEV:
+
+```bash
+mkdir -p my-laravel-rust-site && cd my-laravel-rust-site
+ddev config --project-type=generic --webserver-type=generic \
+    --database=postgres:18 --webimage-extra-packages=gcc,libc6-dev
+```
+
+Add the DDEV configuration. Laravel Rust reads environment variables before `.env`, so `web_environment` points the application at the DDEV database and URL:
+
+```bash
+cat <<'EOF' > .ddev/web-build/Dockerfile.laravel-rust
+COPY --from=rust:1 /usr/local/rustup /usr/local/rustup
+COPY --from=rust:1 /usr/local/cargo/bin /usr/local/cargo/bin
+RUN curl --fail -sSL https://laravel.com/install.sh \
+    | LARAVEL_CLI_UNMANAGED_INSTALL=/usr/local/bin sh \
+    && echo 'export PATH="$PATH:/usr/local/cargo/bin"' > /etc/bashrc/laravel-rust.bashrc
+EOF
+cat <<'EOF' > .ddev/config.laravel-rust.yaml
+web_environment:
+    - APP_URL=${DDEV_PRIMARY_URL}
+    - CARGO_HOME=/mnt/ddev-project-cache/cargo
+    - DATABASE_URL=postgres://db:db@db/db?sslmode=disable
+    - RUSTUP_HOME=/usr/local/rustup
+    - SERVER_HOST=0.0.0.0
+web_extra_daemons:
+    - name: "laravel"
+      command: "laravel dev"
+      directory: /var/www/html
+web_extra_exposed_ports:
+    - name: "laravel"
+      container_port: 8000
+      http_port: 80
+      https_port: 443
+    - name: "vite"
+      container_port: 5173
+      http_port: 5172
+      https_port: 5173
+EOF
+```
+
+Start DDEV (the first start takes a few minutes):
+
+```bash
+ddev start
+```
+
+Create the application and move it into the project root. The Laravel CLI compiles it, which takes a minute or two the first time:
+
+```bash
+ddev exec laravel new temp --rust
+ddev exec 'rsync -rltgopD temp/ ./ && rm -rf temp'
+```
+
+Configure the Vite dev server for DDEV, as the [Vite Integration](usage/vite.md) documentation explains:
+
+```bash
+ddev exec sed -i \
+    -e "s/host: 'localhost',/host: '0.0.0.0',/" \
+    -e "/host: '0.0.0.0',/a\        origin: process.env.DDEV_PRIMARY_URL_WITHOUT_PORT + ':5173'," \
+    -e "/host: '0.0.0.0',/a\        cors: { origin: process.env.DDEV_PRIMARY_URL }," \
+    vite.config.ts
+```
+
+Run migrations, and restart so DDEV starts `laravel dev`:
+
+```bash
+ddev exec laravel migrate
+ddev restart
+```
+
+Launch the site. The first page load waits until Cargo builds the application:
+
+```bash
+ddev launch
+```
+
+Run other application commands with `ddev exec laravel <command>`, for example `ddev exec laravel make:migration create_posts_table`.
+
+??? tip "Prefer to run as a script?"
+    To run the whole setup as a script, examine and run this script:
+
+    ```bash
+    cat > setup-laravel-rust.sh << 'EOF'
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p my-laravel-rust-site && cd my-laravel-rust-site
+    ddev config --project-type=generic --webserver-type=generic \
+        --database=postgres:18 --webimage-extra-packages=gcc,libc6-dev
+    cat <<'INNEREOF' > .ddev/web-build/Dockerfile.laravel-rust
+    COPY --from=rust:1 /usr/local/rustup /usr/local/rustup
+    COPY --from=rust:1 /usr/local/cargo/bin /usr/local/cargo/bin
+    RUN curl --fail -sSL https://laravel.com/install.sh \
+        | LARAVEL_CLI_UNMANAGED_INSTALL=/usr/local/bin sh \
+        && echo 'export PATH="$PATH:/usr/local/cargo/bin"' > /etc/bashrc/laravel-rust.bashrc
+    INNEREOF
+    cat <<'INNEREOF' > .ddev/config.laravel-rust.yaml
+    web_environment:
+        - APP_URL=${DDEV_PRIMARY_URL}
+        - CARGO_HOME=/mnt/ddev-project-cache/cargo
+        - DATABASE_URL=postgres://db:db@db/db?sslmode=disable
+        - RUSTUP_HOME=/usr/local/rustup
+        - SERVER_HOST=0.0.0.0
+    web_extra_daemons:
+        - name: "laravel"
+          command: "laravel dev"
+          directory: /var/www/html
+    web_extra_exposed_ports:
+        - name: "laravel"
+          container_port: 8000
+          http_port: 80
+          https_port: 443
+        - name: "vite"
+          container_port: 5173
+          http_port: 5172
+          https_port: 5173
+    INNEREOF
+    ddev start -y
+    ddev exec laravel new temp --rust
+    ddev exec 'rsync -rltgopD temp/ ./ && rm -rf temp'
+    ddev exec sed -i \
+        -e "s/host: 'localhost',/host: '0.0.0.0',/" \
+        -e "/host: '0.0.0.0',/a\        origin: process.env.DDEV_PRIMARY_URL_WITHOUT_PORT + ':5173'," \
+        -e "/host: '0.0.0.0',/a\        cors: { origin: process.env.DDEV_PRIMARY_URL }," \
+        vite.config.ts
+    ddev exec laravel migrate
+    ddev restart
+    ddev launch
+    EOF
+    chmod +x setup-laravel-rust.sh
+    ./setup-laravel-rust.sh
+    ```
 
 ## Magento 2
 
