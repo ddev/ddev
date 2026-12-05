@@ -382,6 +382,7 @@ You’ll need a Docker provider on your system before you can [install DDEV](dde
 
         * [CentOS](https://docs.docker.com/install/linux/docker-ce/centos/)
         * [Fedora](https://docs.docker.com/install/linux/docker-ce/fedora/)
+        * openSUSE: Docker has no repository for openSUSE, so install openSUSE's own packages, which are current on Tumbleweed and Leap 16: `sudo zypper install docker docker-buildx`
         * [binaries](https://docs.docker.com/install/linux/docker-ce/binaries/)
 
         After installing Docker, add your user to the `docker` group and enable the Docker daemon to start at boot:

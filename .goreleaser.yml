@@ -176,6 +176,11 @@ archives:
   - LICENSE
   - src: .gotmp/bin/completions/ddev_*_completion.sh
     strip_parent: true
+  # For the GUI AUR packages. An empty src adds nothing to other archives.
+  - src: '{{ if eq .Os "linux" }}gui/packaging/com.ddev.gui.desktop{{ end }}'
+    strip_parent: true
+  - src: '{{ if eq .Os "linux" }}pkg/webui/assets/favicon.svg{{ end }}'
+    dst: com.ddev.gui.svg
   allow_different_binary_count: true
 
 - id: completions-tarball
@@ -235,7 +240,7 @@ brews:
   description: DDEV
   directory: Formula
   homepage: https://github.com/{{ .Env.REPOSITORY_OWNER }}/ddev
-  license: "Apache 2"
+  license: "Apache-2.0"
   # ddev brew will only be uploaded on non-prerelease
   skip_upload: auto
   dependencies:
@@ -295,7 +300,7 @@ brews:
   description: DDEV
   directory: Formula
   homepage: https://github.com/{{ .Env.REPOSITORY_OWNER }}/ddev
-  license: "Apache 2"
+  license: "Apache-2.0"
   # ddev-edge brew will always be uploaded
   skip_upload: "false"
   dependencies:
@@ -347,7 +352,7 @@ brews:
 
 nfpms:
 - maintainer: DDEV Maintainers
-  license: "Apache 2"
+  license: "Apache-2.0"
   homepage: https://github.com/ddev/ddev
   description: |
     Open-source local web development tool
@@ -364,18 +369,25 @@ nfpms:
     file_info:
       mode: 0644
   - src: .gotmp/bin/completions/ddev_fish_completion.sh
-    dst: /usr/share/fish/completions/ddev.fish
+    dst: /usr/share/fish/vendor_completions.d/ddev.fish
+    file_info:
+      mode: 0644
+  # Debian's zsh reads only vendor-completions, Fedora's and openSUSE's only
+  # site-functions.
+  - src: .gotmp/bin/completions/ddev_zsh_completion.sh
+    dst: /usr/share/zsh/vendor-completions/_ddev
+    packager: deb
     file_info:
       mode: 0644
   - src: .gotmp/bin/completions/ddev_zsh_completion.sh
-    dst:  /usr/share/zsh/vendor-completions/_ddev
+    dst: /usr/share/zsh/site-functions/_ddev
+    packager: rpm
     file_info:
       mode: 0644
   recommends:
     - xdg-utils
   suggests:
     - bash-completion
-    - zsh-completions
     - ddev-wsl2
   scripts:
     postinstall: scripts/ddev-linux-package-postinstall.sh
@@ -387,13 +399,13 @@ nfpms:
       - mkcert
     rpm:
       dependencies:
-      - nss-tools
+      - (nss-tools or mozilla-nss-tools)
 
 # The experimental GUI app, apart from ddev so that ddev itself needs no
 # GTK or WebKitGTK. It runs the ddev from the ddev package.
 - id: ddev-gui
   maintainer: DDEV Maintainers
-  license: "Apache 2"
+  license: "Apache-2.0"
   homepage: https://github.com/ddev/ddev
   description: |
     Experimental GUI app for DDEV, with a window and a tray menu
@@ -403,6 +415,9 @@ nfpms:
   formats:
   - deb
   - rpm
+  # GNOME shows no tray icon without it. openSUSE has no such package.
+  suggests:
+  - gnome-shell-extension-appindicator
   contents:
   - src: gui/packaging/com.ddev.gui.desktop
     dst: /usr/share/applications/com.ddev.gui.desktop
@@ -422,7 +437,8 @@ nfpms:
   # dependencies. "~" sorts before any suffix, so prereleases such as
   # 1.25.7~alpha1 qualify. Raise it if the app ships in a later release.
   # The app uses glibc 2.38 symbols (`objdump -T`), and Wails calls GTK 4.14
-  # and WebKitGTK 2.40 functions.
+  # and WebKitGTK 2.40 functions. The rpm names both Fedora and openSUSE
+  # packages; sonames would carry no minimum version.
   overrides:
     deb:
       dependencies:
@@ -436,13 +452,13 @@ nfpms:
       dependencies:
       - ddev >= 1.25.7~
       - glibc >= 2.38
-      - gtk4 >= 4.14
-      - webkitgtk6.0 >= 2.40
+      - (gtk4 >= 4.14 or libgtk-4-1 >= 4.14)
+      - (webkitgtk6.0 >= 2.40 or libwebkitgtk-6_0-4 >= 2.40)
 
 # WSL2 package containing Windows binaries (ddev-hostname.exe and mkcert.exe)
 - id: ddev-wsl2
   maintainer: DDEV Maintainers
-  license: "Apache 2"
+  license: "Apache-2.0"
   homepage: https://github.com/ddev/ddev
   description: |
     WSL2 components for DDEV (Windows-side ddev-hostname.exe and mkcert.exe)
@@ -473,7 +489,7 @@ aurs:
   maintainers:
   - 'Randy Fay <randy.fay@ddev.com>'
   - 'Stas Zhuk <stas.zhuk@ddev.com>'
-  license: "Apache 2"
+  license: "Apache-2.0"
   # main ddev repo will only be uploaded on non-prerelease
   skip_upload: auto
   private_key: '{{ .Env.AUR_SSH_PRIVATE_KEY }}'
@@ -485,6 +501,11 @@ aurs:
   - mkcert
   optdepends:
   - 'bash-completion: subcommand completion support'
+  - 'cloudflared: ddev share --provider=cloudflared'
+  - 'ngrok: ddev share with the default provider'
+  - 'nss: Firefox trust for mkcert certificates'
+  - 'sudo: add hostnames to /etc/hosts'
+  - 'xdg-utils: ddev launch and opening URLs'
 
   package: |-
     # bin
@@ -515,7 +536,7 @@ aurs:
   maintainers:
   - 'Randy Fay <randy.fay@ddev.com>'
   - 'Stas Zhuk <stas.zhuk@ddev.com>'
-  license: "Apache 2"
+  license: "Apache-2.0"
   # Always upload, even on prerelease
   skip_upload: "false"
   private_key: '{{ .Env.AUR_SSH_PRIVATE_KEY }}'
@@ -527,6 +548,11 @@ aurs:
   - mkcert
   optdepends:
   - 'bash-completion: subcommand completion support'
+  - 'cloudflared: ddev share --provider=cloudflared'
+  - 'ngrok: ddev share with the default provider'
+  - 'nss: Firefox trust for mkcert certificates'
+  - 'sudo: add hostnames to /etc/hosts'
+  - 'xdg-utils: ddev launch and opening URLs'
 
   package: |-
     # bin
@@ -549,12 +575,7 @@ aurs:
     email: randy.fay@ddev.com
 
 # The experimental GUI app, apart from ddev as in the ddev-gui deb and rpm,
-# so that ddev itself needs no GTK or WebKitGTK. It uses the same archives,
-# which hold ddev-gui but not its launcher entry or icon, so the package
-# writes those. GoReleaser indents every line of `package`, which breaks a
-# heredoc, so it uses printf.
-# Keep the launcher entry the same as gui/packaging/com.ddev.gui.desktop
-# and the icon the same as pkg/webui/assets/favicon.svg.
+# so that ddev itself needs no GTK or WebKitGTK. It uses the same archives.
 - name: "{{ .Env.AUR_PACKAGE_NAME }}-gui"
   ids:
   - ddev
@@ -563,7 +584,7 @@ aurs:
   maintainers:
   - 'Randy Fay <randy.fay@ddev.com>'
   - 'Stas Zhuk <stas.zhuk@ddev.com>'
-  license: "Apache 2"
+  license: "Apache-2.0"
   # Uploaded only on non-prerelease, as the ddev package
   skip_upload: auto
   private_key: '{{ .Env.AUR_SSH_PRIVATE_KEY }}'
@@ -578,16 +599,21 @@ aurs:
   # cannot require a version.
   depends:
   - ddev
+  - glib2
+  - glibc
   - gtk4
+  - hicolor-icon-theme
+  - libsoup3
+  - libx11
   - webkitgtk-6.0
   optdepends:
-  - 'xdg-utils: Open folder'
+  - 'gnome-shell-extension-appindicator: tray icon on GNOME'
+  - 'xdg-utils: open links, folders and editors'
   package: &aur-gui-package |-
     install -Dm755 "./ddev-gui" "${pkgdir}/usr/bin/ddev-gui"
     install -Dm644 "./LICENSE" "${pkgdir}/usr/share/licenses/ddev-gui/LICENSE"
-    install -d "${pkgdir}/usr/share/applications" "${pkgdir}/usr/share/icons/hicolor/scalable/apps"
-    printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=DDEV' 'GenericName=DDEV GUI (experimental)' 'Comment=Manage DDEV projects' 'Exec=ddev-gui' 'Icon=com.ddev.gui' 'Terminal=false' 'Categories=Development;' 'Keywords=ddev;docker;php;' > "${pkgdir}/usr/share/applications/com.ddev.gui.desktop"
-    printf '%s\n' '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-13.06 -43.99 287.28 287.28"><g fill="#02a8e2" fill-rule="evenodd"><path d="M116.77,18.59h84.55l45.32,45.33v71.47l-45.32,45.32H125.2a11.84,11.84,0,0,0-8.72-4.07,11.33,11.33,0,1,0,8.72,18.59h82.22l53.74-53.74V57.81L207.42,4.07H116.77A11.82,11.82,0,0,0,108.06,0a11.33,11.33,0,0,0,0,22.66A11.82,11.82,0,0,0,116.77,18.59Zm-8.71-12.2a4.59,4.59,0,0,1,4.64,4.54V11a4.65,4.65,0,0,1-9.29.43,3.09,3.09,0,0,1,0-.43A4.78,4.78,0,0,1,108.06,6.39Zm8.71,176.93a4.65,4.65,0,1,1-4.65,4.65h0a4.58,4.58,0,0,1,4.53-4.65Z"/><path d="M195.5,33.12H87.43v.29a10.58,10.58,0,0,0-8.14-3.49,11.34,11.34,0,1,0,9.3,18H189.4L217.59,76.1v47.35L189.4,151.64H86.85a11.84,11.84,0,0,0-8.72-4.07,11.33,11.33,0,1,0,8.72,18.59H195.21l36.61-36.6V69.73ZM79.29,36.61a4.65,4.65,0,1,1-4.64,4.66v0C74.36,38.64,76.68,36.61,79.29,36.61ZM78.42,154a4.65,4.65,0,1,1-4.65,4.65h0C73.48,156,75.81,154,78.42,154Z"/><path d="M178.65,136.55H47.34a10.75,10.75,0,0,1-7.85,3.19,11.33,11.33,0,1,1,0-22.66,11.59,11.59,0,0,1,9.3,4.94h36l-15.1-15.11H20A11.82,11.82,0,0,1,11.31,111,11.33,11.33,0,1,1,20,92.41H75.81L105.73,122H177.2L188,111.27v-23L177.2,77.57H110.67l15.11,15.11h29.34a11.84,11.84,0,0,1,8.72-4.07,11.33,11.33,0,1,1-8.72,18.59H119.68L90,77.28H50.82a11.85,11.85,0,0,1-8.71,4.07,11.33,11.33,0,1,1,8.71-18.6H183.3l19.47,19.47v35.15L183.3,136.55ZM163.84,94.71a4.65,4.65,0,1,0,4.65,4.65h0C168.78,97,166.45,94.71,163.84,94.71ZM42.4,65.08a4.65,4.65,0,1,0,4.65,4.65A4.78,4.78,0,0,0,42.4,65.08Zm-2.91,58.68a4.65,4.65,0,1,0,4.65,4.65C44.43,125.8,42.11,123.76,39.49,123.76ZM11.6,94.71a4.65,4.65,0,1,0,0,9.3,4.6,4.6,0,0,0,4.65-4.53v-.12A4.78,4.78,0,0,0,11.6,94.71Z"/></g></svg>' > "${pkgdir}/usr/share/icons/hicolor/scalable/apps/com.ddev.gui.svg"
+    install -Dm644 "./com.ddev.gui.desktop" "${pkgdir}/usr/share/applications/com.ddev.gui.desktop"
+    install -Dm644 "./com.ddev.gui.svg" "${pkgdir}/usr/share/icons/hicolor/scalable/apps/com.ddev.gui.svg"
   commit_author:
     name: Randy Fay
     email: randy.fay@ddev.com
@@ -600,7 +626,7 @@ aurs:
   maintainers:
   - 'Randy Fay <randy.fay@ddev.com>'
   - 'Stas Zhuk <stas.zhuk@ddev.com>'
-  license: "Apache 2"
+  license: "Apache-2.0"
   # Always upload, even on prerelease
   skip_upload: "false"
   private_key: '{{ .Env.AUR_SSH_PRIVATE_KEY }}'
@@ -612,10 +638,16 @@ aurs:
   - ddev-gui
   depends:
   - ddev
+  - glib2
+  - glibc
   - gtk4
+  - hicolor-icon-theme
+  - libsoup3
+  - libx11
   - webkitgtk-6.0
   optdepends:
-  - 'xdg-utils: Open folder'
+  - 'gnome-shell-extension-appindicator: tray icon on GNOME'
+  - 'xdg-utils: open links, folders and editors'
   package: *aur-gui-package
   commit_author:
     name: Randy Fay

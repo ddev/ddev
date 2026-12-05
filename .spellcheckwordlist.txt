@@ -575,6 +575,7 @@ ons
 on's
 one
 oneshot
+openSUSE
 or
 oriented
 output

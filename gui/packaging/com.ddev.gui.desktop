@@ -7,4 +7,4 @@ Exec=ddev-gui
 Icon=com.ddev.gui
 Terminal=false
 Categories=Development;
-Keywords=ddev;docker;php;
+Keywords=docker;podman;container;php;nodejs;web;server;local;

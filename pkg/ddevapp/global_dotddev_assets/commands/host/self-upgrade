@@ -25,6 +25,8 @@ for ddev_path in $(which -a ddev | uniq); do
           echo "You seem to have an apt-installed DDEV, upgrade with 'sudo apt-get update && sudo apt-get install --only-upgrade ${packages_to_upgrade}'"
         elif [ -f /etc/arch-release ]; then
           echo "You seem to have an AUR-installed DDEV, upgrade with your AUR helper, for example, 'yay -Syu ddev-bin'"
+        elif command -v zypper; then
+          echo "You seem to have zypper-installed DDEV, upgrade with 'sudo zypper refresh && sudo zypper update ${packages_to_upgrade}'"
         elif command -v dnf; then
           echo "You seem to have dnf-installed DDEV, upgrade with 'sudo dnf upgrade --refresh ${packages_to_upgrade}'"
         fi
