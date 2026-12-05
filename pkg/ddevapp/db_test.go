@@ -21,8 +21,8 @@ func GetDBTypeVersionFromString(t *testing.T) {
 		"16":   "postgres:16",
 		"17":   "postgres:17",
 		"18":   "postgres:18", // PostgreSQL 18 support
-		"19":   "postgres:19", // Future PostgreSQL versions
-		"20":   "postgres:20",
+		"19":   "postgres:19", // PostgreSQL 19 support
+		"20":   "postgres:20", // Future PostgreSQL versions
 		"5.5":  "mariadb:5.5",
 		"5.6":  "mysql:5.6",
 		"5.7":  "mysql:5.7",
@@ -141,6 +141,12 @@ func TestGetPostgresDataPath(t *testing.T) {
 			dbType:       nodeps.Postgres,
 			dbVersion:    nodeps.Postgres18,
 			expectedPath: "/var/lib/postgresql/18/docker",
+		},
+		{
+			name:         "PostgreSQL 19",
+			dbType:       nodeps.Postgres,
+			dbVersion:    nodeps.Postgres19,
+			expectedPath: "/var/lib/postgresql/19/docker",
 		},
 		{
 			name:         "MySQL (should return empty)",

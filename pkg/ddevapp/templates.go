@@ -30,7 +30,7 @@ const ConfigInstructions = `
 #   version: <version> # database version, like "10.11" or "8.0"
 #   MariaDB versions can be 5.5-10.8, 10.11, 11.4, 11.8, 12.3
 #   MySQL versions can be 5.5-8.0, 8.4, 9.7
-#   PostgreSQL versions can be 9-18
+#   PostgreSQL versions can be 9-19
 
 # You can explicitly specify the dbimage but this
 # is not recommended, as the images are often closely tied to DDEV's behavior,

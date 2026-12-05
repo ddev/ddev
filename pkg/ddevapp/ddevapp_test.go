@@ -2377,7 +2377,7 @@ func TestWebserverPostgresDBClient(t *testing.T) {
 	testcommon.SkipUnlessDefaultEnvironment(t)
 	assert := asrt.New(t)
 
-	serverVersions := []string{"postgres:18", "postgres:17", "postgres:16"}
+	serverVersions := []string{"postgres:19", "postgres:18", "postgres:17", "postgres:16"}
 
 	app := &ddevapp.DdevApp{}
 	origDir, _ := os.Getwd()

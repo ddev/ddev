@@ -6,6 +6,7 @@ const PostgresDefaultVersion = Postgres18
 
 // ValidPostgresVersions is the versions of PostgreSQL that are valid
 var ValidPostgresVersions = map[string]bool{
+	Postgres19: true,
 	Postgres18: true,
 	Postgres17: true,
 	Postgres16: true,
@@ -20,6 +21,7 @@ var ValidPostgresVersions = map[string]bool{
 
 // PostgreSQL Versions
 const (
+	Postgres19 = "19"
 	Postgres18 = "18"
 	Postgres17 = "17"
 	Postgres16 = "16"
