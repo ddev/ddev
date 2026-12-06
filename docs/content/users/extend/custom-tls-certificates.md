@@ -23,7 +23,7 @@ All of this is global configuration in `$HOME/.ddev`. Nothing changes in your pr
     | A    | `*.ddev.example.com` | `127.0.0.1` |
 
 2. Create an API token that can edit DNS records for the zone. In Cloudflare, use the "Edit zone DNS" template, limited to the zone `example.com`.
-3. Give the router the token in `$HOME/.ddev/router-compose.cloudflare.yaml`, and make the file readable only by you (`chmod 600`). The variable name depends on the provider:
+3. Give the router the token in `$HOME/.ddev/router-compose.cloudflare.yaml`. The variable name depends on the provider:
 
     ```yaml
     services:
@@ -82,7 +82,7 @@ http:
               - ddev.example.com
 ```
 
-Traefik only requests a certificate for a hostname that no stored certificate covers, so projects started after this get the wildcard. A wildcard covers one label: `*.ddev.example.com` doesn't cover a nested hostname such as `pgadmin.myproject.ddev.example.com`, which still gets its own certificate.
+Traefik only requests a certificate for a hostname that no stored certificate covers, so projects started after the wildcard is stored use it. The first time the router starts with this file, Traefik requests the wildcard at the same time as the certificates for the projects being started, so those projects may still get their own certificates. A wildcard covers one label: `*.ddev.example.com` doesn't cover a nested hostname such as `pgadmin.myproject.ddev.example.com`, which still gets its own certificate.
 
 ### Limitations
 
