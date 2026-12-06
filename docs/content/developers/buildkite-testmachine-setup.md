@@ -291,7 +291,7 @@ The Ubuntu distro is set up by [wsl2-test-runner-setup.sh](scripts/wsl2-test-run
     wsl --install Ubuntu --no-launch
     ```
 
-    Don't open it interactively before the setup script has run. Its first launch asks for a user name, and the setup script creates the user instead. The script then marks that first launch as done (`RunOOBE=0` in the distro's `Lxss` registry key), because while the prompt waits, every other `wsl -d Ubuntu`, including the `Start WSL2` task and Docker Desktop's integration, waits too, showing `Waiting for OOBE command to complete`.
+    Don't open it interactively before the setup script has run. Its first launch asks for a username, and the setup script creates the user instead. The script then marks that first launch as done (`RunOOBE=0` in the distro's `Lxss` registry key), because while the prompt waits, every other `wsl -d Ubuntu`, including the `Start WSL2` task and Docker Desktop's integration, waits too, showing `Waiting for OOBE command to complete`.
 
 8. Save [wsl2-test-runner-setup.sh](scripts/wsl2-test-runner-setup.sh) as `C:\Users\testbot\wsl2-test-runner-setup.sh` and run it, with the token from 1Password `BUILDKITE_AGENT_TOKEN`. `BUILDKITE_DOCKER_TYPE` is `wsl2` for a docker-ce runner, which gets the agent tag `os=wsl2-mirrored`, or `dockerforwindows` for a Docker Desktop runner, which gets `os=wsl2`. Optionally add `NGROK_TOKEN=<token>`, with the `NGROK_TOKEN` from the 1Password ngrok.com `nopaid` account, and `TESTBOT_HOSTNAME=<name>` when the distro's hostname should differ from the Windows computer name.
 
