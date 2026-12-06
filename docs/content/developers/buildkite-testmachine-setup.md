@@ -834,32 +834,59 @@ A sparse disk file gives space back to Windows soon after Linux deletes data, so
 sparseVhd=true
 ```
 
-That setting only affects disks created after it. Convert an existing distro with `wsl --manage <distro> --set-sparse true` (see `wsl --help`). It fails with `ERROR_SHARING_VIOLATION` while WSL still has the disk open, even after `wsl --terminate`, so stop Docker Desktop and run `wsl --shutdown` first. On `tb-win11-10`, with WSL 3.0.5, `ddev-test-ubuntu2404-ce` became sparse this way. Writing 2 GB grew the file by 1.9 GB, and deleting it gave the space back within 30 seconds, without `fstrim`. Docker Desktop's `docker_data.vhdx` isn't a WSL distro, so compact it as below. Microsoft's [WSL disk space guide](https://learn.microsoft.com/en-us/windows/wsl/disk-space) covers checking and resizing disks.
+That setting only affects disks created after it. Convert an existing distro with `wsl --manage <distro> --set-sparse true` (see `wsl --help`). It fails with `ERROR_SHARING_VIOLATION` while WSL still has the disk open, even after `wsl --terminate`, so stop Docker Desktop and run `wsl --shutdown` first. Microsoft's [WSL disk space guide](https://learn.microsoft.com/en-us/windows/wsl/disk-space) covers checking and resizing disks.
 
-### Compacting Disks
+Since 2026-12-06, every WSL distro on the Windows testbots is sparse, and each `.wslconfig` sets `sparseVhd=true`. A sparse file gives back only blocks of the disk file that are entirely free. Writing and deleting a 2 GB file grew and shrank the file by the same amount within 30 seconds, but on a disk that had been in use for weeks, converting it and running `fstrim` returned only 10 GB of the 87 GB that Linux wasn't using, because the remaining data was scattered across the file. `diskpart` also refuses to compact a sparse file ("must not be sparse"), so shrink a disk first, as below, and convert it afterwards. Docker Desktop's `docker_data.vhdx` isn't a WSL distro and stays a normal file, so it is always compacted.
 
-To shrink the files, pause the agent in Buildkite and wait for its job to finish, then in an elevated PowerShell:
+### Reclaiming Disk Space
 
-1. Delete what isn't needed. Run `docker system prune -af` for Docker Desktop, or for Docker CE inside a distro. Then return the freed blocks of each distro to its disk file. `fstrim` is in `/usr/sbin`, which isn't on the `PATH` that `wsl -e` uses:
+Wait until the agent has no job running (`ps -eo args | grep 'buildkite-agent bootstrap'` inside the distro shows nothing), or pause it in Buildkite. Then, in an elevated PowerShell (an SSH session is elevated):
+
+1. Delete Docker data. For Docker Desktop, or Docker CE inside a distro:
+
+    ```bash
+    docker system prune -af --volumes
+    docker builder prune -af
+    ```
+
+    Docker CE inside WSL also leaks containerd snapshots that `docker system prune` can't see: `docker system df` shows image data with no images. Remove the leases that hold them, as root in the distro, and containerd deletes the snapshots:
+
+    ```bash
+    for n in moby moby_history; do ctr -n "$n" leases ls -q | xargs -r ctr -n "$n" leases rm --sync; done
+    ```
+
+    The `-ce` installer-test distros keep `/var/lib/containerd` after the test uninstalls Docker CE. Delete it if `containerd` is no longer installed in that distro.
+2. Return freed blocks to the disk files. `fstrim` is in `/usr/sbin`, which isn't on the `PATH` that `wsl -e` uses. Docker Desktop's own disk discards freed blocks as it goes.
 
     ```powershell
     wsl -d Ubuntu -u root -e /bin/sh -c 'PATH=/usr/sbin:/sbin:$PATH fstrim -av'
     ```
 
-2. Stop Docker Desktop, then shut down WSL with `wsl --shutdown`. `start-docker-desktop.sh` never runs `docker desktop stop`, because it has broken WSL2 integration in the past, so check integration after the restart below.
-3. Compact each large file with `diskpart /s compact.txt`, where `compact.txt` holds:
+3. Stop Docker Desktop, then shut down WSL with `wsl --shutdown`. `start-docker-desktop.sh` never runs `docker desktop stop`, because it has broken WSL2 integration in the past, so check integration after the restart below.
+4. Shrink each large disk file:
+    * A file that isn't sparse, including `docker_data.vhdx`: compact it with `diskpart /s compact.txt`, where `compact.txt` holds the lines below, then convert a distro's disk with `wsl --manage <distro> --set-sparse true`.
 
-    ```text
-    select vdisk file="C:\Users\testbot\AppData\Local\Packages\CanonicalGroupLimited.Ubuntu_79rhkp1fndgsc\LocalState\ext4.vhdx"
-    attach vdisk readonly
-    compact vdisk
-    detach vdisk
-    ```
+        ```text
+        select vdisk file="C:\Users\testbot\AppData\Local\Packages\CanonicalGroupLimited.Ubuntu_79rhkp1fndgsc\LocalState\ext4.vhdx"
+        attach vdisk readonly
+        compact vdisk
+        detach vdisk
+        ```
 
-4. Start Docker Desktop. It is a GUI app, so from an SSH session start it through a scheduled task with an interactive logon, such as `DDEVStartDockerDesktopDetached`. On a Docker Desktop WSL2 runner, Docker Desktop's integration starts the Ubuntu distro, and systemd starts `buildkite-agent` in it, which reconnects to Buildkite unpaused.
-5. Check that `docker run --rm busybox echo ok` works inside each distro that uses Docker Desktop.
+    * A sparse file that is still much larger than the data in it: rebuild the distro. Check first that `/etc/wsl.conf` in it sets `[user] default=`, or the imported distro logs in as `root`. On the WSL2 runners it sets `systemd=true` and `default=buildkite-agent`, and both carry over.
 
-On 2026-11-25 this freed 81 GB on `tb-wsl-16` and 230 GB on `tb-win11-10`.
+        ```powershell
+        wsl --export Ubuntu C:\Users\testbot\ubuntu-export.tar
+        wsl --unregister Ubuntu
+        wsl --import Ubuntu C:\Users\testbot\AppData\Local\wsl\Ubuntu-rebuilt C:\Users\testbot\ubuntu-export.tar
+        wsl --set-default Ubuntu
+        ```
+
+        The export prints `pax format cannot archive sockets` for each socket file, which is harmless. With `sparseVhd=true` set, the new disk is sparse. Delete the tar once the agent has passed a job.
+5. Reboot. `wsl --shutdown` can leave the WSL VM (`vmwp`, `vmmemWSL`) running, and it keeps an unregistered disk open, so `C:` gets the space back only after a reboot. Auto-logon then starts the distro and the agent again: the `Start WSL2` scheduled task on the mirrored-networking runners, and Docker Desktop's integration on a Docker Desktop runner. To start Docker Desktop from an SSH session without rebooting, use a scheduled task with an interactive logon, such as `DDEVStartDockerDesktopDetached`, since it is a GUI app.
+6. Check that the agent reconnected in Buildkite, and that `docker run --rm busybox echo ok` works inside each distro that uses Docker.
+
+On 2026-11-25, compacting freed 81 GB on `tb-wsl-16` and 230 GB on `tb-win11-10`. On 2026-12-06, these steps freed about 448 GB across the five Windows testbots, including 108 and 116 GB on `tb-wsl-12` and `tb-wsl-14` by rebuilding Ubuntu.
 
 ## Performance Benchmark Harness Prerequisites
 
