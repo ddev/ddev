@@ -2,7 +2,8 @@
 # `wsl --install Ubuntu`, keeping its agent token, hostname, icinga2 and ngrok config.
 # Put wsl2-test-runner-setup.sh next to this script in C:\Users\testbot, then run:
 #   powershell -ExecutionPolicy Bypass -File wsl2-test-runner-rebuild.ps1 -DockerType wsl2|dockerforwindows
-# After a failed setup step, rerunning skips the backup and reinstall and runs only the setup.
+# Don't open the new distro until this finishes: its first-launch prompts hold up the setup.
+# After a failed step, rerunning skips the steps already done.
 param([Parameter(Mandatory = $true)][ValidateSet('wsl2', 'dockerforwindows')][string]$DockerType)
 
 $env:WSL_UTF8 = 1
@@ -27,15 +28,19 @@ function Get-UbuntuVhd {
 if (-not (Test-Path $setup)) { "missing $setup"; exit 1 }
 
 if (-not (Test-Path $installed)) {
-  $busy = wsl.exe -d Ubuntu -u root -e sh -c "ps -eo args | grep -v grep | grep -c 'buildkite-agent bootstrap'"
-  if ("$busy".Trim() -ne '0') { "agent is running a job, not touching it"; exit 1 }
+  # Ubuntu can already be gone when an earlier run stopped after unregistering it.
+  $old = Get-UbuntuVhd
+  if ($old) {
+    $busy = wsl.exe -d Ubuntu -u root -e sh -c "ps -eo args | grep -v grep | grep -c 'buildkite-agent bootstrap'"
+    if ("$busy".Trim() -ne '0') { "agent is running a job, not touching it"; exit 1 }
+  } elseif (-not (Test-Path $backup)) { "no Ubuntu distro and no backup in $backup"; exit 1 }
 
   "--- back up agent, icinga2 and ngrok config from the old distro"
-  if (-not (Test-Path $backup)) {
+  if ($old -and -not (Test-Path $backup)) {
     wsl.exe -d Ubuntu -u root -e bash $wslSetup backup $wslBackup
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $backup)) { "backup failed, Ubuntu untouched"; exit 1 }
   }
-  "old disk: $(Get-UbuntuVhd)"
+  "old disk: $old"
 
   "--- .wslconfig: stop making new disks sparse"
   $cfg = "$env:USERPROFILE\.wslconfig"
@@ -54,12 +59,16 @@ if (-not (Test-Path $installed)) {
   Start-Sleep 10
 
   "--- unregister Ubuntu (deletes the old disk)"
-  wsl.exe --unregister Ubuntu
-  if ($LASTEXITCODE -ne 0) { "unregister failed"; exit 1 }
+  if ($old) {
+    wsl.exe --unregister Ubuntu
+    if ($LASTEXITCODE -ne 0) { "unregister failed"; exit 1 }
+  }
 
   "--- install Ubuntu 26.04"
   wsl.exe --install Ubuntu --no-launch
-  if ($LASTEXITCODE -ne 0 -or -not (Get-UbuntuVhd)) { "install failed; rerun this script"; exit 1 }
+  # This can first enable the Virtual Machine Platform feature, which needs a
+  # reboot before the install works.
+  if ($LASTEXITCODE -ne 0 -or -not (Get-UbuntuVhd)) { "install failed; reboot if it asked for one, then rerun this script"; exit 1 }
   wsl.exe --set-default Ubuntu
   New-Item -ItemType File $installed -Force | Out-Null
 }

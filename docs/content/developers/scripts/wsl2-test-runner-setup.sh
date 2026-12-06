@@ -92,6 +92,8 @@ echo "ALL ALL=NOPASSWD: ALL" > /etc/sudoers.d/all && chmod 440 /etc/sudoers.d/al
 } > /etc/wsl.conf
 
 echo "postfix postfix/main_mailer_type select No configuration" | debconf-set-selections
+# Finishes a package install that an earlier, interrupted run left half done.
+dpkg --configure -a
 apt-get update -qq && apt-get upgrade -qq -y >/dev/null
 apt-get install -qq -y apt-transport-https autojump bats build-essential ca-certificates ccache clang curl dirmngr etckeeper expect git gnupg htop icinga2 jq libcurl4-gnutls-dev libnss3-tools lsb-release mariadb-client mkcert monitoring-plugins-contrib monitoring-plugins ncdu net-tools postgresql-client unzip vim xdg-utils zip >/dev/null
 

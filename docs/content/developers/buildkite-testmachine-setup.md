@@ -321,7 +321,7 @@ Use `-DockerType dockerforwindows` on a Docker Desktop runner. The script:
 3. Runs `wsl --install Ubuntu --no-launch`, then the setup script with the backup, which restores all of it. The log is in `C:\Users\testbot\wsl2-test-runner-setup.log`.
 4. Reboots, which also gives the old disk's space back to `C:`.
 
-If the setup step fails, fix the cause and run the script again: it skips the backup and the reinstall. Afterwards the new agent connects under the same name. The old agent stays in Buildkite's list as disconnected.
+Don't open the new distro, for example with `wsl -d Ubuntu`, until the script has finished: that starts Ubuntu's first-launch prompts, which hold up the setup. `wsl --install` can stop to enable the Virtual Machine Platform feature, which needs a reboot. If that happens, or the setup step fails, reboot or fix the cause and run the script again. It skips the steps it has already done. Afterwards the new agent connects under the same name. The old agent stays in Buildkite's list as disconnected.
 
 ## Windows Installer Test Distros
 
