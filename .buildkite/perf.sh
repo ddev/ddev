@@ -93,6 +93,19 @@ echo "--- Provisioning benchmark project"
 # where it wouldn't actually expand (env: values are literal strings, not
 # passed through the shell) -- appending here, where $HOME is real, does.
 PERF_PROJECT_DIR="${PERF_PROJECT_DIR:-$HOME/tmp/ddev-perf-drupal11${PERF_PROJECT_DIR_SUFFIX:-}}"
+
+# A container that exits at once otherwise leaves only "service web has
+# exited", with nothing about why, and the cleanup trap removes it.
+function report_start_failure {
+  local name
+  name=$(basename "$PERF_PROJECT_DIR")
+  echo "+++ FAILED: ddev start of ${name}"
+  diag_cmd 30s docker logs --tail 100 "ddev-${name}-web"
+  diag_cmd 30s docker logs --tail 100 "ddev-${name}-db"
+  docker_diagnostics
+  exit 1
+}
+
 if [ ! -d "$PERF_PROJECT_DIR/web/core" ]; then
   echo "No existing Drupal11 codebase found at $PERF_PROJECT_DIR; provisioning it once."
   mkdir -p "$PERF_PROJECT_DIR"
@@ -104,7 +117,7 @@ if [ ! -d "$PERF_PROJECT_DIR/web/core" ]; then
     # name too, or its registration collides with the default project's.
     ddev config --project-type=drupal11 --docroot=web --project-name="$(basename "$PERF_PROJECT_DIR")" \
       ${PERF_PERFORMANCE_MODE:+--performance-mode="$PERF_PERFORMANCE_MODE"}
-    ddev start -y
+    ddev start -y || report_start_failure
     ddev composer create-project drupal/recommended-project
   )
 else
@@ -118,7 +131,7 @@ else
     if [ -n "${PERF_PERFORMANCE_MODE:-}" ]; then
       ddev config --performance-mode="$PERF_PERFORMANCE_MODE"
     fi
-    ddev start -y
+    ddev start -y || report_start_failure
   )
 fi
 
