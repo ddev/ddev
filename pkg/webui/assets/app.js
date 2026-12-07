@@ -929,23 +929,31 @@ function stopLogs() {
 function appendOutput(el, lines, before = null) {
   const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
   el.sgr ||= {};
-  const frag = document.createDocumentFragment();
-  frag.append(...ansiNodes(lines.join('\n') + '\n', el.sgr));
-  el.insertBefore(frag, before);
-  // Long streams are trimmed so the page stays responsive.
-  let excess = el.textContent.length - 200000;
-  if (excess > 200000) {
-    while (excess > 0 && el.firstChild && el.firstChild !== before) {
-      excess -= el.firstChild.textContent.length;
-      el.firstChild.remove();
-    }
+  // A block per batch: the browser lays out only the new one, where one run
+  // of text would be laid out whole on every batch (#9275).
+  const chunk = h('span', { class: 'chunk' }, ...ansiNodes(lines.join('\n') + '\n', el.sgr));
+  chunk.size = chunk.textContent.length;
+  el.insertBefore(chunk, before);
+  el.size = (el.size || 0) + chunk.size;
+  if (el.size > maxOutput) {
+    const cut = document.createRange();
+    cut.setStart(el, 0);
+    let n = el.firstChild;
+    for (; n !== chunk && el.size > maxOutput / 2; n = n.nextSibling) el.size -= n.size ?? n.textContent.length;
+    cut.setEndBefore(n);
+    cut.deleteContents();
   }
   if (atBottom) el.scrollTop = el.scrollHeight;
 }
 
+// maxOutput is the most characters an output keeps; it then drops the
+// oldest half, so the page stays responsive.
+const maxOutput = 400000;
+
 function clearOutput(el) {
   el.textContent = '';
   el.sgr = {};
+  el.size = 0;
 }
 
 // ansiNodes turns text with SGR color codes into text nodes and styled
