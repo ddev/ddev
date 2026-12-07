@@ -34,7 +34,8 @@ func TestBashExportLine(t *testing.T) {
 	t.Chdir(tmpDir)
 
 	for k, want := range values {
-		out, err := exec.RunHostCommand(util.FindBashPath(), "-c", "set -eu -o pipefail\n"+line+"\nprintf '%s' \"$"+k+"\"")
+		t.Setenv(bashActionScriptVar, "set -eu -o pipefail\n"+line+"\nprintf '%s' \"$"+k+"\"")
+		out, err := exec.RunHostCommand(util.FindBashPath(), bashActionArgs...)
 		require.NoError(t, err, "output=%s", out)
 		require.Equal(t, want, out, "value of %s", k)
 	}

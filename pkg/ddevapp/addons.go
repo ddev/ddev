@@ -256,6 +256,9 @@ func processBashHostAction(action string, installDesc InstallDesc, app *DdevApp,
 		script = env + "\n" + action
 	}
 
+	_ = os.Setenv(bashActionScriptVar, script)
+	defer os.Unsetenv(bashActionScriptVar)
+
 	out := ""
 	interactiveAction := GetAddonDdevInteractive(action)
 	interactiveTerminal := isatty.IsTerminal(os.Stdin.Fd()) && !output.JSONOutput
@@ -263,9 +266,9 @@ func processBashHostAction(action string, installDesc InstallDesc, app *DdevApp,
 		if desc != "" {
 			output.UserOut.Infof("%s  %s (bash)", "\u2699\ufe0f", desc)
 		}
-		err = exec.RunInteractiveCommand(util.FindBashPath(), []string{"-c", script})
+		err = exec.RunInteractiveCommand(util.FindBashPath(), bashActionArgs)
 	} else {
-		out, err = exec.RunHostCommand(util.FindBashPath(), "-c", script)
+		out, err = exec.RunHostCommand(util.FindBashPath(), bashActionArgs...)
 	}
 	if err != nil {
 		warningCode := GetAddonDdevWarningExitCode(action)
@@ -297,6 +300,14 @@ func processBashHostAction(action string, installDesc InstallDesc, app *DdevApp,
 	}
 	return err
 }
+
+// bashActionScriptVar carries a bash action's script into bash, which runs it
+// with bashActionArgs. Passing the script itself with "bash -c" would let Git
+// Bash on Windows turn each \\ into \ while it parses the command line; it
+// leaves the environment alone.
+const bashActionScriptVar = "DDEV_ADDON_ACTION_SCRIPT"
+
+var bashActionArgs = []string{"-c", `eval "$` + bashActionScriptVar + `"`}
 
 // getInjectedEnvForBash returns bash export string for env variables
 // that will be used in PreInstallActions and PostInstallActions
