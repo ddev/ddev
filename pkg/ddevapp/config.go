@@ -238,6 +238,22 @@ func (app *DdevApp) WriteConfigOmittingName() error {
 	return app.writeConfig(true)
 }
 
+// NameIsDirectoryDefault reports whether app.Name is the name DDEV derives
+// from the project directory when config.yaml has no `name` field.
+func (app *DdevApp) NameIsDirectoryDefault() bool {
+	return app.AppRoot != "" && app.Name == NormalizeProjectName(filepath.Base(app.AppRoot))
+}
+
+// WriteConfigRespectingOmitName writes the app configuration. When
+// omit_project_name_by_default is set, it leaves out the `name` field only if
+// the name is the directory-based default, so a custom name is kept.
+func (app *DdevApp) WriteConfigRespectingOmitName() error {
+	if globalconfig.DdevGlobalConfig.OmitProjectNameByDefault && app.NameIsDirectoryDefault() {
+		return app.WriteConfigOmittingName()
+	}
+	return app.WriteConfig()
+}
+
 func (app *DdevApp) writeConfig(omitName bool) error {
 	// Work against a copy of the DdevApp, since we don't want to actually change it.
 	appcopy := *app
