@@ -149,7 +149,8 @@ type serveClient struct {
 	status  *serveStatus
 	statErr error
 	changed chan struct{}
-	// jobs is whether each job seen was done, to notice the ends.
+	// jobs is whether each job of the last status was done, to notice the
+	// ends. It is nil until the first status.
 	jobs map[int]bool
 }
 
@@ -218,7 +219,6 @@ func startServe(t target) (*serveClient, error) {
 			client:  &http.Client{Timeout: 30 * time.Second},
 			output:  out,
 			changed: make(chan struct{}),
-			jobs:    map[int]bool{},
 		}, nil
 	case <-exited:
 		return nil, fmt.Errorf("`ddev gui --desktop` from %s stopped without printing a URL. This app needs a ddev with `ddev gui`.\n\n%s", t, out.String())
@@ -352,15 +352,16 @@ func (c *serveClient) setStatus(st *serveStatus, err error) {
 	var ended []jobState
 	c.mu.Lock()
 	if st != nil {
-		first := c.status == nil && len(c.jobs) == 0
+		jobs := make(map[int]bool, len(st.Jobs))
 		for _, j := range st.Jobs {
 			wasDone, seen := c.jobs[j.ID]
 			// A job that started and ended between two events ends too.
-			if j.Done && !wasDone && (seen || !first) {
+			if j.Done && !wasDone && (seen || c.jobs != nil) {
 				ended = append(ended, j)
 			}
-			c.jobs[j.ID] = j.Done
+			jobs[j.ID] = j.Done
 		}
+		c.jobs = jobs
 		c.status, c.statErr = st, nil
 	} else {
 		c.status, c.statErr = nil, err

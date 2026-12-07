@@ -68,7 +68,7 @@ func TestReadStatusEvents(t *testing.T) {
 
 // TestJobNotifications checks which job ends the app notifies about.
 func TestJobNotifications(t *testing.T) {
-	c := &serveClient{changed: make(chan struct{}), jobs: map[int]bool{}}
+	c := &serveClient{changed: make(chan struct{})}
 	var ended []string
 	c.OnJobDone = func(title, _, errText string) { ended = append(ended, title+"|"+errText) }
 
@@ -97,6 +97,7 @@ func TestJobNotifications(t *testing.T) {
 	require.ErrorContains(t, err, "ended")
 	c.setStatus(&serveStatus{Jobs: []jobState{{ID: 3, Title: "Stopping d10", Done: true}}}, nil)
 	require.Len(t, ended, 2, "a reconnect repeats no notification")
+	require.Len(t, c.jobs, 1, "jobs ddev gui dropped are forgotten")
 }
 
 // TestProxy checks that the window's requests reach ddev gui with the
