@@ -382,8 +382,8 @@ func (c *serveClient) Changed() <-chan struct{} {
 	return c.changed
 }
 
-// Projects returns the projects of the last status, or why there are none,
-// such as Docker not running.
+// Projects returns the projects of the last status, none before the first,
+// or why there are none, such as Docker not running.
 func (c *serveClient) Projects() ([]project, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -391,7 +391,7 @@ func (c *serveClient) Projects() ([]project, error) {
 	case c.statErr != nil:
 		return nil, c.statErr
 	case c.status == nil:
-		return nil, errors.New("connecting to ddev gui…")
+		return nil, nil
 	case c.status.Error != "":
 		return nil, errors.New(c.status.Error)
 	}

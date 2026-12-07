@@ -23,15 +23,23 @@ const (
 	trayRunning
 	// trayBusy is a yellow dot: an action runs, or a project is starting.
 	trayBusy
+	// trayError is a red dot: ddev gui cannot start or list the projects,
+	// and the window says why.
+	trayError
 )
 
 var dotColors = map[trayState]color.NRGBA{
 	trayRunning: {0x2e, 0xcc, 0x71, 0xff},
 	trayBusy:    {0xf5, 0xb0, 0x1a, 0xff},
+	trayError:   {0xe7, 0x4c, 0x3c, 0xff},
 }
 
-// stateOf sums the projects and the running jobs up in one state.
-func stateOf(projects []project, runningJobs int) trayState {
+// stateOf sums the projects, the running jobs and whether the projects
+// could be listed up in one state.
+func stateOf(projects []project, runningJobs int, failed bool) trayState {
+	if failed {
+		return trayError
+	}
 	if runningJobs > 0 {
 		return trayBusy
 	}

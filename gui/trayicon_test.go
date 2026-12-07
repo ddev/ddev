@@ -13,11 +13,12 @@ func TestStateOf(t *testing.T) {
 	up := project{Name: "a", Status: "running", Up: true}
 	down := project{Name: "b", Status: "stopped"}
 	starting := project{Name: "c", Status: "starting", Up: true}
-	require.Equal(t, trayIdle, stateOf(nil, 0))
-	require.Equal(t, trayIdle, stateOf([]project{down}, 0))
-	require.Equal(t, trayRunning, stateOf([]project{down, up}, 0))
-	require.Equal(t, trayBusy, stateOf([]project{down, up}, 1))
-	require.Equal(t, trayBusy, stateOf([]project{down, starting}, 0))
+	require.Equal(t, trayIdle, stateOf(nil, 0, false))
+	require.Equal(t, trayIdle, stateOf([]project{down}, 0, false))
+	require.Equal(t, trayRunning, stateOf([]project{down, up}, 0, false))
+	require.Equal(t, trayBusy, stateOf([]project{down, up}, 1, false))
+	require.Equal(t, trayBusy, stateOf([]project{down, starting}, 0, false))
+	require.Equal(t, trayError, stateOf(nil, 1, true))
 }
 
 func TestWithDot(t *testing.T) {
