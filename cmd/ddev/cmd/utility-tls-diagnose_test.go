@@ -691,6 +691,11 @@ func TestFirefoxProfileDirs(t *testing.T) {
 // TestFirefoxProfileHasCA checks a profile before and after adding the CA,
 // and that another CA under mkcert's nickname doesn't count.
 func TestFirefoxProfileHasCA(t *testing.T) {
+	// The profile check runs only on Linux, and on Windows "certutil" is
+	// Microsoft's CertUtil.exe, not NSS certutil.
+	if !nodeps.IsLinux() {
+		t.Skip("Firefox profile check is Linux-only")
+	}
 	if _, err := exec.LookPath("certutil"); err != nil {
 		t.Skip("certutil not installed")
 	}
