@@ -847,9 +847,9 @@ Open [HeidiSQL](https://www.heidisql.com/) with the current project's database (
 
 Requirements by platform:
 
-* **Windows**: HeidiSQL installed at `C:\Program Files\HeidiSQL\Heidisql.exe`
-* **WSL2**: HeidiSQL accessible via `/mnt/c/Program Files/HeidiSQL/heidisql.exe`
-* **Linux**: HeidiSQL available at `/usr/bin/heidisql` or at `/usr/local/bin/heidisql`
+* **Windows**: HeidiSQL in `Program Files`, `Program Files (x86)`, or `%LOCALAPPDATA%\Programs`
+* **WSL2**: HeidiSQL in `/mnt/c/Program Files` or on `PATH`
+* **Linux**: HeidiSQL on `PATH`, in `/snap/bin`, or in Flatpak exports
 
 Example:
 

@@ -5,7 +5,7 @@
 ## Usage: heidisql [database] [library]
 ## Example: "ddev heidisql" or "ddev heidisql database2 libpq-17.dll" to open a database named "database2" with the library "libpq-17.dll".
 ## OSTypes: windows,wsl2,linux
-## HostBinaryExists: /mnt/c/Program Files/HeidiSQL/heidisql.exe,C:\Program Files\HeidiSQL\Heidisql.exe,/usr/bin/heidisql,/usr/local/bin/heidisql
+## HostApp: heidisql,HeidiSQL/heidisql.exe
 ## DBTypes: mysql,mariadb,postgres
 
 if [ "${DDEV_PROJECT_STATUS}" != "running" ] && [ -z "$no_recursion" ]; then
@@ -15,25 +15,7 @@ if [ "${DDEV_PROJECT_STATUS}" != "running" ] && [ -z "$no_recursion" ]; then
   exit $?
 fi
 
-# Determine binary
-case $OSTYPE in
-"win"* | "msys"* | "cygwin")
-  binary="/c/Program Files/HeidiSQL/heidisql.exe"
-  ;;
-"linux"*)
-  BINARIES=(
-    "/usr/bin/heidisql"
-    "/usr/local/bin/heidisql"
-    "/mnt/c/Program Files/HeidiSQL/heidisql.exe"
-  )
-  for binary in "${BINARIES[@]}"; do
-    if [ -x "$binary" ]; then
-      binary="$binary"
-      break
-    fi
-  done
-  ;;
-esac
+binary="$DDEV_HOST_APP"
 
 # Determine database type and version
 type="$(echo $DDEV_DATABASE | sed 's/:.*//')"
