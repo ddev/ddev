@@ -47,6 +47,67 @@ to run again) and restart the agent afterward:
   instead use `git-mirrors-path="C:\buildkite-agent\git-mirrors"` — check
   `build-path` in the file first.
 
+## Weekly Reboot (all platforms)
+
+Every test runner reboots itself about once a week, because long uptime causes test failures that a reboot fixes (see [#9126](https://github.com/ddev/ddev/issues/9126)). The agent's `disconnect-after-uptime=604800` setting makes it stop taking jobs after 7 days, finish its current job, and exit. Its `agent-shutdown` hook then reboots the machine if the host has been up more than 6 days, so a manual agent restart or a crash doesn't reboot a machine that just started. Auto-login and the agent's autostart bring it back.
+
+To keep a runner from rebooting, for example while debugging on it, create `~/.no-auto-reboot` in the agent user's home directory (`%USERPROFILE%\.no-auto-reboot` on Windows).
+
+Install the hooks and config by hand, not from the repo, since these agents run code from forked PRs. `wsl2-test-runner-setup.sh` sets this up on WSL2 runners (see [Both Docker Desktop/WSL2 and Docker-ce/WSL2](#both-docker-desktopwsl2-and-docker-cewsl2)).
+
+### macOS
+
+1. Add `disconnect-after-uptime=604800` to `/opt/homebrew/etc/buildkite-agent/buildkite-agent.cfg`.
+2. Allow `testbot` to run only the reboot command without a password, using `sudo visudo -f /etc/sudoers.d/testbot-reboot`:
+
+    ```text
+    testbot ALL=(root) NOPASSWD: /sbin/shutdown -r now
+    ```
+
+    `sudo -n -l /sbin/shutdown -r now`, run as `testbot`, should print the command.
+
+3. Create `/opt/homebrew/etc/buildkite-agent/hooks/agent-shutdown` and make it executable with `chmod +x`:
+
+    ```bash
+    #!/bin/bash
+    # Reboot when the agent retires itself (disconnect-after-uptime), never after a quick restart.
+    # See https://github.com/ddev/ddev/issues/9126. Create ~/.no-auto-reboot to disable.
+    [ -f "$HOME/.no-auto-reboot" ] && exit 0
+    boot=$(sysctl -n kern.boottime | awk -F'[ ,]' '{print $4}')
+    if [ $(( $(date +%s) - boot )) -gt 518400 ]; then   # 6 days
+      logger -t buildkite "agent retired after uptime limit; rebooting"
+      sudo -n /sbin/shutdown -r now
+    fi
+    ```
+
+4. Restart the agent while it has no job, with `brew services restart buildkite-agent@4`. Its log should show `Agents will disconnect after 168h0m0s of uptime`.
+
+### Traditional Windows
+
+The agent service runs as `testbot`, which has the shutdown privilege without elevation.
+
+1. Add `disconnect-after-uptime=604800` to `C:\buildkite-agent\buildkite-agent.cfg`.
+2. Create `C:\buildkite-agent\hooks\agent-shutdown.ps1`. It logs each run to `C:\buildkite-agent\agent-shutdown.log`:
+
+    ```powershell
+    # Reboot when the agent retires itself (disconnect-after-uptime), never after a quick restart.
+    # See https://github.com/ddev/ddev/issues/9126
+    $log = "C:\buildkite-agent\agent-shutdown.log"
+    $days = ((Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime).TotalDays
+    if (Test-Path "$env:USERPROFILE\.no-auto-reboot") {
+      Add-Content $log "$(Get-Date -Format s) skipped: .no-auto-reboot present"
+      exit 0
+    }
+    if ($days -gt 6) {
+      Add-Content $log ("$(Get-Date -Format s) uptime {0:N1} days; rebooting" -f $days)
+      shutdown.exe /r /t 30 /c "buildkite: weekly reboot"
+    } else {
+      Add-Content $log ("$(Get-Date -Format s) uptime {0:N1} days; not rebooting" -f $days)
+    }
+    ```
+
+3. Restart the `buildkite-agent` service while it has no job. `agent-shutdown.log` should get a `not rebooting` line, and the agent log should show `Agents will disconnect after 168h0m0s of uptime`.
+
 ## Remote Access with Tailscale
 
 Maintainers reach test runners with SSH and screen sharing over a dedicated
@@ -253,6 +314,7 @@ For a runner with a public IP:
 24. Turn off the settings that cause the "windows experience" prompts after new upgrades:
 ![disable_windows_experience](../images/disable_windows_experience.png)
 25. In PowerShell: `wsl.exe --update`. Watch for the elevation to complete, it may require elevation.
+26. (Traditional Windows test runner only): Set up the [weekly reboot](#traditional-windows).
 
 ## Both Docker Desktop/WSL2 and Docker-ce/WSL2
 
@@ -614,6 +676,7 @@ repository, under "Pushed Checks for macOS and Windows Runners" in
     ```
 
 29. In macOS Settings visit "full disk access" and grant access to `buildkite-agent`, `docker`, `iterm`, `orbstack`. This may prevent startup modal dialogs that prevent `buildkite-agent` or `docker` from continuing properly.
+30. Set up the [weekly reboot](#macos).
 
 ## Turn Off Spotlight (all macOS runners)
 
