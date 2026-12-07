@@ -50,7 +50,7 @@ DDEV provides integration with [Drupito](https://drupito.com), a consumer-friend
     | `DRUPITO_ENVIRONMENT` | `live` (default) | the newest backup taken from the live environment |
     | `DRUPITO_ENVIRONMENT` | `next` | the newest backup taken from the next (aka stage) environment |
     | `DRUPITO_ENVIRONMENT` | `any` | the newest backup taken from any Drupito environment |
-    | `DRUPITO_INSTANCE_ID` | an instance id, such as `K7Q2M` | the newest backup of that instance; `DRUPITO_ENVIRONMENT` is ignored when this is passed |
+    | `DRUPITO_INSTANCE_ID` | an instance ID, such as `K7Q2M` | the newest backup of that instance; `DRUPITO_ENVIRONMENT` is ignored when this is passed |
 
     Backups uploaded with `ddev push` are never chosen.
 
