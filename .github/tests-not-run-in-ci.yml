@@ -28,3 +28,6 @@ tests:
   - test: TestWSL2InstallScripts
     package: winpkg
     reason: Runs only in the ddev-windows-installer Buildkite pipeline (`make testwsl2scripts`), which calls plain `go test` without gotestsum, so no results are collected.
+  - test: TestFindPortProcessesNC_macOS
+    package: cmd/ddev/cmd
+    reason: macOS-only, and it skips itself when lsof without sudo can't see the nc listener. That happens on the macOS testbots, so no CI job has passed it. Run it by hand on a Mac with `go test ./cmd/ddev/cmd -run TestFindPortProcessesNC_macOS -v`.

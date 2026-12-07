@@ -7,6 +7,8 @@
     "macos-orbstack",
     "macos-podman-rootless",
     "macos-rancher-desktop",
+    "macos-socktainer",
+    "macos-kiri",
     "ddev-macos-arm64-mutagen",
     "ddev-windows-mutagen",
     "ddev-windows-dockerforwindows-nfs",
