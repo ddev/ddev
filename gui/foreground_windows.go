@@ -15,7 +15,7 @@ var (
 	procBringWindowToTop         = user32.NewProc("BringWindowToTop")
 	procSetForegroundWindow      = user32.NewProc("SetForegroundWindow")
 	procOpenMutexW               = syscall.NewLazyDLL("kernel32.dll").NewProc("OpenMutexW")
-	procGetCurrentThreadId       = syscall.NewLazyDLL("kernel32.dll").NewProc("GetCurrentThreadId")
+	procGetCurrentThreadID       = syscall.NewLazyDLL("kernel32.dll").NewProc("GetCurrentThreadId")
 )
 
 // synchronize is the SYNCHRONIZE access right, enough to see that a mutex exists.
@@ -35,14 +35,24 @@ func wailsInstanceNames() (mutex, class, window string) {
 // The caller then skips starting its own ddev gui, so Wails hands off at once.
 func handOffToRunningApp() bool {
 	mutexName, className, windowName := wailsInstanceNames()
-	h, _, _ := procOpenMutexW.Call(synchronize, 0, uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(mutexName))))
+	mutex, err := syscall.UTF16PtrFromString(mutexName)
+	if err != nil {
+		return false
+	}
+	h, _, _ := procOpenMutexW.Call(synchronize, 0, uintptr(unsafe.Pointer(mutex)))
 	if h == 0 {
 		return false
 	}
 	_ = syscall.CloseHandle(syscall.Handle(h))
-	hwnd, _, _ := procFindWindowExW.Call(hwndMessage, 0,
-		uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(className))),
-		uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(windowName))))
+	class, err := syscall.UTF16PtrFromString(className)
+	if err != nil {
+		return true
+	}
+	window, err := syscall.UTF16PtrFromString(windowName)
+	if err != nil {
+		return true
+	}
+	hwnd, _, _ := procFindWindowExW.Call(hwndMessage, 0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(window)))
 	if hwnd != 0 {
 		var pid uint32
 		_, _, _ = procGetWindowThreadPID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
@@ -67,7 +77,7 @@ func raiseWindow(w *application.WebviewWindow) {
 	}
 	if fg != 0 {
 		fgThread, _, _ := procGetWindowThreadPID.Call(fg, 0)
-		self, _, _ := procGetCurrentThreadId.Call()
+		self, _, _ := procGetCurrentThreadID.Call()
 		if fgThread != 0 && fgThread != self {
 			if ok, _, _ := procAttachThreadInput.Call(self, fgThread, 1); ok != 0 {
 				defer func() { _, _, _ = procAttachThreadInput.Call(self, fgThread, 0) }()
