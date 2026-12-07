@@ -2834,7 +2834,8 @@ func (app *DdevApp) GenerateWebserverConfig() error {
 		}
 		content := string(c)
 		docroot := app.GetAbsDocroot(true)
-		err = fileutil.TemplateStringToFile(content, map[string]any{"Docroot": docroot}, configPath)
+		// DocrootRegex is the docroot escaped for use in an Apache regex such as DirectoryMatch.
+		err = fileutil.TemplateStringToFile(content, map[string]any{"Docroot": docroot, "DocrootRegex": regexp.QuoteMeta(docroot)}, configPath)
 		if err != nil {
 			return err
 		}
