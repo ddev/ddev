@@ -256,12 +256,13 @@ For a runner with a public IP:
 
 ## Both Docker Desktop/WSL2 and Docker-ce/WSL2
 
-1. The Ubuntu distro should be set up with the user `buildkite-agent` and the password used for `ddevtestbot@gmail.com`.
-2. Stop Docker Desktop if it is running.
-3. Set up [remote access with Tailscale](#remote-access-with-tailscale) on the Windows host. As a fallback, log into Chrome with the user `ddevtestbot@gmail.com` and enable Chrome Remote Desktop.
-4. Windows Terminal should be installed. Set "Ubuntu" (or this distro) as the default and have it start on Windows startup. Enable "copy on select" in behaviors.
-5. `nc.exe -L -p 9003` on Windows to trigger and allow Windows Defender.
-6. For a docker-ce/WSL2 runner (`BUILDKITE_DOCKER_TYPE=wsl2` below), Mirrored Mode
+The Ubuntu distro is set up by [wsl2-test-runner-setup.sh](scripts/wsl2-test-runner-setup.sh), which runs as root and asks no questions. It creates the `buildkite-agent` user, which is also the distro's default user, and installs Docker CE (for a docker-ce runner), Go, Node.js 22, Chrome's libraries for the Puppeteer perf tests, Homebrew with `gotestsum`, ngrok, DDEV, icinga2, and the Buildkite agent. It writes the agent config, including `git-mirrors-path` (see [Git Mirrors](#git-mirrors-all-platforms)), the `testbot=` tag, and the weekly reboot (`disconnect-after-uptime` and an `agent-shutdown` hook, see [#9126](https://github.com/ddev/ddev/issues/9126)). The script is safe to run again.
+
+1. Stop Docker Desktop if it is running.
+2. Set up [remote access with Tailscale](#remote-access-with-tailscale) on the Windows host. As a fallback, log into Chrome with the user `ddevtestbot@gmail.com` and enable Chrome Remote Desktop.
+3. Windows Terminal should be installed. Set "Ubuntu" (or this distro) as the default and have it start on Windows startup. Enable "copy on select" in behaviors.
+4. `nc.exe -L -p 9003` on Windows to trigger and allow Windows Defender.
+5. For a docker-ce/WSL2 runner (`BUILDKITE_DOCKER_TYPE=wsl2` below), Mirrored Mode
    is normal: edit `~/.wslconfig` on Windows to add the WSL2 settings below. A
    Docker Desktop runner (`BUILDKITE_DOCKER_TYPE=dockerforwindows`) keeps the
    default NAT networking instead, so skip this step for it.
@@ -273,29 +274,54 @@ For a runner with a public IP:
     hostAddressLoopback=true
     ```
 
-    A Docker Desktop runner skips the networking settings, but every WSL2 runner
-    should add `sparseVhd=true` under `[experimental]` and make its existing
-    distro sparse, as described in [Sparse WSL2 Disks](#sparse-wsl2-disks).
+    Don't add `sparseVhd=true`, see [Sparse WSL2 Disks](#sparse-wsl2-disks).
 
-7. **Before running the setup script**, configure mkcert CAROOT on Windows (PowerShell as the testbot user). This must happen first so that `mkcert -install` in WSL2 installs the Windows CA (not a separate Linux-local one) into the Linux trust store:
+6. Configure mkcert's `CAROOT` on Windows, in PowerShell as the testbot user. The setup script reads it, so that `mkcert -install` in WSL2 installs the Windows CA into the Linux trust store instead of creating its own:
 
     ```powershell
     winget install -e FiloSottile.mkcert   # if not already installed
     mkcert -install
     setx CAROOT (mkcert -CAROOT)
     setx WSLENV "CAROOT/up"
-    wsl --terminate Ubuntu    # restart distro so WSLENV takes effect
     ```
 
-8. In the Ubuntu distro:
-    1. `export BUILDKITE_AGENT_TOKEN=<token>` with the token from 1Password `BUILDKITE_AGENT_TOKEN`.
-    2. `export BUILDKITE_DOCKER_TYPE=dockerforwindows` or `export BUILDKITE_DOCKER_TYPE=wsl2` — this also picks the `os=` agent tag the setup script writes: `wsl2-mirrored` for `wsl2` (docker-ce), plain `wsl2` for `dockerforwindows`, matching step 6 above.
-    3. Optionally `export NGROK_TOKEN=<token>` with the `NGROK_TOKEN` from 1Password ngrok.com `nopaid` account.
-    4. Run the script [wsl2-test-runner-setup.sh](scripts/wsl2-test-runner-setup.sh) in the Ubuntu distro. This script reads `CAROOT` from the Windows registry via `powershell.exe`, exports it before calling `mkcert -install`, and then creates `/etc/buildkite-agent/hooks/environment` to repeat this for every buildkite-agent job (since systemd does not propagate `WSLENV`). It also sets `git-mirrors-path="/var/lib/buildkite-agent/git-mirrors"` in `/etc/buildkite-agent/buildkite-agent.cfg` (see [Git Mirrors](#git-mirrors-all-platforms)).
-9. Restart the distro with `wsl.exe -t Ubuntu` and then restart it by opening the Ubuntu window.
-10. If using Docker Desktop, start Docker Desktop.
+7. Install Ubuntu without launching it. `wsl --install Ubuntu` installs the current LTS, Ubuntu 26.04, as the distro `Ubuntu`:
+
+    ```powershell
+    wsl --install Ubuntu --no-launch
+    ```
+
+    Don't open it interactively before the setup script has run. Its first launch asks for a username, and the setup script creates the user instead. The script then marks that first launch as done (`RunOOBE=0` in the distro's `Lxss` registry key), because while the prompt waits, every other `wsl -d Ubuntu`, including the `Start WSL2` task and Docker Desktop's integration, waits too, showing `Waiting for OOBE command to complete`.
+
+8. Save [wsl2-test-runner-setup.sh](scripts/wsl2-test-runner-setup.sh) as `C:\Users\testbot\wsl2-test-runner-setup.sh` and run it, with the token from 1Password `BUILDKITE_AGENT_TOKEN`. `BUILDKITE_DOCKER_TYPE` is `wsl2` for a docker-ce runner, which gets the agent tag `os=wsl2-mirrored`, or `dockerforwindows` for a Docker Desktop runner, which gets `os=wsl2`. Optionally add `NGROK_TOKEN=<token>`, with the `NGROK_TOKEN` from the 1Password ngrok.com `nopaid` account, and `TESTBOT_HOSTNAME=<name>` when the distro's hostname should differ from the Windows computer name.
+
+    ```powershell
+    wsl -d Ubuntu -u root -e env BUILDKITE_DOCKER_TYPE=wsl2 BUILDKITE_AGENT_TOKEN=<token> bash /mnt/c/Users/testbot/wsl2-test-runner-setup.sh
+    ```
+
+    Because systemd doesn't pass `WSLENV` on to the agent, the script's `/etc/buildkite-agent/hooks/environment` reads `CAROOT` from the Windows registry for each job.
+
+9. Set up [Icinga2 monitoring](#icinga2-monitoring-setup-for-wsl2-instances).
+10. Reboot Windows. Auto-logon starts the distro and the agent: the `Start WSL2` scheduled task on a docker-ce runner, and Docker Desktop's integration on a Docker Desktop runner. With Docker Desktop, check that integration with `Ubuntu` is on.
 11. In `~/workspace/ddev/.buildkite`, run `./testbot_maintenance.sh`.
 12. In `~/workspace/ddev/.buildkite`, run `./sanetestbot.sh` to check your work.
+
+### Replacing a Runner's Distro
+
+To replace a runner's distro with a fresh one, for example after filesystem damage, run [wsl2-test-runner-rebuild.ps1](scripts/wsl2-test-runner-rebuild.ps1) on the Windows host. Pause the agent in Buildkite first, or wait until it has no job running. Put the script and [wsl2-test-runner-setup.sh](scripts/wsl2-test-runner-setup.sh) in `C:\Users\testbot`, then run it in an elevated PowerShell (an SSH session is elevated):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\Users\testbot\wsl2-test-runner-rebuild.ps1 -DockerType wsl2
+```
+
+Use `-DockerType dockerforwindows` on a Docker Desktop runner. The script:
+
+1. Runs `wsl2-test-runner-setup.sh backup` in the old distro. The backup holds the agent config with its token, the `wsl.conf` hostname, the icinga2 node config and certificates, and ngrok's config. It works on a filesystem that has gone read-only.
+2. Removes `sparseVhd` from `.wslconfig`, stops Docker Desktop, and runs `wsl --shutdown` and `wsl --unregister Ubuntu`.
+3. Runs `wsl --install Ubuntu --no-launch`, then the setup script with the backup, which restores all of it. The log is in `C:\Users\testbot\wsl2-test-runner-setup.log`.
+4. Reboots, which also gives the old disk's space back to `C:`.
+
+Don't open the new distro, for example with `wsl -d Ubuntu`, until the script has finished: that starts Ubuntu's first-launch prompts, which hold up the setup. `wsl --install` can stop to enable the Virtual Machine Platform feature, which needs a reboot. If that happens, or the setup step fails, reboot or fix the cause and run the script again. It skips the steps it has already done. Afterwards the new agent connects under the same name. The old agent stays in Buildkite's list as disconnected.
 
 ## Windows Installer Test Distros
 
@@ -827,16 +853,9 @@ wsl -d Ubuntu -e df -h /
 
 ### Sparse WSL2 Disks
 
-A sparse disk file gives space back to Windows soon after Linux deletes data, so it never needs compacting. Microsoft still calls sparse disks experimental. To make new distros sparse, add this to `~/.wslconfig` on Windows (see [`.wslconfig` experimental settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#experimental-settings)):
+Don't use sparse disk files on the testbots. A sparse file gives space back to Windows soon after Linux deletes data, but Microsoft still calls sparse disks experimental (see [`.wslconfig` experimental settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#experimental-settings)). On 2026-12-06, within hours of being converted to sparse, `tb-wsl-12` and `tb-wsl-16` both had files that read back as zeros and directory blocks that failed their checksums. ext4 then remounted their root filesystems read-only. `tb-wsl-12`'s disk had been created that morning. The cause isn't proven, but both runners were [rebuilt](#replacing-a-runners-distro) with normal disks.
 
-```ini
-[experimental]
-sparseVhd=true
-```
-
-That setting only affects disks created after it. Convert an existing distro with `wsl --manage <distro> --set-sparse true` (see `wsl --help`). It fails with `ERROR_SHARING_VIOLATION` while WSL still has the disk open, even after `wsl --terminate`, so stop Docker Desktop and run `wsl --shutdown` first. Microsoft's [WSL disk space guide](https://learn.microsoft.com/en-us/windows/wsl/disk-space) covers checking and resizing disks.
-
-Since 2026-12-06, every WSL distro on the Windows testbots is sparse, and each `.wslconfig` sets `sparseVhd=true`. A sparse file gives back only blocks of the disk file that are entirely free. Writing and deleting a 2 GB file grew and shrank the file by the same amount within 30 seconds, but on a disk that had been in use for weeks, converting it and running `fstrim` returned only 10 GB of the 87 GB that Linux wasn't using, because the remaining data was scattered across the file. `diskpart` also refuses to compact a sparse file ("must not be sparse"), so shrink a disk first, as below, and convert it afterwards. Docker Desktop's `docker_data.vhdx` isn't a WSL distro and stays a normal file, so it is always compacted.
+Make sure `~/.wslconfig` doesn't set `sparseVhd=true`, which makes every new distro sparse. To check whether a disk is sparse, run `fsutil sparse queryflag <path to ext4.vhdx>`. To make a sparse disk normal again, stop Docker Desktop, run `wsl --shutdown`, and then run `wsl --manage <distro> --set-sparse false`. `diskpart` refuses to compact a sparse file ("must not be sparse"). Microsoft's [WSL disk space guide](https://learn.microsoft.com/en-us/windows/wsl/disk-space) covers checking and resizing disks.
 
 ### Reclaiming Disk Space
 
@@ -864,7 +883,7 @@ Wait until the agent has no job running (`ps -eo args | grep 'buildkite-agent bo
 
 3. Stop Docker Desktop, then shut down WSL with `wsl --shutdown`. `start-docker-desktop.sh` never runs `docker desktop stop`, because it has broken WSL2 integration in the past, so check integration after the restart below.
 4. Shrink each large disk file:
-    * A file that isn't sparse, including `docker_data.vhdx`: compact it with `diskpart /s compact.txt`, where `compact.txt` holds the lines below, then convert a distro's disk with `wsl --manage <distro> --set-sparse true`.
+    * Compact a distro's `ext4.vhdx`, or Docker Desktop's `docker_data.vhdx`, with `diskpart /s compact.txt`, where `compact.txt` holds the lines below:
 
         ```text
         select vdisk file="C:\Users\testbot\AppData\Local\Packages\CanonicalGroupLimited.Ubuntu_79rhkp1fndgsc\LocalState\ext4.vhdx"
@@ -873,16 +892,7 @@ Wait until the agent has no job running (`ps -eo args | grep 'buildkite-agent bo
         detach vdisk
         ```
 
-    * A sparse file that is still much larger than the data in it: rebuild the distro. Check first that `/etc/wsl.conf` in it sets `[user] default=`, or the imported distro logs in as `root`. On the WSL2 runners it sets `systemd=true` and `default=buildkite-agent`, and both carry over.
-
-        ```powershell
-        wsl --export Ubuntu C:\Users\testbot\ubuntu-export.tar
-        wsl --unregister Ubuntu
-        wsl --import Ubuntu C:\Users\testbot\AppData\Local\wsl\Ubuntu-rebuilt C:\Users\testbot\ubuntu-export.tar
-        wsl --set-default Ubuntu
-        ```
-
-        The export prints `pax format cannot archive sockets` for each socket file, which is harmless. With `sparseVhd=true` set, the new disk is sparse. Delete the tar once the agent has passed a job.
+    * When a distro's disk file stays much larger than the data in it, [replace the distro](#replacing-a-runners-distro).
 5. Reboot. `wsl --shutdown` can leave the WSL VM (`vmwp`, `vmmemWSL`) running, and it keeps an unregistered disk open, so `C:` gets the space back only after a reboot. Auto-logon then starts the distro and the agent again: the `Start WSL2` scheduled task on the mirrored-networking runners, and Docker Desktop's integration on a Docker Desktop runner. To start Docker Desktop from an SSH session without rebooting, use a scheduled task with an interactive logon, such as `DDEVStartDockerDesktopDetached`, since it is a GUI app.
 6. Check that the agent reconnected in Buildkite, and that `docker run --rm busybox echo ok` works inside each distro that uses Docker.
 
@@ -897,6 +907,8 @@ build also needs a handful of OS shared libraries a bare testbot image doesn't
 ship with.
 
 ### WSL2 / Linux testbots (docker-ce or Docker Desktop's WSL2 backend)
+
+On a WSL2 runner, [wsl2-test-runner-setup.sh](scripts/wsl2-test-runner-setup.sh) installs both. Other Linux testbots need these steps.
 
 1. Install Node.js 22, matching the version `perf-linux.yml` uses:
 
@@ -916,7 +928,7 @@ ship with.
       libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libasound2t64 \
       libxkbcommon0 libgbm1 libx11-6 libxext6 libxcb1 libcairo2 \
       libpango-1.0-0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
-      libatspi2.0-0
+      libatspi2.0-0t64
     ```
 
     The `t64` suffix on some of these is Ubuntu 24.04-specific: it renamed

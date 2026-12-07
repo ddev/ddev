@@ -18,7 +18,7 @@ rm -rf ~/.ddev/Test* ~/.ddev/global_config.yaml ~/.ddev/project_list.yaml ~/.dde
 rm -f ~/.ddev/.remote-config ~/.ddev/.sponsorship-data ~/.ddev/.addon-data ~/.ddev/.env ~/.ddev/.env.*
 
 # Latest git won't let you do much in a non-safe directory
-git config --global --add safe.directory '*' || true
+git config --global --get-all safe.directory | grep -qx '\*' || git config --global --add safe.directory '*' || true
 
 # Install ngrok if it's not there.
 if ! command -v ngrok >/dev/null; then
