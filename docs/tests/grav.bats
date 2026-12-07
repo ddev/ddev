@@ -45,7 +45,7 @@ teardown() {
   run -0 mkdir -p my-grav-git-site
   cd my-grav-git-site
 
-  run -0 git clone -b master https://github.com/getgrav/grav.git .
+  run -0 git clone -b main https://github.com/getgrav/grav.git .
 
   run -0 ddev config --php-version=8.3 --omit-containers=db
 

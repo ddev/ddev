@@ -1174,7 +1174,7 @@ The [`webserver_type: generic`](./configuration/config.md#webserver_type) allows
 
     ```bash
     mkdir -p my-grav-git-site && cd my-grav-git-site
-    git clone -b master https://github.com/getgrav/grav.git .
+    git clone -b main https://github.com/getgrav/grav.git .
     ```
 
     Configure DDEV:
@@ -1211,7 +1211,7 @@ The [`webserver_type: generic`](./configuration/config.md#webserver_type) allows
         #!/usr/bin/env bash
         set -euo pipefail
         mkdir -p my-grav-git-site && cd my-grav-git-site
-        git clone -b master https://github.com/getgrav/grav.git .
+        git clone -b main https://github.com/getgrav/grav.git .
         ddev config --php-version=8.3 --omit-containers=db
         ddev start -y
         ddev composer install
