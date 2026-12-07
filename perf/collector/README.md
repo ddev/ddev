@@ -39,9 +39,11 @@ should have finished.
   `buildkite-agent artifact upload` in `test.sh`) by the workflows that run
   `make test`; this script is the per-test-type total that also covers
   non-Go workflows like Quickstart.
-  `test-pipelines.json`'s comment explains how its 12 slugs were confirmed
-  live (`bk pipeline list --org ddev`) against several retired/legacy
-  pipelines the Buildkite API still returns -- see #8695.
+  `test-pipelines.json`'s comment explains how its original slugs were
+  confirmed live (`bk pipeline list --org ddev`) against several
+  retired/legacy pipelines the Buildkite API still returns -- see #8695.
+  `macos-socktainer` and `macos-kiri` were added later, with the slugs their
+  `.buildkite/*.yml` files link to.
 
   `perf-collect.yml`'s `workflow_dispatch` has a `fresh` input (wipes
   test-runtime-history.ndjson before collecting, instead of appending) and a

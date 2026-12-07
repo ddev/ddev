@@ -52,6 +52,10 @@ func waitForPortListening(t *testing.T, port string) {
 func startNCListener(t *testing.T, port string) func() {
 	t.Helper()
 	ncPath, err := exec.LookPath("nc")
+	if nodeps.IsMacOS() {
+		// Use Apple's nc: Homebrew's GNU netcat, if first on PATH, rejects -k and exits.
+		ncPath, err = "/usr/bin/nc", nil
+	}
 	if err != nil {
 		t.Skip("nc not available — skipping")
 	}
@@ -232,7 +236,7 @@ func TestFindPortProcessesNC_WSL2(t *testing.T) {
 // TestFindPortProcessesNC_macOS verifies detection of nc on macOS using non-sudo lsof.
 // It calls findPortProcessesLsof directly to avoid the sudo fallback, which would hang
 // in CI environments where sudo requires a password but a pseudo-terminal is attached.
-// The test skips gracefully if non-sudo lsof cannot see nc (macOS CI restriction).
+// lsof is polled because nc binds asynchronously after cmd.Start().
 func TestFindPortProcessesNC_macOS(t *testing.T) {
 	if !nodeps.IsMacOS() {
 		t.Skip("macOS-only test")
@@ -245,11 +249,12 @@ func TestFindPortProcessesNC_macOS(t *testing.T) {
 	cleanup := startNCListener(t, port)
 	t.Cleanup(cleanup)
 
-	procs, err := findPortProcessesLsof(port)
-	if err != nil || len(procs) == 0 {
-		t.Skip("non-sudo lsof cannot see nc on this system (elevated privileges required)")
-	}
-
+	var procs []portProcess
+	require.Eventually(t, func() bool {
+		procs, _ = findPortProcessesLsof(port)
+		return len(procs) > 0
+	}, 5*time.Second, 100*time.Millisecond, "lsof never saw nc listening on port %s", port)
+	require.NotEmpty(t, procs)
 	require.Equal(t, "nc", procs[0].Name)
 	require.NotZero(t, procs[0].PID)
 	require.Equal(t, "macOS", procs[0].Side)
