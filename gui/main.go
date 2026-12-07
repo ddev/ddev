@@ -49,6 +49,9 @@ var trayIconColor []byte
 // version is set by the Makefile.
 var version = "dev"
 
+// appID is the single-instance ID, which foreground_windows.go also uses.
+const appID = "com.ddev.gui"
+
 // usage is what --help prints.
 const usage = `Usage: ddev-gui [--project <name>] [--wsl-distro <name>]
 
@@ -73,7 +76,13 @@ func main() {
 	if os.Geteuid() == 0 {
 		log.Fatal("DDEV is not designed to run as root")
 	}
-	shareHiddenConsole()
+	// With the app running on Windows, this launch only passes its arguments
+	// to it, so it starts no ddev gui, which in WSL2 takes seconds, and
+	// Wails hands off at once in application.New.
+	handOff := os.Getenv("DDEV_GUI_SELFTEST") != "true" && handOffToRunningApp()
+	if !handOff {
+		shareHiddenConsole()
+	}
 	if err := checkWebKitSandbox(); err != nil {
 		log.Fatal(err)
 	}
@@ -92,10 +101,14 @@ func main() {
 	// run, such as when ddev is missing or too old to have `ddev gui`.
 	var startErr error
 	var srv *serveClient
-	tgt, err := chooseTarget(argValue(os.Args[1:], "--wsl-distro"))
-	if err == nil {
-		log.Printf("Running ddev gui from %s", tgt)
-		srv, err = startServe(tgt)
+	var err error
+	if !handOff {
+		var tgt target
+		tgt, err = chooseTarget(argValue(os.Args[1:], "--wsl-distro"))
+		if err == nil {
+			log.Printf("Running ddev gui from %s", tgt)
+			srv, err = startServe(tgt)
+		}
 	}
 	if err != nil {
 		startErr = err
@@ -171,6 +184,7 @@ func main() {
 		}
 		window.Show()
 		window.Focus()
+		raiseWindow(window)
 	}
 	// lostFocus is when the window last lost the focus, and clickShown when
 	// a tray click last showed it, both in Unix nanoseconds.
@@ -195,7 +209,7 @@ func main() {
 	// reveal shows the window with a project selected.
 	var reveal func(name string)
 	singleInstance := &application.SingleInstanceOptions{
-		UniqueID: "com.ddev.gui",
+		UniqueID: appID,
 		// Launching the app again is how a closed window comes back where
 		// there is no tray or Dock icon, such as GNOME without AppIndicator.
 		// `ddev gui <project>` with the app running passes --project here.
