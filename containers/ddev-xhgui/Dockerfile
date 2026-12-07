@@ -1,4 +1,4 @@
-FROM xhgui/xhgui:0.24 AS ddev-xhgui
+FROM ghcr.io/perftools/xhgui:0.25.1 AS ddev-xhgui
 
 # Upstream rebuilds its tags rarely, so pick up Alpine security fixes here
 RUN apk upgrade --no-cache && apk add --no-cache bash curl tzdata

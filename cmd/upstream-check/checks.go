@@ -100,7 +100,7 @@ func eolChecks() ([]eolCheck, error) {
 }
 
 func githubChecks() ([]githubCheck, error) {
-	xhgui, err := repoMatch("containers/ddev-xhgui/Dockerfile", `FROM xhgui/xhgui:([0-9.]+)`)
+	xhgui, err := repoMatch("containers/ddev-xhgui/Dockerfile", `FROM ghcr.io/perftools/xhgui:([0-9.]+)`)
 	if err != nil {
 		return nil, err
 	}
