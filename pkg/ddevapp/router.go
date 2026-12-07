@@ -438,11 +438,6 @@ func generateRouterCompose(activeApps []*DdevApp) (string, error) {
 		return "", err
 	}
 
-	fullHandle, err := os.Create(routerComposeFullPath)
-	if err != nil {
-		return "", err
-	}
-
 	userFiles, err := filepath.Glob(filepath.Join(globalconfig.GetGlobalDdevDir(), "router-compose.*.yaml"))
 	if err != nil {
 		return "", err
@@ -463,8 +458,12 @@ func generateRouterCompose(activeApps []*DdevApp) (string, error) {
 		return "", err
 	}
 	fullContentsBytes = util.EscapeDollarSign(fullContentsBytes)
-	_, err = fullHandle.Write(fullContentsBytes)
-	if err != nil {
+	// router-compose.*.yaml can hold secrets such as DNS API tokens, which end up here.
+	if err = os.WriteFile(routerComposeFullPath, fullContentsBytes, 0600); err != nil {
+		return "", err
+	}
+	// os.WriteFile keeps the mode of an existing file, such as one written as 0644 by older versions.
+	if err = os.Chmod(routerComposeFullPath, 0600); err != nil {
 		return "", err
 	}
 

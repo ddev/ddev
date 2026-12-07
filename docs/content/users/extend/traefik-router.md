@@ -104,6 +104,8 @@ services:
       - CLOUDFLARE_API_KEY=some-key
 ```
 
+If the file holds a secret like this key, make it readable only by you with `chmod 600 $HOME/.ddev/router-compose.cloudflare.yaml`. DDEV creates `.router-compose-full.yaml` with the same restriction.
+
 ### Custom Maintenance Page
 
 When a request reaches the router for a hostname that no running project serves, for example while a project is stopped or restarting, the router answers with a DDEV page explaining why. If you [host with DDEV](../topics/hosting.md), you can replace it with your own maintenance page using `configs` in a `$HOME/.ddev/router-compose.maintenance.yaml`:
