@@ -53,7 +53,7 @@ Every test runner reboots itself about once a week, because long uptime causes t
 
 To keep a runner from rebooting, for example while debugging on it, create `~/.no-auto-reboot` in the agent user's home directory (`%USERPROFILE%\.no-auto-reboot` on Windows).
 
-Install the hooks and config by hand, not from the repo, since these agents run code from forked PRs. `wsl2-test-runner-setup.sh` sets this up on WSL2 runners (see [Both Docker Desktop/WSL2 and Docker-ce/WSL2](#both-docker-desktopwsl2-and-docker-cewsl2)).
+Install the hooks and config by hand, not from the repository, since these agents run code from forked PRs. `wsl2-test-runner-setup.sh` sets this up on WSL2 runners (see [Both Docker Desktop/WSL2 and Docker-ce/WSL2](#both-docker-desktopwsl2-and-docker-cewsl2)).
 
 ### macOS
 
