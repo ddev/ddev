@@ -524,17 +524,20 @@ func TestMutagenHandoff(t *testing.T) {
 		"--name", syncName, "--label", "com.ddev.volume-signature="+volumeLabel, "--label", "com.ddev.config-hash="+configHash,
 		"--configuration-file="+ddevapp.GetMutagenConfigFilePath(app))
 	require.NoError(t, err, out)
-	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, "deleted.txt"), []byte("deleted"), 0644))
-	out, err = otherMutagen("sync", "flush", syncName)
-	require.NoError(t, err, out)
-	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "test -f deleted.txt"})
-	require.NoError(t, err)
 	daemonFile := app.GetConfigPath("mutagen/.daemon.json")
 	require.NoError(t, os.WriteFile(daemonFile, []byte(`{"data_directory":"`+otherDataDir+`"}`), 0644))
 
-	// While paused, the other session misses a deletion that only its history can tell apart from a container-side file
-	out, err = otherMutagen("sync", "pause", syncName)
+	// Flush and stop reach the session in the other daemon
+	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, "deleted.txt"), []byte("deleted"), 0644))
+	require.NoError(t, app.MutagenSyncFlush())
+	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "test -f deleted.txt"})
+	require.NoError(t, err)
+	require.NoError(t, app.Stop(false, false))
+	out, err = otherMutagen("sync", "list", "--template", "{{ json (index . 0) }}", syncName)
 	require.NoError(t, err, out)
+	require.Contains(t, out, `"paused":true`)
+
+	// While stopped, the other session misses a deletion that only its history can tell apart from a container-side file
 	require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "deleted.txt")))
 	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, "added.txt"), []byte("added"), 0644))
 

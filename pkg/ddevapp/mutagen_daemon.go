@@ -248,3 +248,21 @@ func handOffMutagenSync(app *DdevApp, other mutagenDaemon) error {
 	}
 	return nil
 }
+
+// withOtherMutagenSession runs fn when another global directory's daemon, as
+// otherMutagenDaemon() finds it, holds the project's sync session. That happens
+// when another global directory started the project. It reports whether one did.
+func withOtherMutagenSession(app *DdevApp, fn func(other *mutagenDaemon) error) (bool, error) {
+	other, ok := otherMutagenDaemon(app)
+	if !ok {
+		return false, nil
+	}
+	wasRunning := other.isRunning()
+	defer other.release(wasRunning)
+	session, err := other.syncSession(MutagenSyncName(app.Name))
+	if err != nil || session == nil {
+		return false, nil
+	}
+	util.Debug("Using Mutagen sync session '%s' in %s", MutagenSyncName(app.Name), other.DataDirectory)
+	return true, fn(&other)
+}
