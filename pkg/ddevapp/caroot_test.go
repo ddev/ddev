@@ -10,6 +10,7 @@ import (
 	"github.com/ddev/ddev/pkg/dockerutil"
 	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/testcommon"
+	"github.com/ddev/ddev/pkg/versionconstants"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/stretchr/testify/require"
 )
@@ -63,4 +64,64 @@ func TestWebCAROOTCopied(t *testing.T) {
 	require.NoError(t, app.RestartServices([]string{"web"}, ddevapp.StartOptions{}))
 	out, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: `openssl verify -CAfile "$CAROOT/rootCA.pem" /etc/ssl/certs/master.crt`})
 	require.NoError(t, err, "recreated web should sign its certificate with the host's root CA, output=%s", out)
+}
+
+// TestServicesTrustDdevCA checks that extra services trust the project's certificate
+// from the start, unless x-ddev.omit-ddev-certificates is set.
+func TestServicesTrustDdevCA(t *testing.T) {
+	caRoot := globalconfig.GetCAROOT()
+	if caRoot == "" {
+		t.Skip("mkcert is not set up on the host")
+	}
+	hostCA, err := os.ReadFile(filepath.Join(caRoot, "rootCA.pem"))
+	require.NoError(t, err)
+
+	origDir, _ := os.Getwd()
+	testcommon.ClearDockerEnv()
+	app, err := ddevapp.NewApp(TestSites[0].Dir, true)
+	require.NoError(t, err)
+	composeFile := app.GetConfigPath("docker-compose.catrust.yaml")
+	t.Cleanup(func() {
+		_ = os.Chdir(origDir)
+		require.NoError(t, app.Stop(true, false))
+		_ = os.Remove(composeFile)
+	})
+	require.NoError(t, os.WriteFile(composeFile, []byte(`services:
+  trusting:
+    image: `+versionconstants.UtilitiesImage+`
+    command: tail -f /dev/null
+  untrusting:
+    image: `+versionconstants.UtilitiesImage+`
+    command: tail -f /dev/null
+    x-ddev:
+      omit-ddev-certificates: true
+`), 0644))
+	require.NoError(t, app.Stop(true, false))
+	require.NoError(t, app.Start())
+	// A second start reuses the containers, which must not get a second copy.
+	require.NoError(t, app.Start())
+
+	run := func(service string, cmd string) (string, error) {
+		out, stderr, err := app.Exec(&ddevapp.ExecOpts{Service: service, Cmd: cmd})
+		return strings.TrimSpace(out + stderr), err
+	}
+
+	curl := "curl -sS -o /dev/null " + app.GetPrimaryURL()
+	out, err := run("trusting", curl)
+	require.NoError(t, err, out)
+	out, err = run("trusting", "grep -c 'BEGIN DDEV mkcert root CA' /etc/ssl/certs/ca-certificates.crt")
+	require.NoError(t, err, out)
+	require.Equal(t, "1", out)
+	out, err = run("trusting", `cat "$NODE_EXTRA_CA_CERTS"`)
+	require.NoError(t, err, out)
+	require.Equal(t, strings.TrimSpace(string(hostCA)), out)
+	out, err = run("trusting", "ls "+ddevapp.CAROOTContainerDir)
+	require.NoError(t, err, out)
+	require.Equal(t, "rootCA.pem", out, "only web gets the key")
+
+	out, err = run("untrusting", curl)
+	require.Error(t, err, out)
+	out, err = run("untrusting", `echo "${NODE_EXTRA_CA_CERTS:-unset}"`)
+	require.NoError(t, err, out)
+	require.Equal(t, "unset", out)
 }

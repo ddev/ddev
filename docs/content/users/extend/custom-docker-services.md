@@ -88,6 +88,7 @@ The `x-ddev` extension field lets you customize DDEV behavior per service in you
 | [`container-user`](../extend/in-container-configuration.md#changing-the-container-user) | User that `ddev ssh`, `ddev exec`, and custom commands run as for this service |
 | [`describe-info`](#customizing-ddev-describe-output) | Text shown in the `INFO` column of `ddev describe` |
 | [`describe-url-port`](#customizing-ddev-describe-output) | Text shown in the `URL/PORT` column of `ddev describe` |
+| [`omit-ddev-certificates`](#omitting-ddevs-certificate-authority-from-a-service) | Skip adding DDEV's certificate authority to this service's trust stores |
 | [`omit-ddev-labels`](#omitting-comddev-labels-from-a-service) | Skip injecting `com.ddev.*` labels onto this service |
 | [`pull-images`](#service-with-a-custom-build) | Images DDEV pulls before building this service |
 | [`ssh-shell`](../extend/in-container-configuration.md#changing-ddev-ssh-shell) | Shell used by `ddev ssh -s <service>` for this service |
@@ -132,6 +133,18 @@ services:
     See related `x-ddev.ssh-shell` and `x-ddev.container-user` configuration for
     [Changing `ddev ssh` Shell](../extend/in-container-configuration.md#changing-ddev-ssh-shell)
     and [Changing the Container User](../extend/in-container-configuration.md#changing-the-container-user).
+
+### Omitting DDEV's Certificate Authority from a Service
+
+Setting `x-ddev.omit-ddev-certificates: true` stops DDEV from adding its certificate authority to a service's trust stores, see [HTTPS between services](custom-compose-files.md#https-between-services). The `web` service always gets it.
+
+```yaml
+services:
+  example:
+    image: example/example:latest
+    x-ddev:
+      omit-ddev-certificates: true
+```
 
 ### Omitting `com.ddev.*` Labels from a Service
 

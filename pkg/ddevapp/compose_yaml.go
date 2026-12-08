@@ -159,12 +159,13 @@ type parsedCompose struct {
 
 // XDdevExtension represents the x-ddev extension data in docker-compose files
 type XDdevExtension struct {
-	ContainerUser   string   `mapstructure:"container-user"`
-	DescribeInfo    string   `mapstructure:"describe-info"`
-	DescribeURLPort string   `mapstructure:"describe-url-port"`
-	OmitDdevLabels  bool     `mapstructure:"omit-ddev-labels"`
-	PullImages      []string `mapstructure:"pull-images"`
-	SSHShell        string   `mapstructure:"ssh-shell"`
+	ContainerUser        string   `mapstructure:"container-user"`
+	DescribeInfo         string   `mapstructure:"describe-info"`
+	DescribeURLPort      string   `mapstructure:"describe-url-port"`
+	OmitDdevCertificates bool     `mapstructure:"omit-ddev-certificates"`
+	OmitDdevLabels       bool     `mapstructure:"omit-ddev-labels"`
+	PullImages           []string `mapstructure:"pull-images"`
+	SSHShell             string   `mapstructure:"ssh-shell"`
 }
 
 // GetXDdevExtension retrieves the x-ddev extension for a given service from the ComposeYaml
@@ -338,6 +339,7 @@ func fixupComposeYaml(project *composeTypes.Project, app *DdevApp) (*composeType
 
 	hostDockerInternal := dockerutil.GetHostDockerInternal()
 	hostPorts := newHostPortAllocator(app)
+	hasCA := hostCAROOT() != ""
 
 	// Ensure all services have required networks and environment variables
 	for name, service := range project.Services {
@@ -380,6 +382,12 @@ func fixupComposeYaml(project *composeTypes.Project, app *DdevApp) (*composeType
 			}
 		}
 		service.Environment["HOST_DOCKER_INTERNAL_IP"] = &hostDockerInternal.IPAddress
+
+		// Node.js ignores the system bundle.
+		if _, ok := service.Environment[nodeCAEnvName]; !ok && hasCA && trustsDdevCertificates(service) {
+			caPath := CAContainerPath
+			service.Environment[nodeCAEnvName] = &caPath
+		}
 
 		// Add environment variables from .env files to services
 		for _, envFile := range filterEnvFilesForTarget(envFiles, name) {

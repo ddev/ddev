@@ -178,6 +178,7 @@ RabbitMQ
 ReactPHP
 RemainAfterExit
 Remove
+RHEL
 Run
 Runtimes
 SELinux
@@ -372,6 +373,7 @@ disallowal
 distribution's
 distro
 distro's
+distroless
 distros
 dnf
 dns
@@ -807,6 +809,7 @@ webserving
 webspace
 webspaces
 webtag
+wget
 will
 with
 within

@@ -139,100 +139,39 @@ When defining additional services for your project, we recommend following these
 
 By default, these commands interact with the `web` container for a project. All of these commands, however, provide a `--service` or `-s` flag allowing you to specify the service name of the container to interact with. For example, if you added a service to provide Apache Solr, and the service was named `solr`, you would be able to run `ddev logs --service solr` to retrieve the Solr container’s logs.
 
-## Third Party Services May Need To Trust `ddev-webserver`
+<a name="third-party-services-may-need-to-trust-ddev-webserver"></a>
+<a name="option-1-use-http-between-containers"></a>
+<a name="option-2-ignore-tls-errors"></a>
+<a name="option-3-make-the-container-trust-ddevs-certificate-authority"></a>
 
-Sometimes a third-party service (defined in a `.ddev/docker-compose.*.yaml` file) needs to consume content from the `ddev-webserver` container. For example, a PDF generator such as [Gotenberg](https://github.com/gotenberg/gotenberg) might need to read in-container images or text to generate a PDF, or a testing service might need to read data to perform tests.
+## HTTPS Between Services
 
-By default, a third-party service does not trust DDEV's `mkcert` certificate authority (CA). In such cases, you have three main options:
+A service in a `.ddev/docker-compose.*.yaml` file can call the `web` container, or another project, over HTTPS. Since DDEV v1.26.0, it trusts DDEV's `mkcert` certificate authority (CA) without any setup. Before each container starts, DDEV adds the CA to the system CA bundle, to any bundle that `CURL_CA_BUNDLE`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, or `GIT_SSL_CAINFO` names, and to `NODE_EXTRA_CA_CERTS`.
 
-* Use plain HTTP between the containers.
-* Configure the third-party service to ignore HTTPS/TLS errors.
-* Make the third-party service trust DDEV's CA.
+This covers cURL, wget, PHP, Python, Ruby, Go, and Node.js on Debian, Ubuntu, Alpine, Arch, distroless, Fedora, RHEL, and openSUSE images. Software with a trust store of its own needs one more step, with the CA at `/usr/local/lib/ddev/mkcert/rootCA.pem`:
 
-### Option 1: Use HTTP Between Containers
+| Software | Setup |
+| --- | --- |
+| Chrome or Chromium | Run `mkdir -p $HOME/.pki/nssdb && certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n ddev -i /usr/local/lib/ddev/mkcert/rootCA.pem` in a [`post-start` hook](../configuration/hooks.md#exec-execute-a-shell-command-in-a-container-defaults-to-web-container) |
+| Firefox | Add `/etc/firefox/policies/policies.json` to the image, with `{"policies": {"Certificates": {"Install": ["/usr/local/lib/ddev/mkcert/rootCA.pem"]}}}` |
+| Java in `eclipse-temurin` images | Set `USE_SYSTEM_CA_CERTS=1` in the service's `environment` |
+| Java in other images | Run `keytool -importcert -cacerts -storepass changeit -noprompt -alias ddev -file /usr/local/lib/ddev/mkcert/rootCA.pem` as `root` in a [`post-start` hook](../configuration/hooks.md#exec-execute-a-shell-command-in-a-container-defaults-to-web-container), as in the example below |
+| Python `requests` or `httpx` with `certifi` | Set `REQUESTS_CA_BUNDLE` or `SSL_CERT_FILE` to the system bundle, such as `/etc/ssl/certs/ca-certificates.crt` |
 
-Using HTTP is the simplest solution. For instance, the [`ddev-selenium-standalone-chrome`](https://github.com/ddev/ddev-selenium-standalone-chrome) service consumes web content by accessing the `ddev-webserver` over plain HTTP, see [its configuration here](https://github.com/ddev/ddev-selenium-standalone-chrome/blob/main/config.selenium-standalone-chrome.yaml#L17). In this case, the `selenium-chrome` container interacts with the `web` container via `http://web` instead of HTTPS.
-
-### Option 2: Ignore TLS Errors
-
-This solution configures the third-party service to ignore certificate errors.  
-For example, if it uses cURL, you can disable verification with:
-
-```bash
-curl --insecure https://web
-# or
-curl --insecure https://<project>.ddev.site
-```
-
-### Option 3: Make the Container Trust DDEV's Certificate Authority
-
-A more advanced solution is to configure the third-party container to trust the same self-signed certificate used by the `ddev-webserver` container:
+For example, for a service named `java`:
 
 ```yaml
-# .ddev/docker-compose.example.yaml
-services:
-  example:
-    container_name: ddev-${DDEV_SITENAME}-example
-    # Run `mkcert -install` on container start
-    # (choose either this or the `post_start` approach, not both):
-    command: "bash -c 'mkcert -install && original-start-command-from-image'"
-    # Or run `mkcert -install` on container post_start
-    # (choose either this or the `command` approach, not both):
-    post_start:
-      - command: mkcert -install
-    # Add an image and a build stage so we can add `mkcert`, etc.
-    # The Dockerfile for the build stage goes in the `.ddev/example/` directory
-    image: ${YOUR_DOCKER_IMAGE:-example/example:latest}-${DDEV_SITENAME}-example-built
-    build:
-      context: example
-      args:
-        YOUR_DOCKER_IMAGE: ${YOUR_DOCKER_IMAGE:-example/example:latest}
-    environment:
-      - HTTP_EXPOSE=3001:3000
-      - HTTPS_EXPOSE=3000:3000
-      - VIRTUAL_HOST=$DDEV_HOSTNAME
-    # Adding external_links allows connections to `https://example.ddev.site`,
-    # which then can go through `ddev-router`
-    # Tip: external_links are not needed anymore in DDEV v1.24.10+
-    external_links:
-      - ddev-router:${DDEV_SITENAME}.${DDEV_TLD}
-    # These two labels are added automatically since DDEV v1.25.2+
-    labels:
-      com.ddev.approot: ${DDEV_APPROOT}
-      com.ddev.site-name: ${DDEV_SITENAME}
-    restart: 'no'
-    volumes:
-      - .:/mnt/ddev_config
-      # `ddev-global-cache` gets mounted so we have the CAROOT
-      # This is required so that the CA is available for `mkcert` to install
-      - ddev-global-cache:/mnt/ddev-global-cache
+# .ddev/config.java.yaml
+hooks:
+  post-start:
+    - exec: keytool -list -cacerts -storepass changeit -alias ddev >/dev/null || keytool -importcert -cacerts -storepass changeit -noprompt -alias ddev -file /usr/local/lib/ddev/mkcert/rootCA.pem
+      service: java
+      user: root
 ```
 
-And the corresponding `Dockerfile`:
+DDEV skips services with `read_only: true`, and doesn't change files on volumes or bind mounts. To skip another service, set [`x-ddev.omit-ddev-certificates`](custom-docker-services.md#omitting-ddevs-certificate-authority-from-a-service) to `true`.
 
-```Dockerfile
-# .ddev/example/Dockerfile
-ARG YOUR_DOCKER_IMAGE="scratch"
-FROM $YOUR_DOCKER_IMAGE
-# Define CAROOT for mkcert
-ENV CAROOT=/mnt/ddev-global-cache/mkcert
-# Switch to root if needed (skip if already root)
-USER root
-# Optionally install sudo if missing
-RUN (apt-get update || true) && apt-get install -y --no-install-recommends sudo \
-    && rm -rf /var/lib/apt/lists/*
-# Allow the `example` user passwordless sudo for `mkcert -install`
-RUN mkdir -p /etc/sudoers.d && \
-    echo "example ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/example && \
-    chmod 0440 /etc/sudoers.d/example
-# Install mkcert for the correct architecture
-ARG TARGETARCH
-RUN mkdir -p /usr/local/bin && \
-    curl --fail -JL -s -o /usr/local/bin/mkcert "https://dl.filippo.io/mkcert/latest?for=linux/${TARGETARCH}" && \
-    chmod +x /usr/local/bin/mkcert
-# Switch back to non-root user
-USER example
-```
+Without the CA, for example with `use_letsencrypt` or without `mkcert` on the host, use HTTP between the containers, or configure the service to ignore certificate errors, as `curl --insecure` does.
 
 ## Matching Container User to Host User
 

@@ -210,15 +210,7 @@ ddev exec curl https://ddev-backend-web
 ```
 
 !!!note "Using HTTPS from a non-web container"
-    HTTP works without extra setup. For HTTPS, the calling container must trust the `ddev-webserver` certificate authority (CA).
-
-    ```bash
-    $ ddev exec -s some-service curl https://backend.ddev.site
-    curl: (60) SSL certificate problem: unable to get local issuer certificate
-    More details: https://curl.se/docs/sslcerts.html
-    ```
-
-    See [Third-party services may need to trust `ddev-webserver`](../extend/custom-compose-files.md#third-party-services-may-need-to-trust-ddev-webserver).
+    Since DDEV v1.26.0, other services trust DDEV's certificates too. Browsers and Java need one more step, see [HTTPS between services](../extend/custom-compose-files.md#https-between-services).
 
 ### Access another service in the same or different project
 
