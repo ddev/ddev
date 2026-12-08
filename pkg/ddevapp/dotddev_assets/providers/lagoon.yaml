@@ -27,7 +27,7 @@ auth_command:
     set -eu -o pipefail
     ssh-add -l >/dev/null || ( echo "Please 'ddev auth ssh' before running this command." && exit 1 )
     if [ -z "${LAGOON_PROJECT:-}" ]; then echo "Please make sure you have set the LAGOON_PROJECT environment variable in .ddev/.env.web, for example with 'ddev dotenv set .ddev/.env.web --lagoon-project=your-project' and 'ddev restart'." && exit 1; fi
-    if [ -z "${LAGOON_ENVIRONMENT}" ]; then echo "Please make sure you have set the LAGOON_ENVIRONMENT environment variable in .ddev/.env.web, for example with 'ddev dotenv set .ddev/.env.web --lagoon-environment=main' and 'ddev restart'." && exit 1; fi
+    if [ -z "${LAGOON_ENVIRONMENT:-}" ]; then echo "Please make sure you have set the LAGOON_ENVIRONMENT environment variable in .ddev/.env.web, for example with 'ddev dotenv set .ddev/.env.web --lagoon-environment=main' and 'ddev restart'." && exit 1; fi
     # Defensive fix for missing known_hosts, see odd output in
     # https://github.com/uselagoon/lagoon-sync/issues/135
     # https://github.com/uselagoon/lagoon-cli/pull/488
