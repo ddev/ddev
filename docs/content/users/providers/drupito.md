@@ -8,41 +8,25 @@ DDEV provides integration with [Drupito](https://drupito.com), a consumer-friend
 
 1. Log in to Drupito and create an API token [app.drupito.com/manage/api-tokens](https://app.drupito.com/manage/api-tokens).
 
-2. Add the token to the `web_environment` section of your global DDEV configuration at `$HOME/.ddev/global_config.yaml` (see [global configuration directory](../usage/architecture.md#global-files)), so it never lands in the project's Git repository:
-
-    ```yaml
-    web_environment:
-        - DRUPITO_API_TOKEN=drupito_xxxxxxxx
-    ```
-
-    You can also do this with:
+2. Add the token to the project's `.ddev/.env.web.local` file, which is gitignored, so the token never lands in the project's Git repository:
 
     ```bash
-    ddev config global --web-environment-add="DRUPITO_API_TOKEN=drupito_xxxxxxxx"
+    ddev dotenv set .ddev/.env.web.local --drupito-api-token=drupito_xxxxxxxx
     ```
 
-    !!!tip "What if I have more than one API token?"
-        To use multiple API tokens for different projects, add them to your per-project configuration using the [`.ddev/config.local.yaml`](../configuration/config.md#environmental-overrides) file instead. This file is gitignored by default.
+    !!!tip "One token for every project"
+        To use the same token in all your projects, add it to the [global configuration directory](../usage/architecture.md#global-files) instead, with `ddev dotenv global set .ddev/.env.web.local --drupito-api-token=drupito_xxxxxxxx`.
 
-3. In the project `.ddev/config.yaml`, add the site's machine name as `DRUPITO_SITE`:
-
-    ```yaml
-    web_environment:
-        - DRUPITO_SITE=your_site
-    ```
-
-    You can also do this with:
+3. Add the site's machine name as `DRUPITO_SITE` to the project's `.ddev/.env.web` file, which you can commit to share with your team:
 
     ```bash
-    ddev config --web-environment-add="DRUPITO_SITE=your_site"
+    ddev dotenv set .ddev/.env.web --drupito-site=your_site
     ```
 
-4. Optionally choose which backups `ddev pull drupito` uses, in the same place:
+4. Optionally choose which backups `ddev pull drupito` uses, in the same file:
 
-    ```yaml
-    web_environment:
-        - DRUPITO_SITE=your_site
-        - DRUPITO_ENVIRONMENT=live
+    ```bash
+    ddev dotenv set .ddev/.env.web --drupito-environment=live
     ```
 
     | Variable | Value | Pulls |
@@ -52,7 +36,7 @@ DDEV provides integration with [Drupito](https://drupito.com), a consumer-friend
     | `DRUPITO_ENVIRONMENT` | `any` | the newest backup taken from any Drupito environment |
     | `DRUPITO_INSTANCE_ID` | an instance ID, such as `K7Q2M` | the newest backup of that instance; `DRUPITO_ENVIRONMENT` is ignored when this is passed |
 
-    Backups uploaded with `ddev push` are never chosen.
+    With `any`, the newest backup can be one uploaded with `ddev push`. The other options never choose an uploaded backup.
 
 5. Run [`ddev restart`](../usage/commands.md#restart).
 
@@ -63,7 +47,7 @@ DDEV provides integration with [Drupito](https://drupito.com), a consumer-friend
 ## Usage
 
 * [`ddev pull drupito`](../usage/commands.md#pull) downloads the newest database and files backups selected by `DRUPITO_ENVIRONMENT` or `DRUPITO_INSTANCE_ID`, verifies them, and imports them. To skip either part, use `--skip-files` or `--skip-db`.
-* [`ddev push drupito`](../usage/commands.md#push) pushes the local database and files to Drupito as two separate backups. Nothing on the site changes; to use a pushed backup, import or restore it from the Drupito UI.
+* [`ddev push drupito`](../usage/commands.md#push) pushes the local database and files to Drupito as two separate backups. Nothing on the site changes; to use a pushed backup, import or restore it from the Drupito UI. After both uploads, the command waits while Drupito checks the backups, which can take a few minutes, and fails with the reason if Drupito rejects one. With `--skip-files` it does not wait, so look for the database backup in the site's backups.
 * To use another site, environment or instance without changing your project config, pass `--environment`:
 
     ```bash
@@ -82,11 +66,11 @@ DDEV provides integration with [Drupito](https://drupito.com), a consumer-friend
 
 Drupito's files backups can hold two top-level directories, `public-files/` and `private-files/`. DDEV maps them to the project like this:
 
-* `public-files/` is the project's public files directory, taken from [`upload_dirs`](../configuration/config.md#upload_dirs) (`sites/default/files` for Drupal projects). On push, the `php/`, `css/`, `js/` and `styles/` subdirectories and the top-level `.htaccess` are left out, since Drupal regenerates them.
-* `private-files/` is included in `ddev push drupito` only when `DRUPITO_PRIVATE_FILES_DIR` names the directory, as a project-relative path in `web_environment` or with `--environment`. Use the same directory your `settings.php` names in `file_private_path`:
+* `public-files/` is the project's public files directory, taken from [`upload_dirs`](../configuration/config.md#upload_dirs) (`sites/default/files` for Drupal projects).
+* `private-files/` is included in `ddev push drupito` only when `DRUPITO_PRIVATE_FILES_DIR` names the directory, as a project-relative path in `.ddev/.env.web` or with `--environment`. Use the same directory your `settings.php` names in `file_private_path`:
 
     ```bash
-    ddev config --web-environment-add="DRUPITO_PRIVATE_FILES_DIR=private"
+    ddev dotenv set .ddev/.env.web --drupito-private-files-dir=private
     ```
 
     On pull, storing `private-files/` is skipped when this is not configured.
