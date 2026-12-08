@@ -331,7 +331,7 @@ func main() {
 		}
 		app.Menu.Set(menu)
 	}
-	startTray(&trayMenu{app: app, srv: srv, startErr: startErr, show: showWindow, navigate: navigate}, toggleWindow)
+	startTray(&trayMenu{app: app, srv: srv, show: showWindow, navigate: navigate}, toggleWindow)
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

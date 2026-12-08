@@ -3,6 +3,7 @@ package ddevapp
 import (
 	"net"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -199,4 +200,24 @@ services:
 	require.NoError(t, err)
 	injectDdevLabels(project, &DdevApp{Name: "acme"})
 	require.NotContains(t, project.Services["omitted"].Labels, "com.ddev.site-name")
+}
+
+func TestReadDockerComposeYAMLKeepsParsedFile(t *testing.T) {
+	app := &DdevApp{AppRoot: t.TempDir()}
+	write := func(image string) {
+		require.NoError(t, os.WriteFile(app.DockerComposeFullRenderedYAMLPath(), []byte("name: ddev-acme\nservices:\n  web:\n    image: "+image+"\n"), 0o644))
+	}
+	require.NoError(t, os.MkdirAll(app.GetConfigPath(""), 0o755))
+	write("first")
+	require.NoError(t, app.ReadDockerComposeYAML())
+	first := app.ComposeYaml
+	first.Services["web"] = composeTypes.ServiceConfig{Image: "changed"}
+
+	require.NoError(t, app.ReadDockerComposeYAML())
+	require.NotSame(t, first, app.ComposeYaml)
+	require.Equal(t, "first", app.ComposeYaml.Services["web"].Image)
+
+	write("second")
+	require.NoError(t, app.ReadDockerComposeYAML())
+	require.Equal(t, "second", app.ComposeYaml.Services["web"].Image)
 }

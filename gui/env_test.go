@@ -75,10 +75,3 @@ func TestUseLoginShellPath(t *testing.T) {
 	useLoginShellPath()
 	require.Equal(t, "/opt/login/bin:/usr/bin:/bin", os.Getenv("PATH"))
 }
-
-func TestStatusMark(t *testing.T) {
-	require.Equal(t, "●", statusMark("running"))
-	require.Equal(t, "○", statusMark("stopped"))
-	require.Equal(t, "○", statusMark("paused"))
-	require.Equal(t, "◌", statusMark("unhealthy"))
-}

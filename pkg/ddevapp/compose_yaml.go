@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	composeTypes "github.com/compose-spec/compose-go/v2/types"
 	"github.com/ddev/ddev/pkg/dockerutil"
@@ -125,15 +126,35 @@ func (app *DdevApp) WriteDockerComposeYAML() error {
 
 // ReadDockerComposeYAML reads the rendered Docker Compose YAML file and assigns it to app.ComposeYaml
 func (app *DdevApp) ReadDockerComposeYAML() error {
-	content, err := fileutil.ReadFileIntoString(app.DockerComposeFullRenderedYAMLPath())
+	path := app.DockerComposeFullRenderedYAMLPath()
+	content, err := fileutil.ReadFileIntoString(path)
 	if err != nil {
 		return err
 	}
-	app.ComposeYaml, err = dockerutil.CreateComposeProject(content)
-	if err != nil {
-		return err
+	c, ok := parsedComposeFiles.Load(path)
+	if !ok || c.(parsedCompose).content != content {
+		project, err := dockerutil.CreateComposeProject(content)
+		if err != nil {
+			return err
+		}
+		c = parsedCompose{content: content, project: project}
+		parsedComposeFiles.Store(path, c)
 	}
-	return nil
+	// Each app gets a copy it may change.
+	app.ComposeYaml, err = c.(parsedCompose).project.WithServicesTransform(func(_ string, s composeTypes.ServiceConfig) (composeTypes.ServiceConfig, error) {
+		return s, nil
+	})
+	return err
+}
+
+// parsedComposeFiles keeps each rendered compose file parsed while its content
+// stays the same. Parsing one allocates megabytes, and `ddev gui` reads every
+// project's every few seconds (#9275).
+var parsedComposeFiles sync.Map
+
+type parsedCompose struct {
+	content string
+	project *composeTypes.Project
 }
 
 // XDdevExtension represents the x-ddev extension data in docker-compose files

@@ -422,6 +422,7 @@ table.grid tr:last-child td { border-bottom: none; }
   white-space: pre-wrap;
   word-break: break-all;
 }
+.output .chunk { display: block; }
 .logs-output { height: 55vh; border-radius: var(--radius); border: 1px solid var(--border); }
 /* The shared logs take the height the cards leave, so the page fits the window. */
 .shared-view { display: flex; flex-direction: column; min-height: 100%; }
