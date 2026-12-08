@@ -7,6 +7,7 @@ import (
 
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/dockerutil"
+	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/output"
 	"github.com/ddev/ddev/pkg/util"
 	"github.com/ddev/ddev/pkg/version"
@@ -169,6 +170,8 @@ func showAllMutagenVolumes() bool {
 // Returns true if issues were found
 func showProjectDiagnostics(app *ddevapp.DdevApp) bool {
 	output.UserOut.Printf("Mutagen Diagnostics for Project: %s", app.Name)
+	output.UserOut.Printf("Mutagen binary: %s", globalconfig.GetMutagenPath())
+	output.UserOut.Printf("MUTAGEN_DATA_DIRECTORY: %s", globalconfig.GetMutagenDataDirectory())
 	output.UserOut.Println()
 
 	// Run comprehensive diagnostics

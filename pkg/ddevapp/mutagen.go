@@ -334,6 +334,13 @@ func CreateOrResumeMutagenSync(app *DdevApp) (lineEnded bool, err error) {
 			return false, fmt.Errorf("unable to ResumeMutagenSync(): %v", err)
 		}
 	} else {
+		if app.mutagenHandoff != nil {
+			other := *app.mutagenHandoff
+			app.mutagenHandoff = nil
+			if err := handOffMutagenSync(app, other); err != nil {
+				return false, err
+			}
+		}
 		vLabel, err := GetMutagenVolumeLabel(app)
 		if err != nil {
 			return false, fmt.Errorf("unable to GetMutagenVolumeLabel(): %v", err)
@@ -377,6 +384,7 @@ func CreateOrResumeMutagenSync(app *DdevApp) (lineEnded bool, err error) {
 			return false, fmt.Errorf("failed to mutagen %v (%v), output='%s'", args, err, out)
 		}
 	}
+	recordMutagenDaemon(app)
 
 	util.Verbose("Flushing Mutagen sync session '%s'", syncName)
 	flushErr := make(chan error, 1)

@@ -463,3 +463,94 @@ func TestMutagenDiagnose(t *testing.T) {
 		require.False(t, result.HasProblems, "HasProblems should be false when sync status is 'ok'")
 	}
 }
+
+// TestMutagenHandoff checks that a sync session held by another Mutagen daemon,
+// as after an upgrade gives a DDEV_XDG_CONFIG_HOME its own daemon, moves to this
+// global directory's daemon without a new volume, and with the other session's history.
+func TestMutagenHandoff(t *testing.T) {
+	if nodeps.IsWindows() {
+		t.Skip("TestMutagenHandoff skipped on Windows")
+	}
+	testcommon.SkipUnlessDefaultEnvironment(t)
+
+	tmpXdgConfigHomeDir := testcommon.CopyGlobalDdevDir(t)
+	t.Cleanup(func() { testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir) })
+	require.NoError(t, ddevapp.DownloadMutagenIfNeeded())
+
+	projectDir := testcommon.CreateTmpDir(t.Name())
+	require.NoError(t, os.WriteFile(filepath.Join(projectDir, "index.php"), []byte("<?php\n"), 0644))
+	app, err := ddevapp.NewApp(projectDir, false)
+	require.NoError(t, err)
+	app.Name = "mutagen-handoff-" + util.RandString(5)
+	app.Type = nodeps.AppTypePHP
+	app.SetPerformanceMode(types.PerformanceModeMutagen)
+	require.NoError(t, app.WriteConfig())
+
+	// The other daemon is in a directory of its own, not the user's ~/.ddev_mutagen_data_directory
+	otherDataDir := filepath.Join(tmpXdgConfigHomeDir, "other_mutagen_data")
+	otherMutagen := func(args ...string) (string, error) {
+		cmd := exec.HostCommand(globalconfig.GetMutagenPath(), args...)
+		cmd.Env = append(cmd.Env, "MUTAGEN_DATA_DIRECTORY="+otherDataDir)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	t.Cleanup(func() {
+		require.NoError(t, app.Stop(true, false))
+		_, _ = otherMutagen("daemon", "stop")
+		_ = os.RemoveAll(projectDir)
+	})
+
+	// Checking the home daemon for a session must not leave it running from this global directory's binary;
+	// an idle one may be stopped
+	homeDaemonRunning := func() bool {
+		cmd := exec.HostCommand(globalconfig.GetMutagenPath(), "sync", "list")
+		cmd.Env = append(cmd.Env, "MUTAGEN_DATA_DIRECTORY="+globalconfig.GetHomeMutagenDataDirectory(), "MUTAGEN_DISABLE_AUTOSTART=1")
+		return cmd.Run() == nil
+	}
+	homeWasRunning := homeDaemonRunning()
+	require.NoError(t, app.Start())
+	if !homeWasRunning {
+		require.False(t, homeDaemonRunning())
+	}
+	syncName := ddevapp.MutagenSyncName(app.Name)
+	volumeLabel, err := ddevapp.GetMutagenVolumeLabel(app)
+	require.NoError(t, err)
+	configHash, err := ddevapp.GetMutagenConfigFileHash(app)
+	require.NoError(t, err)
+
+	// Recreate the session in the other daemon, as an older DDEV left it
+	require.NoError(t, ddevapp.TerminateMutagenSync(app))
+	out, err := otherMutagen("sync", "create", app.AppRoot, "docker://ddev-"+app.Name+"-web/var/www/html", "--no-global-configuration",
+		"--name", syncName, "--label", "com.ddev.volume-signature="+volumeLabel, "--label", "com.ddev.config-hash="+configHash,
+		"--configuration-file="+ddevapp.GetMutagenConfigFilePath(app))
+	require.NoError(t, err, out)
+	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, "deleted.txt"), []byte("deleted"), 0644))
+	out, err = otherMutagen("sync", "flush", syncName)
+	require.NoError(t, err, out)
+	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "test -f deleted.txt"})
+	require.NoError(t, err)
+	daemonFile := app.GetConfigPath("mutagen/.daemon.json")
+	require.NoError(t, os.WriteFile(daemonFile, []byte(`{"data_directory":"`+otherDataDir+`"}`), 0644))
+
+	// While paused, the other session misses a deletion that only its history can tell apart from a container-side file
+	out, err = otherMutagen("sync", "pause", syncName)
+	require.NoError(t, err, out)
+	require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "deleted.txt")))
+	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, "added.txt"), []byte("added"), 0644))
+
+	require.NoError(t, app.Start())
+
+	newVolumeLabel, err := ddevapp.GetMutagenVolumeLabel(app)
+	require.NoError(t, err)
+	require.Equal(t, volumeLabel, newVolumeLabel, "the Mutagen volume was recreated")
+	out, err = otherMutagen("sync", "list", syncName)
+	require.Error(t, err, "the other daemon still has the session: %s", out)
+	require.True(t, ddevapp.MutagenSyncExists(app))
+	requireMutagenStatus(t, app, "ok")
+	require.NoFileExists(t, filepath.Join(app.AppRoot, "deleted.txt"))
+	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "test ! -e deleted.txt && test -f added.txt"})
+	require.NoError(t, err)
+	daemonContent, err := os.ReadFile(daemonFile)
+	require.NoError(t, err)
+	require.Contains(t, string(daemonContent), globalconfig.GetMutagenDataDirectory())
+}

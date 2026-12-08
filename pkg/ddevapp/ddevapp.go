@@ -172,6 +172,9 @@ type DdevApp struct {
 	// resolvedRouterPorts is set by Start() so that writeConfig() can keep
 	// resolved router ports out of config.yaml.
 	resolvedRouterPorts *resolvedRouterPorts
+	// mutagenHandoff is set by Start() to another Mutagen daemon whose sync
+	// session for the project moves to this global directory's daemon.
+	mutagenHandoff *mutagenDaemon
 }
 
 // SkipHooks Global variable that's set from --skip-hooks global flag.
@@ -1753,7 +1756,10 @@ func (app *DdevApp) start(o StartOptions) error {
 		if err != nil {
 			return err
 		}
-		if ok, volumeExists, info := CheckMutagenVolumeSyncCompatibility(app); !ok {
+		app.mutagenHandoff = prepareMutagenHandoff(app)
+		if app.mutagenHandoff != nil {
+			util.Debug("Keeping Mutagen volume %s for the sync session in %s", GetMutagenVolumeName(app), app.mutagenHandoff.DataDirectory)
+		} else if ok, volumeExists, info := CheckMutagenVolumeSyncCompatibility(app); !ok {
 			util.Debug("Mutagen sync session, configuration, and Docker volume are in incompatible status: '%s', Removing Mutagen sync session '%s' and Docker volume %s", info, MutagenSyncName(app.Name), GetMutagenVolumeName(app))
 			err = SyncAndPauseMutagenSession(app)
 			if err != nil {
