@@ -1,12 +1,17 @@
 package cmd
 
 import (
+	"bytes"
+	"fmt"
+	"io"
 	"os"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/exec"
-	"github.com/ddev/ddev/pkg/util"
 	asrt "github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -35,8 +40,11 @@ func TestCmdAutostart(t *testing.T) {
 	err = app.Stop(false, false)
 	require.NoError(t, err)
 
+	// Debug output shows where a command stopped if it hangs.
+	t.Setenv("DDEV_DEBUG", "true")
+
 	// ddev exec should auto-start the project
-	out, err := exec.RunHostCommand(DdevBin, "exec", "pwd")
+	out, err := runAutostartCommand(nil, DdevBin, "exec", "pwd")
 	assert.NoError(err, "ddev exec should auto-start stopped project, output=%s", out)
 	assert.Contains(out, "/var/www/html")
 
@@ -44,12 +52,45 @@ func TestCmdAutostart(t *testing.T) {
 	err = app.Stop(false, false)
 	require.NoError(t, err)
 
-	// ddev ssh should auto-start the project; pipe "exit" so the shell exits cleanly
-	bash := util.FindBashPath()
-	out, err = exec.RunHostCommand(bash, "-c", "echo exit | "+DdevBin+" ssh")
+	// ddev ssh should auto-start the project; "exit" on stdin ends the shell.
+	// Running ddev directly, without bash, lets a timeout kill ddev itself.
+	out, err = runAutostartCommand(strings.NewReader("exit\n"), DdevBin, "ssh")
 	assert.NoError(err, "ddev ssh should auto-start stopped project, output=%s", out)
 
 	// Verify the app is running now (auto-start left it running)
 	status, _ := app.SiteStatus()
 	assert.Equal(ddevapp.SiteRunning, status, "app should be running after auto-start by ddev ssh")
+}
+
+// runAutostartCommand runs a command with the given stdin, which may be nil,
+// streams its output to the test log as it happens, and kills it after 10
+// minutes. `ddev ssh` here has hung until the 6h package timeout on OrbStack
+// and WSL2 Docker Desktop, with nothing in the log to show where.
+func runAutostartCommand(stdin io.Reader, name string, args ...string) (string, error) {
+	const timeout = 10 * time.Minute
+	var captured bytes.Buffer
+	c := exec.HostCommand(name, args...)
+	c.Stdin = stdin
+	// One writer for both streams: os/exec then copies them in a single
+	// goroutine, so writes to captured don't race.
+	out := io.MultiWriter(os.Stdout, &captured)
+	c.Stdout = out
+	c.Stderr = out
+	// WaitDelay stops Wait from blocking after the kill if another process
+	// still holds the output pipes.
+	c.WaitDelay = 10 * time.Second
+	if err := c.Start(); err != nil {
+		return "", err
+	}
+	var timedOut atomic.Bool
+	timer := time.AfterFunc(timeout, func() {
+		timedOut.Store(true)
+		_ = c.Process.Kill()
+	})
+	err := c.Wait()
+	timer.Stop()
+	if timedOut.Load() {
+		err = fmt.Errorf("%s %v killed after %v: %v", name, args, timeout, err)
+	}
+	return captured.String(), err
 }

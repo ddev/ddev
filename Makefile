@@ -199,7 +199,7 @@ $(GOTMP)/bin/darwin_arm64/mkcert $(GOTMP)/bin/darwin_amd64/mkcert $(GOTMP)/bin/l
 	mkdir -p $(GOTMP)/bin/$${GOOS}_$${GOARCH} && \
 	$(CURL) --fail -JL -s -S $(DOWNLOAD_RETRY) -o $(GOTMP)/bin/$${GOOS}_$${GOARCH}/mkcert "https://github.com/FiloSottile/mkcert/releases/download/$${MKCERT_VERSION}/mkcert-$${MKCERT_VERSION}-$${GOOS}-$${GOARCH}" && chmod +x $(GOTMP)/bin/$${GOOS}_$${GOARCH}/mkcert
 
-TEST_TIMEOUT=6h
+TEST_TIMEOUT ?= 6h
 BUILD_ARCH = $(shell go env GOARCH)
 
 DDEVNAME=ddev
