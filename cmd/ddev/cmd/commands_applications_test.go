@@ -185,7 +185,20 @@ func TestHostAppSearchDirsWindows(t *testing.T) {
 		programFiles,
 		programFilesX86,
 		filepath.Join(localAppData, "Programs"),
+		localAppData,
 	}, dirs)
+}
+
+// TestResolveHostAppWindowsLocalAppData checks that DBeaver's per-user
+// install in %LOCALAPPDATA%\DBeaver is found.
+func TestResolveHostAppWindowsLocalAppData(t *testing.T) {
+	localAppData := t.TempDir()
+	appPath := filepath.Join(localAppData, "DBeaver", "dbeaver.exe")
+	require.NoError(t, os.MkdirAll(filepath.Dir(appPath), 0755))
+	require.NoError(t, os.WriteFile(appPath, []byte(""), 0644))
+
+	got := resolveHostApp(bundledHostAppDirective(t, "dbeaver"), "windows", false, hostAppEnv{LocalAppData: localAppData})
+	require.Equal(t, appPath, got)
 }
 
 func TestHostAppSearchDirsWSL2(t *testing.T) {

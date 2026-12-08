@@ -65,7 +65,9 @@ func hostAppSearchDirs(goos string, wsl2 bool, env hostAppEnv) []string {
 			}
 		}
 		if env.LocalAppData != "" {
-			dirs = append(dirs, filepath.Join(env.LocalAppData, "Programs"))
+			// Per-user installers use %LOCALAPPDATA%\Programs, but some, such as
+			// DBeaver's, install directly in %LOCALAPPDATA%.
+			dirs = append(dirs, filepath.Join(env.LocalAppData, "Programs"), env.LocalAppData)
 		}
 	}
 	return dirs

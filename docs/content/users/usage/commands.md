@@ -553,7 +553,7 @@ ddev craft up
 
 ## `dbeaver`
 
-Open [DBeaver](https://dbeaver.io/) with the current project’s database (global shell host container command). This command is only available if DDEV finds a DBeaver install in a standard location, including Linux `PATH`, snap, Flatpak exports, Windows `Program Files`, and macOS Applications folders.
+Open [DBeaver](https://dbeaver.io/) with the current project’s database (global shell host container command). This command is only available if DDEV finds a DBeaver install in a standard location, including Linux `PATH`, snap, Flatpak exports, Windows `Program Files` and per-user installs in `%LOCALAPPDATA%`, and macOS Applications folders.
 
 Example:
 
@@ -847,7 +847,7 @@ Open [HeidiSQL](https://www.heidisql.com/) with the current project's database (
 
 Requirements by platform:
 
-* **Windows**: HeidiSQL in `Program Files`, `Program Files (x86)`, or `%LOCALAPPDATA%\Programs`
+* **Windows**: HeidiSQL in `Program Files`, `Program Files (x86)`, `%LOCALAPPDATA%\Programs`, or `%LOCALAPPDATA%`
 * **WSL2**: HeidiSQL in `/mnt/c/Program Files` or on `PATH`
 * **Linux**: HeidiSQL on `PATH`, in `/snap/bin`, or in Flatpak exports
 
