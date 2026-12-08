@@ -16,6 +16,8 @@
       BUILDKIT_PROGRESS: plain
       DOCKER_TYPE: "orbstack"
       GOTESTSUM_JSONFILE_DIR: "test-results"
+      # Longest package runs under 2h here; a hang stops at 3h, not 6h.
+      TEST_TIMEOUT: "3h"
       # /opt/homebrew/etc/buildkite-agent/hooks/environment
       # DOCKERHUB_PULL_USERNAME
       # DOCKERHUB_PULL_PASSWORD
