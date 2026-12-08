@@ -52,7 +52,7 @@ DDEV provides integration with [Drupito](https://drupito.com), a consumer-friend
     | `DRUPITO_ENVIRONMENT` | `any` | the newest backup taken from any Drupito environment |
     | `DRUPITO_INSTANCE_ID` | an instance ID, such as `K7Q2M` | the newest backup of that instance; `DRUPITO_ENVIRONMENT` is ignored when this is passed |
 
-    Backups uploaded with `ddev push` are never chosen.
+    With `any`, the newest backup can be one uploaded with `ddev push`. The other options never choose an uploaded backup.
 
 5. Run [`ddev restart`](../usage/commands.md#restart).
 
@@ -63,7 +63,7 @@ DDEV provides integration with [Drupito](https://drupito.com), a consumer-friend
 ## Usage
 
 * [`ddev pull drupito`](../usage/commands.md#pull) downloads the newest database and files backups selected by `DRUPITO_ENVIRONMENT` or `DRUPITO_INSTANCE_ID`, verifies them, and imports them. To skip either part, use `--skip-files` or `--skip-db`.
-* [`ddev push drupito`](../usage/commands.md#push) pushes the local database and files to Drupito as two separate backups. Nothing on the site changes; to use a pushed backup, import or restore it from the Drupito UI.
+* [`ddev push drupito`](../usage/commands.md#push) pushes the local database and files to Drupito as two separate backups. Nothing on the site changes; to use a pushed backup, import or restore it from the Drupito UI. After both uploads, the command waits while Drupito checks the backups, which can take a few minutes, and fails with the reason if Drupito rejects one. With `--skip-files` it does not wait, so look for the database backup in the site's backups.
 * To use another site, environment or instance without changing your project config, pass `--environment`:
 
     ```bash
@@ -82,7 +82,7 @@ DDEV provides integration with [Drupito](https://drupito.com), a consumer-friend
 
 Drupito's files backups can hold two top-level directories, `public-files/` and `private-files/`. DDEV maps them to the project like this:
 
-* `public-files/` is the project's public files directory, taken from [`upload_dirs`](../configuration/config.md#upload_dirs) (`sites/default/files` for Drupal projects). On push, the `php/`, `css/`, `js/` and `styles/` subdirectories and the top-level `.htaccess` are left out, since Drupal regenerates them.
+* `public-files/` is the project's public files directory, taken from [`upload_dirs`](../configuration/config.md#upload_dirs) (`sites/default/files` for Drupal projects).
 * `private-files/` is included in `ddev push drupito` only when `DRUPITO_PRIVATE_FILES_DIR` names the directory, as a project-relative path in `web_environment` or with `--environment`. Use the same directory your `settings.php` names in `file_private_path`:
 
     ```bash

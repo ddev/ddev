@@ -1,11 +1,20 @@
 package ddevapp_test
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/exec"
@@ -27,6 +36,13 @@ const drupitoTestSite = "ddev_never_delete"
 const drupitoPullTestEnvironment = "live"
 const drupitoPullExpectedTitle = "drupito test node for automated tests [do not rename]"
 const drupitoPullExpectedFile = "2026-12/NEDCAMP.png"
+
+const drupitoAPIURL = "https://app.drupito.com/api/v1/sites/" + drupitoTestSite
+
+// The push waits for Drupito to check each backup but gives up quietly after ten minutes,
+// so the test allows a slow queue some more time.
+const drupitoPushTimeout = 20 * time.Minute
+const drupitoPushPollInterval = 20 * time.Second
 
 // Note that these tests won't run with GitHub actions on a forked PR.
 // This is a security feature, but means that PRs intended to test this
@@ -57,8 +73,8 @@ func TestDrupitoPull(t *testing.T) {
 	requireDrupitoHooksRan(t, app, "pull")
 }
 
-// TestDrupitoPush ensures Drupito accepts a database and a files backup.
-// A push only adds backups to the site, so there is no environment to read back from.
+// TestDrupitoPush ensures a push ends up as a database and a files backup on Drupito.
+// A push only adds backups to the site, so the test downloads them to check their contents.
 func TestDrupitoPush(t *testing.T) {
 	token := os.Getenv("DDEV_DRUPITO_API_TOKEN")
 	if token == "" {
@@ -67,6 +83,7 @@ func TestDrupitoPush(t *testing.T) {
 
 	app, provider := setupDrupitoProject(t, token, "push")
 
+	startTime := time.Now()
 	tval := nodeps.RandomString(10)
 	err := os.WriteFile(filepath.Join(app.GetHostUploadDirFullPath(), tval+".txt"), []byte(tval), 0644)
 	require.NoError(t, err)
@@ -86,6 +103,125 @@ func TestDrupitoPush(t *testing.T) {
 	require.NoError(t, err)
 
 	requireDrupitoHooksRan(t, app, "push")
+
+	requireDrupitoBackup(t, token, "db", startTime, func(data []byte) bool {
+		sql, err := gunzipDrupitoBackup(data)
+		require.NoError(t, err)
+		return bytes.Contains(sql, []byte(t.Name())) && bytes.Contains(sql, []byte(tval))
+	})
+	requireDrupitoBackup(t, token, "files", startTime, func(data []byte) bool {
+		content, found := readDrupitoArchiveFile(t, data, "public-files/"+tval+".txt")
+		return found && content == tval
+	})
+}
+
+type drupitoBackup struct {
+	ID          int    `json:"id"`
+	Status      string `json:"status"`
+	Environment string `json:"environment"`
+	CreatedAt   int64  `json:"created_at"`
+	UploadID    string `json:"upload_id"`
+}
+
+// requireDrupitoBackup waits for a stored upload of the given type whose contents satisfy
+// match. DDEV shows a provider's output only on failure, so the push's upload ID is unknown
+// here and the upload is recognized by its age and contents.
+func requireDrupitoBackup(t *testing.T, token string, backupType string, since time.Time, match func(data []byte) bool) {
+	// created_at comes from Drupito's clock, so allow for some skew.
+	earliest := since.Add(-5 * time.Minute).Unix()
+	checked := map[int]bool{}
+	deadline := time.Now().Add(drupitoPushTimeout)
+
+	for {
+		var list struct {
+			Backups []drupitoBackup `json:"backups"`
+		}
+		drupitoAPIRequest(t, token, http.MethodGet, "/backups?environment=any&status=any&limit=50&type="+backupType, &list)
+
+		for _, backup := range list.Backups {
+			// Uploads that are still pending are looked at again on the next poll.
+			if backup.UploadID == "" || backup.Status != "stored" || backup.CreatedAt < earliest || checked[backup.ID] {
+				continue
+			}
+			require.Equal(t, "external", backup.Environment)
+			checked[backup.ID] = true
+
+			var link struct {
+				Download struct {
+					URL string `json:"url"`
+				} `json:"download"`
+				Sha256 string `json:"sha256"`
+			}
+			drupitoAPIRequest(t, token, http.MethodPost, fmt.Sprintf("/backups/%d/download", backup.ID), &link)
+			data := downloadDrupitoBackup(t, link.Download.URL)
+			sum := sha256.Sum256(data)
+			require.Equal(t, link.Sha256, hex.EncodeToString(sum[:]), "sha256 of downloaded %s backup %d", backupType, backup.ID)
+
+			if match(data) {
+				t.Logf("Found stored %s backup %d (upload %s) after %s", backupType, backup.ID, backup.UploadID, time.Since(since).Round(time.Second))
+				return
+			}
+		}
+
+		require.True(t, time.Now().Before(deadline), "no pushed %s backup with the expected contents appeared on Drupito within %s", backupType, drupitoPushTimeout)
+		time.Sleep(drupitoPushPollInterval)
+	}
+}
+
+// drupitoAPIRequest calls the Drupito API for the test site and decodes the JSON response into result.
+func drupitoAPIRequest(t *testing.T, token string, method string, apiPath string, result any) {
+	req, err := http.NewRequest(method, drupitoAPIURL+apiPath, nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Contains(t, []int{http.StatusOK, http.StatusCreated}, resp.StatusCode, "%s %s returned %s", method, apiPath, string(body))
+	err = json.Unmarshal(body, result)
+	require.NoError(t, err, "%s %s returned %s", method, apiPath, string(body))
+}
+
+func downloadDrupitoBackup(t *testing.T, url string) []byte {
+	resp, err := http.Get(url)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	data, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return data
+}
+
+func gunzipDrupitoBackup(data []byte) ([]byte, error) {
+	reader, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	return io.ReadAll(reader)
+}
+
+// readDrupitoArchiveFile returns the contents of one file in a gzipped tar archive.
+func readDrupitoArchiveFile(t *testing.T, data []byte, name string) (string, bool) {
+	unzipped, err := gunzipDrupitoBackup(data)
+	require.NoError(t, err)
+
+	archive := tar.NewReader(bytes.NewReader(unzipped))
+	for {
+		header, err := archive.Next()
+		if err == io.EOF {
+			return "", false
+		}
+		require.NoError(t, err)
+		if strings.TrimPrefix(header.Name, "./") == name {
+			content, err := io.ReadAll(archive)
+			require.NoError(t, err)
+			return string(content), true
+		}
+	}
 }
 
 // setupDrupitoProject creates an empty Drupal 11 project configured for the Drupito
