@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/exec"
-	"github.com/ddev/ddev/pkg/util"
 	asrt "github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -44,7 +44,7 @@ func TestCmdAutostart(t *testing.T) {
 	t.Setenv("DDEV_DEBUG", "true")
 
 	// ddev exec should auto-start the project
-	out, err := runAutostartCommand(DdevBin, "exec", "pwd")
+	out, err := runAutostartCommand(nil, DdevBin, "exec", "pwd")
 	assert.NoError(err, "ddev exec should auto-start stopped project, output=%s", out)
 	assert.Contains(out, "/var/www/html")
 
@@ -52,9 +52,9 @@ func TestCmdAutostart(t *testing.T) {
 	err = app.Stop(false, false)
 	require.NoError(t, err)
 
-	// ddev ssh should auto-start the project; pipe "exit" so the shell exits cleanly
-	bash := util.FindBashPath()
-	out, err = runAutostartCommand(bash, "-c", "echo exit | "+DdevBin+" ssh")
+	// ddev ssh should auto-start the project; "exit" on stdin ends the shell.
+	// Running ddev directly, without bash, lets a timeout kill ddev itself.
+	out, err = runAutostartCommand(strings.NewReader("exit\n"), DdevBin, "ssh")
 	assert.NoError(err, "ddev ssh should auto-start stopped project, output=%s", out)
 
 	// Verify the app is running now (auto-start left it running)
@@ -62,21 +62,22 @@ func TestCmdAutostart(t *testing.T) {
 	assert.Equal(ddevapp.SiteRunning, status, "app should be running after auto-start by ddev ssh")
 }
 
-// runAutostartCommand runs a command, streaming its output to the test log
-// as it happens, and kills it after 10 minutes. `ddev ssh` here has hung
-// until the 6h package timeout on OrbStack and WSL2 Docker Desktop, with
-// nothing in the log to show where.
-func runAutostartCommand(name string, args ...string) (string, error) {
+// runAutostartCommand runs a command with the given stdin, which may be nil,
+// streams its output to the test log as it happens, and kills it after 10
+// minutes. `ddev ssh` here has hung until the 6h package timeout on OrbStack
+// and WSL2 Docker Desktop, with nothing in the log to show where.
+func runAutostartCommand(stdin io.Reader, name string, args ...string) (string, error) {
 	const timeout = 10 * time.Minute
 	var captured bytes.Buffer
 	c := exec.HostCommand(name, args...)
+	c.Stdin = stdin
 	// One writer for both streams: os/exec then copies them in a single
 	// goroutine, so writes to captured don't race.
 	out := io.MultiWriter(os.Stdout, &captured)
 	c.Stdout = out
 	c.Stderr = out
-	// A grandchild such as `ddev ssh` can keep the output pipes open after
-	// the kill; WaitDelay stops Wait from blocking on them.
+	// WaitDelay stops Wait from blocking after the kill if another process
+	// still holds the output pipes.
 	c.WaitDelay = 10 * time.Second
 	if err := c.Start(); err != nil {
 		return "", err
