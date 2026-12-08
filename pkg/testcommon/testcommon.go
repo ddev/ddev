@@ -247,9 +247,6 @@ func CopyGlobalDdevDir(t *testing.T) string {
 	// Make sure that the original global config directory exists
 	require.DirExists(t, originalGlobalDdevDir)
 	originalGlobalConfig := globalconfig.DdevGlobalConfig
-	// Stop the Mutagen daemon running in the ~/.ddev
-	ddevapp.StopMutagenDaemon("")
-	t.Logf("stopped mutagen daemon %s in MUTAGEN_DATA_DIRECTORY=%s", globalconfig.GetMutagenPath(), globalconfig.GetMutagenDataDirectory())
 	// Set $DDEV_XDG_CONFIG_HOME for tests (works on all platforms)
 	t.Setenv("DDEV_XDG_CONFIG_HOME", tmpXdgConfigHomeDir)
 	// Make sure that the global config directory is set to $DDEV_XDG_CONFIG_HOME/ddev
@@ -281,6 +278,7 @@ func CopyGlobalDdevDir(t *testing.T) string {
 	}
 	// globalconfig.GetMutagenDataDirectory sets MUTAGEN_DATA_DIRECTORY
 	_ = globalconfig.GetMutagenDataDirectory()
+	require.NotEqual(t, globalconfig.GetHomeMutagenDataDirectory(), globalconfig.GetMutagenDataDirectory())
 	// Start mutagen daemon if it's enabled
 	if globalconfig.DdevGlobalConfig.IsMutagenEnabled() {
 		ddevapp.StartMutagenDaemon()
@@ -294,9 +292,13 @@ func CopyGlobalDdevDir(t *testing.T) string {
 
 // ResetGlobalDdevDir removes temporary $DDEV_XDG_CONFIG_HOME directory
 func ResetGlobalDdevDir(t *testing.T, tmpXdgConfigHomeDir string) {
-	// Stop the Mutagen daemon running
+	// Stop the temporary global directory's own Mutagen daemon
 	ddevapp.StopMutagenDaemon("")
 	t.Logf("stopped mutagen daemon '%s' with MUTAGEN_DATA_DIRECTORY=%s", globalconfig.GetMutagenPath(), globalconfig.GetMutagenDataDirectory())
+	// A long temporary path puts the data directory in the user cache directory
+	if globalconfig.GetMutagenDataDirectory() != globalconfig.GetHomeMutagenDataDirectory() {
+		_ = os.RemoveAll(globalconfig.GetMutagenDataDirectory())
+	}
 	// After the $DDEV_XDG_CONFIG_HOME directory is removed,
 	// globalconfig.GetGlobalDdevDir() should point to ~/.ddev
 	t.Setenv("DDEV_XDG_CONFIG_HOME", "")

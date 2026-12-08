@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -626,4 +627,39 @@ func TestReadProjectListUnparseable(t *testing.T) {
 
 	require.NoError(t, globalconfig.ReadProjectList())
 	require.NotNil(t, globalconfig.DdevProjectList)
+}
+
+// TestMutagenDataDirectory checks that only a global directory other than
+// ~/.ddev and ~/.config/ddev gets its own Mutagen data directory.
+func TestMutagenDataDirectory(t *testing.T) {
+	t.Setenv("MUTAGEN_DATA_DIRECTORY", "")
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+	homeDataDir := filepath.Join(home, ".ddev_mutagen_data_directory")
+	require.Equal(t, homeDataDir, globalconfig.GetHomeMutagenDataDirectory())
+
+	t.Setenv("DDEV_XDG_CONFIG_HOME", "")
+	require.Equal(t, homeDataDir, globalconfig.GetMutagenDataDirectory())
+	require.Equal(t, homeDataDir, os.Getenv("MUTAGEN_DATA_DIRECTORY"))
+
+	t.Setenv("DDEV_XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	require.Equal(t, homeDataDir, globalconfig.GetMutagenDataDirectory())
+	require.Equal(t, homeDataDir, globalconfig.MutagenDataDirectoryFor(filepath.Join(home, ".ddev")))
+
+	xdg := testcommon.CreateTmpDir(t.Name())
+	t.Cleanup(func() { _ = os.RemoveAll(xdg) })
+	t.Setenv("DDEV_XDG_CONFIG_HOME", xdg)
+	require.Equal(t, filepath.Join(xdg, "ddev", "mutagen_data"), globalconfig.GetMutagenDataDirectory())
+	require.Equal(t, filepath.Join(xdg, "ddev", "mutagen_data"), os.Getenv("MUTAGEN_DATA_DIRECTORY"))
+
+	// A Unix socket path over about 104 characters fails
+	deep := filepath.Join(xdg, strings.Repeat("d", 120), "ddev")
+	deepDataDir := globalconfig.MutagenDataDirectoryFor(deep)
+	if nodeps.IsWindows() {
+		require.Equal(t, filepath.Join(deep, "mutagen_data"), deepDataDir)
+	} else {
+		require.Less(t, len(filepath.Join(deepDataDir, "daemon", "daemon.sock")), 104)
+		require.Equal(t, deepDataDir, globalconfig.MutagenDataDirectoryFor(deep))
+		require.NotEqual(t, deepDataDir, globalconfig.MutagenDataDirectoryFor(deep+"2"))
+	}
 }

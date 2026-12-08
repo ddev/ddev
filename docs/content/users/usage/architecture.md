@@ -191,6 +191,8 @@ Again, these files are mostly regenerated on every `ddev start` so it’s best t
 !!!tip "`.ddev_mutagen_data_directory`"
     DDEV uses a global `$HOME/.ddev_mutagen_data_directory` for storing [Mutagen](../install/performance.md#mutagen) sync data.
 
+    A global configuration directory set with `$DDEV_XDG_CONFIG_HOME`, other than `$HOME/.ddev` or `$HOME/.config/ddev`, has its own Mutagen daemon, which keeps its data in `$DDEV_XDG_CONFIG_HOME/ddev/mutagen_data`. If that path is too long for the daemon’s socket, the data goes to a short directory under the user cache directory, `ddev-mutagen/<hash>`. Removing such a global configuration directory removes its Mutagen data, so stop its projects first: a running project can have changes made in the container that have not synced yet. When a project’s sync session is held by another global configuration directory’s daemon, `ddev start` brings it up to date and moves it, without copying the project again. The daemon in use is recorded in the project’s `.ddev/mutagen/.daemon.json`.
+
 ## Container Architecture
 
 It’s easiest to think of DDEV as a set of little networked computers (Docker containers) that are in a different network from your workstation but still reachable from it.

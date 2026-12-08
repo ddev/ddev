@@ -7,7 +7,7 @@ A DDEV installation consists of:
 * The self-contained `ddev` binary.
 * Each project’s `.ddev` directory.
 * The global `$HOME/.ddev` directory where various global items are stored. (This directory can be [moved](./architecture.md#global-files) to another location.)
-* The global `$HOME/.ddev_mutagen_data_directory` directory where Mutagen sync data may be stored.
+* The global `$HOME/.ddev_mutagen_data_directory` directory where Mutagen sync data may be stored. A global configuration directory set with `$DDEV_XDG_CONFIG_HOME` may keep its own in `$DDEV_XDG_CONFIG_HOME/ddev/mutagen_data`.
 * The associated Docker images, containers and volumes DDEV created.
 * Any entries in `/etc/hosts`.
 
