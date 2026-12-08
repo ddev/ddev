@@ -70,8 +70,11 @@ func runAutostartCommand(name string, args ...string) (string, error) {
 	const timeout = 10 * time.Minute
 	var captured bytes.Buffer
 	c := exec.HostCommand(name, args...)
-	c.Stdout = io.MultiWriter(os.Stdout, &captured)
-	c.Stderr = io.MultiWriter(os.Stderr, &captured)
+	// One writer for both streams: os/exec then copies them in a single
+	// goroutine, so writes to captured don't race.
+	out := io.MultiWriter(os.Stdout, &captured)
+	c.Stdout = out
+	c.Stderr = out
 	// A grandchild such as `ddev ssh` can keep the output pipes open after
 	// the kill; WaitDelay stops Wait from blocking on them.
 	c.WaitDelay = 10 * time.Second
