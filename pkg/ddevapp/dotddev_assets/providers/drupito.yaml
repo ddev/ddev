@@ -6,14 +6,14 @@
 #
 # Setup:
 #
-# 1. Create an API token at https://app.drupito.com/manage/api-tokens and add it to your
-#    global DDEV configuration (or to .ddev/config.local.yaml, which is gitignored):
-#    `ddev config global --web-environment-add="DRUPITO_API_TOKEN=drupito_xxxxxxxx"`
+# 1. Create an API token at https://app.drupito.com/manage/api-tokens and add it to the
+#    project's .ddev/.env.web.local, which is gitignored:
+#    `ddev dotenv set .ddev/.env.web.local --drupito-api-token=drupito_xxxxxxxx`
 # 2. Add the site's machine name to the project:
-#    `ddev config --web-environment-add="DRUPITO_SITE=your_site"`
+#    `ddev dotenv set .ddev/.env.web --drupito-site=your_site`
 # 3. `ddev restart`, then `ddev pull drupito` or `ddev push drupito`.
 #
-# Optional variables (web_environment, or one-off with --environment="VAR=value"):
+# Optional variables (.ddev/.env.web, or one-off with --environment="VAR=value"):
 #   DRUPITO_ENVIRONMENT   `live` (default), `next` (i.e. staging) or `any`: which backups `ddev pull` chooses
 #   DRUPITO_INSTANCE_ID   pull the newest backup of one instance instead, e.g. K7Q2M
 #   DRUPITO_PRIVATE_FILES_DIR  private files directory, project-relative, e.g. private
@@ -29,8 +29,8 @@ auth_command:
     # set -x   # You can enable bash debugging output by uncommenting
     set -eu -o pipefail
     # ${VAR:+set} keeps the token itself out of `set -x` traces.
-    [ -n "${DRUPITO_API_TOKEN:+set}" ] || { echo "DRUPITO_API_TOKEN is not set. Create an API token at https://app.drupito.com/manage/api-tokens, then run: ddev config global --web-environment-add=\"DRUPITO_API_TOKEN=yourtoken\" and ddev restart" >&2; exit 1; }
-    [ -n "${DRUPITO_SITE:-}" ] || { echo "DRUPITO_SITE is not set. Run: ddev config --web-environment-add=\"DRUPITO_SITE=your_site\" and ddev restart, or use --environment=DRUPITO_SITE=your_site" >&2; exit 1; }
+    [ -n "${DRUPITO_API_TOKEN:+set}" ] || { echo "DRUPITO_API_TOKEN is not set. Create an API token at https://app.drupito.com/manage/api-tokens, then run: ddev dotenv set .ddev/.env.web.local --drupito-api-token=yourtoken and ddev restart" >&2; exit 1; }
+    [ -n "${DRUPITO_SITE:-}" ] || { echo "DRUPITO_SITE is not set. Run: ddev dotenv set .ddev/.env.web --drupito-site=your_site and ddev restart, or use --environment=DRUPITO_SITE=your_site" >&2; exit 1; }
     printf '%s' "$DRUPITO_SITE" | grep -Eq '^[a-z0-9][a-z0-9_-]{0,62}$' || { echo "DRUPITO_SITE is not a valid site name: $DRUPITO_SITE" >&2; exit 1; }
     env="${DRUPITO_ENVIRONMENT:-live}"
     case "$env" in live|next|any) ;; *) echo "DRUPITO_ENVIRONMENT must be live, next (i.e. staging) or any: $env" >&2; exit 1 ;; esac
