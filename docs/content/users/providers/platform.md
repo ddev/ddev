@@ -12,25 +12,17 @@ DDEV’s Upsun Fixed integration pulls databases and files from an existing Upsu
 You need to obtain and configure an API token first. This is only needed once.
 
 1. Login to the Upsun Dashboard and go to *Account* → *API Tokens*. Create an API token DDEV can use.
-2. Add the API token to the `web_environment` section in your global DDEV configuration at `$HOME/.ddev/global_config.yaml` (see [global configuration directory](../usage/architecture.md#global-files)):
-
-    ```yaml
-    web_environment:
-        - PLATFORMSH_CLI_TOKEN=abcdeyourtoken
-    ```
-
-    You can also do this with:
+2. Put the API token in the global `$HOME/.ddev/.env.web.local` file (see [global env files](../configuration/environment-variables.md#global-env-files)). It is outside every project, and `$HOME/.ddev/.gitignore` ignores it:
 
     ```bash
-    ddev config global --web-environment-add="PLATFORMSH_CLI_TOKEN=abcdeyourtoken"`
+    ddev dotenv global set .ddev/.env.web.local --platformsh-cli-token=abcdeyourtoken
     ```
 
     !!!tip "What if I have more than one API token?"
-        To use multiple API tokens for different projects, add them to your per-project configuration using the [`.ddev/config.local.yaml`](../configuration/config.md#environmental-overrides) file instead. This file is gitignored by default.
+        To use a different token for one project, put it in the project’s `.ddev/.env.web.local` file. This file is gitignored, and it overrides the global file:
 
-        ```yaml
-        web_environment:
-            - PLATFORMSH_CLI_TOKEN=abcdeyourtoken
+        ```bash
+        ddev dotenv set .ddev/.env.web.local --platformsh-cli-token=abcdeyourtoken
         ```
 
 ## Upsun Fixed/Platform.sh Per-Project Configuration
@@ -44,21 +36,11 @@ You need to obtain and configure an API token first. This is only needed once.
         * If your local Git branch name corresponds to the Platform.sh environment name, DDEV will derive `PLATFORM_ENVIRONMENT` from the current Git branch.
         * In typical setups where both `.platform/local/project.yaml` and a matching Git branch exist, you do not need to set `PLATFORM_PROJECT` or `PLATFORM_ENVIRONMENT` manually.
 
-    * Manual configuration (only if automatic derivation is not suitable):
+    * Manual configuration (only if automatic derivation is not suitable): put the values in the project’s `.ddev/.env.web` file. It holds no secret, so you can commit it and share it with your team:
 
-        * Either in `.ddev/config.yaml` or a `.ddev/config.*.yaml` file:
-
-            ```yaml
-            web_environment:
-                - PLATFORM_PROJECT=abc12def34567
-                - PLATFORM_ENVIRONMENT=main
-            ```
-
-        * Or with a command from your terminal:
-
-            ```bash
-            ddev config --web-environment-add="PLATFORM_PROJECT=abc12def34567,PLATFORM_ENVIRONMENT=main"
-            ```
+        ```bash
+        ddev dotenv set .ddev/.env.web --platform-project=abc12def34567 --platform-environment=main
+        ```
 
     For more information about how to set environment variables for containers and services see [Environment Variables](../configuration/environment-variables.md).
 
@@ -68,21 +50,11 @@ You need to obtain and configure an API token first. This is only needed once.
 
 ### Managing Multiple Apps
 
-If your environment contains more than one app, add `PLATFORM_APP` variable to your project:
+If your environment contains more than one app, add the `PLATFORM_APP` variable to the project’s `.ddev/.env.web` file:
 
-* Either in `.ddev/config.yaml` or a `.ddev/config.*.yaml` file:
-
-    ```yaml
-    web_environment:
-        - ...
-        - PLATFORM_APP=app
-    ```
-
-* Or with a command from your terminal:
-
-    ```bash
-    ddev config --web-environment-add="PLATFORM_APP=app"
-    ```
+```bash
+ddev dotenv set .ddev/.env.web --platform-app=app
+```
 
 ### Managing Multiple Databases
 
@@ -93,7 +65,7 @@ If your project has multiple databases, they’ll all be pulled into DDEV with t
 You can designate the primary database using the `PLATFORM_PRIMARY_RELATIONSHIP` environment variable:
 
 ```bash
-ddev config --web-environment-add="PLATFORM_PRIMARY_RELATIONSHIP=main"
+ddev dotenv set .ddev/.env.web --platform-primary-relationship=main
 ```
 
 You can also do the same thing by running `ddev pull platform` and using the `--environment` flag:

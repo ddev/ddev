@@ -27,9 +27,25 @@ Each provider recipe is a YAML file that can have whatever name you want. The ex
 
 We know you’ll find improvements to these examples and will have lots to contribute for other hosting providers, and we look forward to your contributions as pull requests here or as new add-ons.
 
+## Where to Put Provider Credentials and Settings
+
+The provider recipes read their settings from environment variables in the `web` container. Put them in [env files](../configuration/environment-variables.md) according to what they hold:
+
+| What | Where | Example |
+| -- | -- | -- |
+| An API token or other secret you use in every project | `$HOME/.ddev/.env.web.local`, outside every project and gitignored | `ddev dotenv global set .ddev/.env.web.local --upsun-cli-token=abcdeyourtoken` |
+| A secret for one project only | `.ddev/.env.web.local`, gitignored, overrides the global file | `ddev dotenv set .ddev/.env.web.local --upsun-cli-token=abcdeyourtoken` |
+| A project or environment name, which the team can share | `.ddev/.env.web`, committed with the project | `ddev dotenv set .ddev/.env.web --platform-project=abc12def34567` |
+
+[`ddev dotenv set`](../usage/commands.md#dotenv-set) and [`ddev dotenv global set`](../usage/commands.md#dotenv-global-set) create the file if needed and change only the keys you name. Each flag becomes a variable name in uppercase, with `-` changed to `_`, so `--upsun-cli-token=abc` writes `UPSUN_CLI_TOKEN="abc"`. To check a value, run `ddev dotenv get .ddev/.env.web --platform-project`, or `ddev dotenv global get .ddev/.env.web.local --upsun-cli-token` for the global file.
+
+Run [`ddev restart`](../usage/commands.md#restart) after you change an env file. Older instructions put these variables in [`web_environment`](../configuration/config.md#web_environment) in `.ddev/config.yaml` or `$HOME/.ddev/global_config.yaml`. That still works, but `.ddev/config.yaml` is usually committed, so it is the wrong place for a token. If a variable is in both places, the env file wins.
+
+## Provider Recipe Format
+
 Each provider recipe is a file named `<provider>.yaml` and consists of several mostly-optional stanzas:
 
-- `environment_variables`: Environment variables will be created in the web container for each of these during pull or push operations. They’re used to provide context (project ID, environment name, etc.) for each of the other stanzas. This stanza is not used in more recent hosting integrations, since providing the environment variables in `config.yaml` or via `ddev pull xxx --environment=VARIABLE=value` is preferred.
+- `environment_variables`: Environment variables will be created in the web container for each of these during pull or push operations. They’re used to provide context (project ID, environment name, etc.) for each of the other stanzas. This stanza is not used in more recent hosting integrations, since providing the environment variables in `.ddev/.env.web` or via `ddev pull xxx --environment=VARIABLE=value` is preferred.
 - `db_pull_command`: A script that determines how DDEV should obtain a database. Its job is to create a gzipped database dump in `/var/www/html/.ddev/.downloads/db.sql.gz`. This is optional; if nothing has to be done to obtain the database dump, this step can be omitted.
 - `db_import_command`: (optional) A script that imports the downloaded database. This is for advanced usages like multiple databases. The default behavior only imports a single database into the `db` database. The [localfile example](https://github.com/ddev/ddev/blob/main/pkg/ddevapp/dotddev_assets/providers/localfile.yaml.example) uses this technique.
 - `files_pull_command`: A script that determines how DDEV can get user-generated files from upstream. Its job is to copy the files from upstream to `/var/www/html/.ddev/.downloads/files`. If nothing has to be done to obtain the files, this step can run `true`.
