@@ -1787,6 +1787,8 @@ func (app *DdevApp) start(o StartOptions) error {
 				return fmt.Errorf("unable to create new Mutagen Docker volume %s: %v", GetMutagenVolumeName(app), err)
 			}
 		}
+	} else if err = endLeftoverMutagenSession(app); err != nil {
+		util.Warning("Unable to terminate Mutagen sync session '%s': %v", MutagenSyncName(app.Name), err)
 	}
 
 	volumesNeeded := []string{"ddev-global-cache"}
@@ -3826,6 +3828,8 @@ func (app *DdevApp) Stop(removeData bool, createSnapshot bool) error {
 		if err != nil {
 			util.Warning("Unable to SyncAndPauseMutagenSession: %v", err)
 		}
+	} else if err = endLeftoverMutagenSession(app); err != nil {
+		util.Warning("Unable to terminate Mutagen sync session '%s': %v", MutagenSyncName(app.Name), err)
 	}
 
 	// Remove the merged traefik config yaml files on stop, but don't delete certs
