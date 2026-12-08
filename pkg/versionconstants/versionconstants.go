@@ -106,7 +106,7 @@ var SSHAuthTagBranch = "v1.25.6"
 var XhguiImage = "ddev/ddev-xhgui"
 
 // XhguiTag is xhgui tag
-var XhguiTag = "f60920c61f" // 20261207_rfay_xhgui_0_25-f60920c61f
+var XhguiTag = "28dab1bd8f" // 20261207_rfay_xhgui_0_25-28dab1bd8f
 
 // XhguiTagBranch is the branch XhguiTag's content was built from.
 var XhguiTagBranch = "20261207_rfay_xhgui_0_25"
