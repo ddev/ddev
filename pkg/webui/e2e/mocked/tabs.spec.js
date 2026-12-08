@@ -104,7 +104,9 @@ test('installs, updates and removes add-ons', async ({ page, backend }) => {
   // A running project uses the change after a restart, which a failed job
   // does not need.
   backend.endJob(backend.jobs[2].id, 'exit status 1');
-  await expect(page.locator('.toast').last()).toContainText('failed');
+  // The earlier jobs' toasts can come after this one: the browser learns of
+  // a job's end only once it reads that job's stream.
+  await expect(page.locator('.toast', { hasText: 'failed' })).toHaveCount(1);
   const restart = page.locator('.toast', { hasText: 'Restart d11' });
   await expect(restart).toHaveCount(2);
   await restart.first().getByRole('button', { name: 'Restart' }).click();
