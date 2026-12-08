@@ -2,12 +2,12 @@
 
 #ddev-generated
 # Support for TablePlus, https://tableplus.com/
-# This command is available on macOS and WSL2 if TablePlus is installed in the default location.
+# This command is available on macOS and WSL2 if TablePlus is installed in a standard location.
 ## Description: Run tableplus with current project database
 ## Usage: tableplus
 ## Example: "ddev tableplus"
 ## OSTypes: darwin,wsl2
-## HostBinaryExists: /Applications/TablePlus.app,/Applications/Setapp/TablePlus.app,/mnt/c/Program Files/TablePlus/TablePlus.exe
+## HostApp: TablePlus.app,TablePlus/TablePlus.exe
 
 if [ "${DDEV_PROJECT_STATUS}" != "running" ] && [ -z "$no_recursion" ]; then
   echo "Project ${DDEV_PROJECT} is not running, starting it"
@@ -30,15 +30,11 @@ query="${driver}://db:db@127.0.0.1:${DDEV_HOST_DB_PORT}/db?Enviroment=local&Name
 
 case $OSTYPE in
   "linux"*)
-    "/mnt/c/Program Files/TablePlus/TablePlus.exe" $query >/dev/null &
+    "$DDEV_HOST_APP" "$query" >/dev/null &
     ;;
   "darwin"*)
     set -eu -o pipefail
-    if [ -d "/Applications/Setapp/TablePlus.app" ]; then
-        open "$query" -a "/Applications/Setapp/TablePlus.app/Contents/MacOS/TablePlus"
-    else
-        open "$query" -a "/Applications/TablePlus.app/Contents/MacOS/TablePlus"
-    fi
+    open "$query" -a "$DDEV_HOST_APP"
     ;;
   *)
     echo "OS type '$OSTYPE' not identified, known types: linux*, darwin*, win*, msys*, cygwin."

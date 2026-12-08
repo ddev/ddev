@@ -21,7 +21,7 @@ The [`ddev mysql`](../usage/commands.md#mysql) runs the `mysql` client inside th
 
 ## Host Commands
 
-To provide host commands, place a Bash script in `.ddev/commands/host`. For example, a PhpStorm launcher to make the `ddev phpstorm` command might go in `.ddev/commands/host/phpstorm` with these contents. The `OSTypes` and `HostBinaryExists` annotations are optional, but are useful to prevent the command from showing up if it's not useful to the user.
+To provide host commands, place a Bash script in `.ddev/commands/host`. For example, a PhpStorm launcher to make the `ddev phpstorm` command might go in `.ddev/commands/host/phpstorm` with these contents. The `OSTypes` and `HostApp` annotations are optional, but are useful to prevent the command from showing up if it's not useful to the user.
 
 ```bash
 #!/usr/bin/env bash
@@ -30,10 +30,10 @@ To provide host commands, place a Bash script in `.ddev/commands/host`. For exam
 ## Usage: phpstorm
 ## Example: "ddev phpstorm"
 ## OSTypes: darwin
-## HostBinaryExists: "/Applications/PhpStorm.app"
+## HostApp: PhpStorm
 
 # Example is macOS-specific, but easy to adapt to any OS
-open -a PhpStorm.app ${DDEV_APPROOT}
+open -a "$DDEV_HOST_APP" "${DDEV_APPROOT}"
 ```
 
 ## Container Commands
@@ -282,9 +282,40 @@ Usage: `## OSTypes: <list-of-os-types>`
 
 Example: `## OSTypes: darwin,linux`
 
+### `HostApp` Annotation (Host Commands Only)
+
+Use `HostApp` when a host command needs a GUI app or launchable program. DDEV finds the app in standard locations and makes the path available as `$DDEV_HOST_APP`.
+
+Usage: `## HostApp: <name>[,<name>...]`
+
+Example: `## HostApp: Sequel Ace.app`
+
+List multiple names when an app has several install names. DDEV checks them in order and uses the first match.
+
+Example: `## HostApp: DBeaver,DBeaverLite,DBeaverEE,DBeaverUltimate,dbeaver,dbeaver-ce,dbeaver-le,dbeaver-ue,dbeaver-ee,io.dbeaver.DBeaverCommunity,DBeaver/dbeaver.exe,DBeaverLite/dbeaver.exe,DBeaverUltimate/dbeaver.exe,DBeaverEE/dbeaver.exe`
+
+| OS | Locations |
+| --- | --- |
+| macOS | `~/Applications`, `/Applications`, `/Applications/Setapp`, `/Network/Applications` |
+| Linux | `PATH`, `/snap/bin`, `/var/lib/flatpak/exports/bin`, `~/.local/share/flatpak/exports/bin` |
+| Windows | `Program Files`, `Program Files (x86)`, `%LOCALAPPDATA%\Programs`, `%LOCALAPPDATA%` |
+| WSL2 | The Linux locations, then `/mnt/c/Program Files`, `/mnt/c/Program Files (x86)` |
+
+On macOS a plain name also matches `<name>.app`. On Windows it also matches `<name>.exe`. A name with a slash is treated as a relative executable path, such as `DBeaver/dbeaver.exe`. Absolute paths and paths starting with `~` are ignored, so use `HostBinaryExists` for those. The first match is exported as `$DDEV_HOST_APP`; on native Windows it is converted to Git Bash form. The match must be a regular file, except for a macOS `.app` bundle, which must be a directory. On Linux and WSL2 the file must be executable, except for a WSL2 `.exe`.
+
+#### Assumptions and limitations
+
+* Apps installed in arbitrary folders are not found.
+* WSL2 per-user Windows installs under `AppData\Local\Programs` are not searched.
+* Native Windows does not search `PATH`, and WSL2 skips Windows `PATH` entries, so apps installed only through Scoop are not found.
+* The bundled `dbeaver` command supports `DBeaver`, `DBeaverLite`, `DBeaverEE`, `DBeaverUltimate`, `dbeaver`, `dbeaver-ce`, `dbeaver-le`, `dbeaver-ue`, `dbeaver-ee`, and the Linux Flatpak ID `io.dbeaver.DBeaverCommunity`.
+* Users run one command, such as `ddev dbeaver`; they do not choose the installed variant.
+
 ### `HostBinaryExists` Annotation (Host Commands Only)
 
 If your host command should only run if a particular file exists, add the `HostBinaryExists` annotation.
+
+`HostBinaryExists` is still supported and works independently of `HostApp`.
 
 Usage: `## HostBinaryExists: <path/to/file>`
 

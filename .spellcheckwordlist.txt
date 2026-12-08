@@ -483,6 +483,7 @@ kool
 lando
 lastpass
 launch
+launchable
 launchctl
 letsencrypt
 lf
