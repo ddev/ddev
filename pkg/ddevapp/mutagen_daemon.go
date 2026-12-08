@@ -12,6 +12,7 @@ import (
 	"github.com/ddev/ddev/pkg/exec"
 	"github.com/ddev/ddev/pkg/fileutil"
 	"github.com/ddev/ddev/pkg/globalconfig"
+	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/util"
 )
 
@@ -145,7 +146,8 @@ func recordMutagenDaemon(app *DdevApp) {
 		_ = os.Remove(path)
 		return
 	}
-	content, _ := json.Marshal(current)
+	// The signature lets CreateGitIgnore() keep the file ignored
+	content, _ := json.Marshal(map[string]any{nodeps.DdevFileSignature: true, "data_directory": current.DataDirectory})
 	if existing, err := os.ReadFile(path); err == nil && string(existing) == string(content) {
 		return
 	}
