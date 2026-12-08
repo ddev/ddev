@@ -135,7 +135,7 @@ The global files work the same way, so `$HOME/.ddev/.env.web.local` is a reasona
 The [`web_environment`](config.md#web_environment) setting predates the env files above and only reaches the `web` container. It lives in `.ddev/config.yaml` or any `.ddev/config.*.yaml` for a project, and in `$HOME/.ddev/global_config.yaml` for every project.
 
 !!!warning "Keep secrets out of `web_environment`"
-    `.ddev/config.yaml` is usually committed, so an API token in its `web_environment` ends up in Git. Put a token in [`$HOME/.ddev/.env.web`](#global-env-files) or `.ddev/.env.web.local` instead, as described in [Secrets](#secrets).
+    `.ddev/config.yaml` is usually committed, so an API token in its `web_environment` ends up in Git. Put a token in [`$HOME/.ddev/.env.web.local`](#global-env-files) or `.ddev/.env.web.local` instead, as described in [Secrets](#secrets).
 
 For example:
 

@@ -7,10 +7,10 @@ DDEV has built-in [Blackfire](https://www.blackfire.io/) integration for profili
 1. Create a [Blackfire](https://www.blackfire.io/) account. (Free Blackfire accounts are no longer available; see [Blackfire pricing](https://www.blackfire.io/pricing/).)
 2. Install the Chrome or Firefox [browser plugin](https://blackfire.io/docs/profiling-cookbooks/profiling-http-via-browser).
 3. From Blackfire’s control panel, get the Server ID, Server Token, Client ID, and Client Token from your Account → Credentials or environment.
-4. Put the credentials in the global `$HOME/.ddev/.env.web` file (see [global env files](../configuration/environment-variables.md#global-env-files)). It is outside every project, so it is never committed:
+4. Put the credentials in the global `$HOME/.ddev/.env.web.local` file (see [global env files](../configuration/environment-variables.md#global-env-files)). It is outside every project, and `$HOME/.ddev/.gitignore` ignores it:
 
     ```bash
-    ddev dotenv global set .ddev/.env.web --blackfire-server-id=<id> --blackfire-server-token=<token> --blackfire-client-id=<id> --blackfire-client-token=<token>
+    ddev dotenv global set .ddev/.env.web.local --blackfire-server-id=<id> --blackfire-server-token=<token> --blackfire-client-id=<id> --blackfire-client-token=<token>
     ```
 
     To use different credentials for one project, run the same command as `ddev dotenv set .ddev/.env.web.local ...` in that project. This file is gitignored, and it overrides the global file.
@@ -23,10 +23,10 @@ DDEV has built-in [Blackfire](https://www.blackfire.io/) integration for profili
 
 The Blackfire CLI is built into the web container, so you don’t need to install it yourself.
 
-1. Set the `BLACKFIRE_SERVER_ID`, `BLACKFIRE_SERVER_TOKEN`, `BLACKFIRE_CLIENT_ID`, and `BLACKFIRE_CLIENT_TOKEN` environment variables in `$HOME/.ddev/.env.web`, as in step 4 above:
+1. Set the `BLACKFIRE_SERVER_ID`, `BLACKFIRE_SERVER_TOKEN`, `BLACKFIRE_CLIENT_ID`, and `BLACKFIRE_CLIENT_TOKEN` environment variables in `$HOME/.ddev/.env.web.local`, as in step 4 above:
 
     ```bash
-    ddev dotenv global set .ddev/.env.web --blackfire-server-id=<id> --blackfire-server-token=<token> --blackfire-client-id=<id> --blackfire-client-token=<token>
+    ddev dotenv global set .ddev/.env.web.local --blackfire-server-id=<id> --blackfire-server-token=<token> --blackfire-client-id=<id> --blackfire-client-token=<token>
     ```
 
 2. [`ddev start`](../usage/commands.md#start).

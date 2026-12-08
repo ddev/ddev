@@ -33,11 +33,11 @@ The provider recipes read their settings from environment variables in the `web`
 
 | What | Where | Example |
 | -- | -- | -- |
-| An API token or other secret you use in every project | `$HOME/.ddev/.env.web`, outside every project, so it is never committed | `ddev dotenv global set .ddev/.env.web --upsun-cli-token=abcdeyourtoken` |
+| An API token or other secret you use in every project | `$HOME/.ddev/.env.web.local`, outside every project and gitignored | `ddev dotenv global set .ddev/.env.web.local --upsun-cli-token=abcdeyourtoken` |
 | A secret for one project only | `.ddev/.env.web.local`, gitignored, overrides the global file | `ddev dotenv set .ddev/.env.web.local --upsun-cli-token=abcdeyourtoken` |
 | A project or environment name, which the team can share | `.ddev/.env.web`, committed with the project | `ddev dotenv set .ddev/.env.web --platform-project=abc12def34567` |
 
-[`ddev dotenv set`](../usage/commands.md#dotenv-set) and [`ddev dotenv global set`](../usage/commands.md#dotenv-global-set) create the file if needed and change only the keys you name. Each flag becomes a variable name in uppercase, with `-` changed to `_`, so `--upsun-cli-token=abc` writes `UPSUN_CLI_TOKEN="abc"`. To check a value, run `ddev dotenv get .ddev/.env.web --platform-project`, or `ddev dotenv global get .ddev/.env.web --upsun-cli-token` for the global file.
+[`ddev dotenv set`](../usage/commands.md#dotenv-set) and [`ddev dotenv global set`](../usage/commands.md#dotenv-global-set) create the file if needed and change only the keys you name. Each flag becomes a variable name in uppercase, with `-` changed to `_`, so `--upsun-cli-token=abc` writes `UPSUN_CLI_TOKEN="abc"`. To check a value, run `ddev dotenv get .ddev/.env.web --platform-project`, or `ddev dotenv global get .ddev/.env.web.local --upsun-cli-token` for the global file.
 
 Run [`ddev restart`](../usage/commands.md#restart) after you change an env file. Older instructions put these variables in [`web_environment`](../configuration/config.md#web_environment) in `.ddev/config.yaml` or `$HOME/.ddev/global_config.yaml`. That still works, but `.ddev/config.yaml` is usually committed, so it is the wrong place for a token. If a variable is in both places, the env file wins.
 

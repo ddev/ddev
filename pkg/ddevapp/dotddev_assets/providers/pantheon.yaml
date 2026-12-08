@@ -5,8 +5,8 @@
 #
 # 1. Get your Pantheon.io machine token:
 #    a. Login to your Pantheon Dashboard, and [Generate a Machine Token](https://pantheon.io/docs/machine-tokens/) for ddev to use.
-#    b. Put the token in the global ~/.ddev/.env.web file, which is outside every project, so it is never committed:
-#    `ddev dotenv global set .ddev/.env.web --terminus-machine-token=abcdeyourtoken`
+#    b. Put the token in the global ~/.ddev/.env.web.local file, which is outside every project and gitignored:
+#    `ddev dotenv global set .ddev/.env.web.local --terminus-machine-token=abcdeyourtoken`
 #
 #    To use a different token for one project, put it in the project's .ddev/.env.web.local file,
 #    which is gitignored and overrides the global file:
@@ -53,7 +53,7 @@ info_command:
 auth_command:
   command: |
     set -eu -o pipefail
-    if [ -z "${TERMINUS_MACHINE_TOKEN:-}" ]; then echo "Please set TERMINUS_MACHINE_TOKEN, for example with 'ddev dotenv global set .ddev/.env.web --terminus-machine-token=xxx' and 'ddev restart'" && exit 1; fi
+    if [ -z "${TERMINUS_MACHINE_TOKEN:-}" ]; then echo "Please set TERMINUS_MACHINE_TOKEN, for example with 'ddev dotenv global set .ddev/.env.web.local --terminus-machine-token=xxx' and 'ddev restart'" && exit 1; fi
     # Support both new (DDEV_PANTHEON_*) and legacy (PANTHEON_*) variable names
     # Prefer DDEV_PANTHEON_* if set, otherwise fall back to PANTHEON_*
     if [ -n "${PANTHEON_SITE:-}" ] && [ -z "${DDEV_PANTHEON_SITE:-}" ]; then

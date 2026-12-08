@@ -12,10 +12,10 @@ DDEV’s Upsun Fixed integration pulls databases and files from an existing Upsu
 You need to obtain and configure an API token first. This is only needed once.
 
 1. Login to the Upsun Dashboard and go to *Account* → *API Tokens*. Create an API token DDEV can use.
-2. Put the API token in the global `$HOME/.ddev/.env.web` file (see [global env files](../configuration/environment-variables.md#global-env-files)). It is outside every project, so it is never committed:
+2. Put the API token in the global `$HOME/.ddev/.env.web.local` file (see [global env files](../configuration/environment-variables.md#global-env-files)). It is outside every project, and `$HOME/.ddev/.gitignore` ignores it:
 
     ```bash
-    ddev dotenv global set .ddev/.env.web --platformsh-cli-token=abcdeyourtoken
+    ddev dotenv global set .ddev/.env.web.local --platformsh-cli-token=abcdeyourtoken
     ```
 
     !!!tip "What if I have more than one API token?"

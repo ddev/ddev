@@ -19,8 +19,8 @@
 # 1. Check out the site from Upsun and then configure it with `ddev config`. You'll want to use `ddev start` and make sure the basic functionality is working.
 # 2. Obtain and configure an API token.
 #    a. Login to the Upsun Dashboard and go to My Profile->API Tokens to create an API token for DDEV to use.
-#    b. Put the token in the global ~/.ddev/.env.web file, which is outside every project, so it is never committed:
-#    `ddev dotenv global set .ddev/.env.web --upsun-cli-token=abcdeyourtoken`
+#    b. Put the token in the global ~/.ddev/.env.web.local file, which is outside every project and gitignored:
+#    `ddev dotenv global set .ddev/.env.web.local --upsun-cli-token=abcdeyourtoken`
 #
 #    To use a different token for one project, put it in the project's .ddev/.env.web.local file,
 #    which is gitignored and overrides the global file:

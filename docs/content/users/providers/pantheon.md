@@ -13,10 +13,10 @@ If you have DDEV installed, and have an active Pantheon account with an active s
 
 1. Get your Pantheon machine token:
     1. Log in to your Pantheon Dashboard and [Generate a Machine Token](https://pantheon.io/docs/machine-tokens/) for DDEV to use.
-    2. Put the token in the global `$HOME/.ddev/.env.web` file (see [global env files](../configuration/environment-variables.md#global-env-files)). It is outside every project, so it is never committed:
+    2. Put the token in the global `$HOME/.ddev/.env.web.local` file (see [global env files](../configuration/environment-variables.md#global-env-files)). It is outside every project, and `$HOME/.ddev/.gitignore` ignores it:
 
         ```bash
-        ddev dotenv global set .ddev/.env.web --terminus-machine-token=abcdeyourtoken
+        ddev dotenv global set .ddev/.env.web.local --terminus-machine-token=abcdeyourtoken
         ```
 
     !!!tip "What if I have more than one API token?"

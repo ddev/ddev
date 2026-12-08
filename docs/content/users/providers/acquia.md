@@ -9,10 +9,10 @@ DDEV’s Acquia integration pulls database and files from an existing project in
 1. Get your Acquia API token from *Account Settings* → *API Tokens*.
 2. Make sure you’ve added your SSH key to your Acquia account in *Account Settings* → *SSH Keys*.
 3. Run [`ddev auth ssh`](../usage/commands.md#auth-ssh). (Typically once per DDEV session, not every pull.)
-4. Put the API key and secret in the global `$HOME/.ddev/.env.web` file (see [global env files](../configuration/environment-variables.md#global-env-files)). It is outside every project, so it is never committed:
+4. Put the API key and secret in the global `$HOME/.ddev/.env.web.local` file (see [global env files](../configuration/environment-variables.md#global-env-files)). It is outside every project, and `$HOME/.ddev/.gitignore` ignores it:
 
     ```bash
-    ddev dotenv global set .ddev/.env.web --acquia-api-key=xxxxxxxx --acquia-api-secret=xxxxx
+    ddev dotenv global set .ddev/.env.web.local --acquia-api-key=xxxxxxxx --acquia-api-secret=xxxxx
     ```
 
     !!!tip "What if I have more than one API key?"

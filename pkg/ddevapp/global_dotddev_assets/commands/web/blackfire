@@ -11,7 +11,7 @@
 function enable {
   if [ -z ${BLACKFIRE_SERVER_ID} ] || [ -z ${BLACKFIRE_SERVER_TOKEN} ]; then
     echo "BLACKFIRE_SERVER_ID and BLACKFIRE_SERVER_TOKEN environment variables must be set" >&2
-    echo "For example, run 'ddev dotenv global set .ddev/.env.web --blackfire-server-id=<id> --blackfire-server-token=<token>' and 'ddev restart'" >&2
+    echo "For example, run 'ddev dotenv global set .ddev/.env.web.local --blackfire-server-id=<id> --blackfire-server-token=<token>' and 'ddev restart'" >&2
     exit 1
   fi
   phpenmod blackfire

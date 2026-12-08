@@ -6,9 +6,9 @@
 # 1. Get your Acquia API token from your Account Settings->API Tokens.
 # 2. Make sure your ssh key is authorized on your Acquia account at Account Settings->SSH Keys
 # 3. `ddev auth ssh` (this typically needs only be done once per ddev session, not every pull).
-# 4. Put the API key and secret in the global ~/.ddev/.env.web file, which is outside every project,
-#    so it is never committed:
-#    `ddev dotenv global set .ddev/.env.web --acquia-api-key=xxxxxxxx --acquia-api-secret=xxxxx`
+# 4. Put the API key and secret in the global ~/.ddev/.env.web.local file, which is outside every project
+#    and gitignored:
+#    `ddev dotenv global set .ddev/.env.web.local --acquia-api-key=xxxxxxxx --acquia-api-secret=xxxxx`
 #
 #    To use a different API key for one project, put it in the project's .ddev/.env.web.local file,
 #    which is gitignored and overrides the global file:
@@ -37,7 +37,7 @@ info_command:
 auth_command:
   command: |
     set -eu -o pipefail
-    if [ -z "${ACQUIA_API_KEY:-}" ] || [ -z "${ACQUIA_API_SECRET:-}" ]; then echo "Please set ACQUIA_API_KEY and ACQUIA_API_SECRET, for example with 'ddev dotenv global set .ddev/.env.web --acquia-api-key=xxx --acquia-api-secret=xxx' and 'ddev restart'" && exit 1; fi
+    if [ -z "${ACQUIA_API_KEY:-}" ] || [ -z "${ACQUIA_API_SECRET:-}" ]; then echo "Please set ACQUIA_API_KEY and ACQUIA_API_SECRET, for example with 'ddev dotenv global set .ddev/.env.web.local --acquia-api-key=xxx --acquia-api-secret=xxx' and 'ddev restart'" && exit 1; fi
     if [ -z "${ACQUIA_ENVIRONMENT_ID:-}" ] ; then echo "Please set ACQUIA_ENVIRONMENT_ID in .ddev/.env.web or with '--environment=ACQUIA_ENVIRONMENT_ID=xxx'" && exit 1; fi
     ssh-add -l >/dev/null || ( echo "Please 'ddev auth ssh' before running this command." && exit 1 )
     acli -n auth:login -n --key="${ACQUIA_API_KEY}" --secret="${ACQUIA_API_SECRET}"
