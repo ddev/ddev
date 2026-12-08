@@ -6,7 +6,7 @@ ddev/ddev-xhgui is used in [DDEV](https://github.com/ddev/ddev)'s xhgui integrat
 
 ### Features
 
-This is just a slight modification of the upstream xhgui/xhgui image.
+This is just a slight modification of the upstream [ghcr.io/perftools/xhgui](https://github.com/perftools/xhgui) image.
 
 ## Instructions
 
