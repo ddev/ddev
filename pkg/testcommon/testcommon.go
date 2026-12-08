@@ -292,6 +292,15 @@ func CopyGlobalDdevDir(t *testing.T) string {
 
 // ResetGlobalDdevDir removes temporary $DDEV_XDG_CONFIG_HOME directory
 func ResetGlobalDdevDir(t *testing.T, tmpXdgConfigHomeDir string) {
+	// Projects started here keep running, but their Mutagen sync ends with this daemon
+	var mutagenProjects []string
+	if apps, err := ddevapp.GetProjects(true); err == nil {
+		for _, app := range apps {
+			if app.IsMutagenEnabled() {
+				mutagenProjects = append(mutagenProjects, app.Name)
+			}
+		}
+	}
 	// Stop the temporary global directory's own Mutagen daemon
 	ddevapp.StopMutagenDaemon("")
 	t.Logf("stopped mutagen daemon '%s' with MUTAGEN_DATA_DIRECTORY=%s", globalconfig.GetMutagenPath(), globalconfig.GetMutagenDataDirectory())
@@ -319,6 +328,20 @@ func ResetGlobalDdevDir(t *testing.T, tmpXdgConfigHomeDir string) {
 		t.Logf("started mutagen daemon '%s' with MUTAGEN_DATA_DIRECTORY=%s", globalconfig.GetMutagenPath(), globalconfig.GetMutagenDataDirectory())
 		// Make sure that $MUTAGEN_DATA_DIRECTORY is set to the correct directory
 		require.Equal(t, os.Getenv("MUTAGEN_DATA_DIRECTORY"), globalconfig.GetMutagenDataDirectory())
+	}
+
+	// Sync those that ~/.ddev knows again, so later tests find them as before
+	for _, name := range mutagenProjects {
+		info := globalconfig.GetProject(name)
+		if info == nil {
+			continue
+		}
+		app, err := ddevapp.NewApp(info.AppRoot, true)
+		if err == nil && app.IsMutagenEnabled() {
+			t.Logf("restarting %s to sync it with MUTAGEN_DATA_DIRECTORY=%s", name, globalconfig.GetMutagenDataDirectory())
+			err = app.Start()
+		}
+		require.NoError(t, err, "unable to restart project %s", name)
 	}
 }
 

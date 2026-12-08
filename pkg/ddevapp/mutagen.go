@@ -136,7 +136,16 @@ func syncAndPauseMutagenSession(app *DdevApp) error {
 	projStatus, _ := app.SiteStatus()
 
 	if !MutagenSyncExists(app) {
-		return nil
+		_, err := withOtherMutagenSession(app, func(other *mutagenDaemon) error {
+			if projStatus == SiteRunning {
+				if _, err := other.run("sync", "flush", syncName); err != nil {
+					util.Warning("Unable to flush Mutagen sync session '%s' in %s: %v", syncName, other.DataDirectory, err)
+				}
+			}
+			_, err := other.run("sync", "pause", syncName)
+			return err
+		})
+		return err
 	}
 
 	mutagenStatus, shortResult, longResult, err := app.MutagenStatus()
@@ -695,7 +704,14 @@ func (app *DdevApp) mutagenSyncFlush() error {
 	}
 	syncName := MutagenSyncName(app.Name)
 	if !MutagenSyncExists(app) {
-		return fmt.Errorf("mutagen sync session '%s' does not exist", syncName)
+		found, err := withOtherMutagenSession(app, func(other *mutagenDaemon) error {
+			_, err := other.run("sync", "flush", syncName)
+			return err
+		})
+		if found {
+			return err
+		}
+		return fmt.Errorf("mutagen sync session '%s' does not exist in %s; if the project was started with another DDEV global configuration directory, run 'ddev restart'", syncName, globalconfig.GetMutagenDataDirectory())
 	}
 	if status, shortResult, session, err := app.MutagenStatus(); err == nil {
 		util.Verbose("Mutagen sync %s status='%s', shortResult='%v', session='%v', err='%v'", syncName, status, shortResult, session, err)
