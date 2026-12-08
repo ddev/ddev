@@ -5,27 +5,15 @@
 #
 # 1. Get your Pantheon.io machine token:
 #    a. Login to your Pantheon Dashboard, and [Generate a Machine Token](https://pantheon.io/docs/machine-tokens/) for ddev to use.
-#    b. Add the API token to the `web_environment` section in your global ddev configuration at ~/.ddev/global_config.yaml:
-#    ```yaml
-#    web_environment:
-#        - TERMINUS_MACHINE_TOKEN=abcdeyourtoken
-#    ```
-#    You can also do this with `ddev config global --web-environment-add="TERMINUS_MACHINE_TOKEN=abcdeyourtoken"`.
+#    b. Put the token in the global ~/.ddev/.env.web file, which is outside every project, so it is never committed:
+#    `ddev dotenv global set .ddev/.env.web --terminus-machine-token=abcdeyourtoken`
 #
-#    To use multiple API tokens for different projects, add them to your per-project configuration
-#    using the .ddev/config.local.yaml file instead. This file is gitignored by default.
-#    ```yaml
-#    web_environment:
-#        - TERMINUS_MACHINE_TOKEN=abcdeyourtoken
-#    ```
+#    To use a different token for one project, put it in the project's .ddev/.env.web.local file,
+#    which is gitignored and overrides the global file:
+#    `ddev dotenv set .ddev/.env.web.local --terminus-machine-token=abcdeyourtoken`
 #
-# 2. Add DDEV_PANTHEON_SITE and DDEV_PANTHEON_ENVIRONMENT variables to your project `.ddev/config.yaml`:
-#    ```yaml
-#    web_environment:
-#        - DDEV_PANTHEON_SITE=your-project
-#        - DDEV_PANTHEON_ENVIRONMENT=dev
-#    ```
-#    You can also do this with `ddev config --web-environment-add="DDEV_PANTHEON_SITE=your-project,DDEV_PANTHEON_ENVIRONMENT=dev"`.
+# 2. Put DDEV_PANTHEON_SITE and DDEV_PANTHEON_ENVIRONMENT in the project's .ddev/.env.web file, which you can commit:
+#    `ddev dotenv set .ddev/.env.web --ddev-pantheon-site=your-project --ddev-pantheon-environment=dev`
 #
 #    You can usually use the site name, but in some environments you may need the site uuid,
 #    which is the long 3rd component of your site dashboard URL. So if the site dashboard is at
@@ -52,7 +40,7 @@
 # 8. Optionally use `ddev push pantheon` to push local files and database to Pantheon. Note that `ddev push` is a command that can potentially damage your production site, so this is not recommended.
 #
 # To use existing backups instead of generating fresh database dumps (faster), add:
-# `DDEV_USE_PANTHEON_BACKUP=true` to your web_environment or use
+# `DDEV_USE_PANTHEON_BACKUP=true` to .ddev/.env.web or use
 # `ddev pull pantheon --environment=DDEV_USE_PANTHEON_BACKUP=true`
 
 # Debugging: Use `ddev exec terminus auth:whoami` to see what terminus knows about
@@ -65,7 +53,7 @@ info_command:
 auth_command:
   command: |
     set -eu -o pipefail
-    if [ -z "${TERMINUS_MACHINE_TOKEN:-}" ]; then echo "Please make sure you have set TERMINUS_MACHINE_TOKEN in ~/.ddev/global_config.yaml" && exit 1; fi
+    if [ -z "${TERMINUS_MACHINE_TOKEN:-}" ]; then echo "Please set TERMINUS_MACHINE_TOKEN, for example with 'ddev dotenv global set .ddev/.env.web --terminus-machine-token=xxx' and 'ddev restart'" && exit 1; fi
     # Support both new (DDEV_PANTHEON_*) and legacy (PANTHEON_*) variable names
     # Prefer DDEV_PANTHEON_* if set, otherwise fall back to PANTHEON_*
     if [ -n "${PANTHEON_SITE:-}" ] && [ -z "${DDEV_PANTHEON_SITE:-}" ]; then
@@ -76,8 +64,8 @@ auth_command:
       echo "Warning: PANTHEON_ENVIRONMENT is deprecated and conflicts with Pantheon's own environment variables. Please use DDEV_PANTHEON_ENVIRONMENT instead." >&2
       DDEV_PANTHEON_ENVIRONMENT="${PANTHEON_ENVIRONMENT}"
     fi
-    if [ -z "${DDEV_PANTHEON_SITE:-}" ]; then echo "Please make sure you have set DDEV_PANTHEON_SITE via config.yaml or with '--environment=DDEV_PANTHEON_SITE=xxx'" && exit 1; fi
-    if [ -z "${DDEV_PANTHEON_ENVIRONMENT:-}" ]; then echo "Please make sure you have set DDEV_PANTHEON_ENVIRONMENT via config.yaml or with '--environment=DDEV_PANTHEON_ENVIRONMENT=xxx'" && exit 1; fi
+    if [ -z "${DDEV_PANTHEON_SITE:-}" ]; then echo "Please make sure you have set DDEV_PANTHEON_SITE in .ddev/.env.web or with '--environment=DDEV_PANTHEON_SITE=xxx'" && exit 1; fi
+    if [ -z "${DDEV_PANTHEON_ENVIRONMENT:-}" ]; then echo "Please make sure you have set DDEV_PANTHEON_ENVIRONMENT in .ddev/.env.web or with '--environment=DDEV_PANTHEON_ENVIRONMENT=xxx'" && exit 1; fi
     terminus auth:login --machine-token="${TERMINUS_MACHINE_TOKEN}" || ( echo "terminus auth login failed, check your TERMINUS_MACHINE_TOKEN" && exit 1 )
     terminus aliases 2>/dev/null
 

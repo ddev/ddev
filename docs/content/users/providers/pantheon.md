@@ -13,19 +13,17 @@ If you have DDEV installed, and have an active Pantheon account with an active s
 
 1. Get your Pantheon machine token:
     1. Log in to your Pantheon Dashboard and [Generate a Machine Token](https://pantheon.io/docs/machine-tokens/) for DDEV to use.
-    2. Add the API token to the `web_environment` section in your global DDEV configuration at `$HOME/.ddev/global_config.yaml` (see [global configuration directory](../usage/architecture.md#global-files)).
+    2. Put the token in the global `$HOME/.ddev/.env.web` file (see [global env files](../configuration/environment-variables.md#global-env-files)). It is outside every project, so it is never committed:
 
-        ```yaml
-        web_environment:
-            - TERMINUS_MACHINE_TOKEN=abcdeyourtoken
+        ```bash
+        ddev dotenv global set .ddev/.env.web --terminus-machine-token=abcdeyourtoken
         ```
 
     !!!tip "What if I have more than one API token?"
-        To use multiple API tokens for different projects, add them to your per-project configuration using the [`.ddev/config.local.yaml`](../configuration/config.md#environmental-overrides) file instead. This file is gitignored by default.
+        To use a different token for one project, put it in the project’s `.ddev/.env.web.local` file. This file is gitignored, and it overrides the global file:
 
-        ```yaml
-        web_environment:
-            - TERMINUS_MACHINE_TOKEN=abcdeyourtoken
+        ```bash
+        ddev dotenv set .ddev/.env.web.local --terminus-machine-token=abcdeyourtoken
         ```
 
 2. Choose a Pantheon site and environment you want to use with DDEV. You can usually use the site name, but in some environments you may need the site ID, which is the long third component of your site dashboard URL. So if the site dashboard is at `https://dashboard.pantheon.io/sites/009a2cda-2c22-4eee-8f9d-96f017321555#dev/`, the site ID is `009a2cda-2c22-4eee-8f9d-96f017321555`.
@@ -36,15 +34,11 @@ If you have DDEV installed, and have an active Pantheon account with an active s
 
 5. Configure the local checkout for DDEV using [`ddev config`](../usage/commands.md#config).
 
-6. Add `DDEV_PANTHEON_SITE` and `DDEV_PANTHEON_ENVIRONMENT` variables to your project `.ddev/config.yaml`:
+6. Put `DDEV_PANTHEON_SITE` and `DDEV_PANTHEON_ENVIRONMENT` in the project’s `.ddev/.env.web` file. It holds no secret, so you can commit it and share it with your team:
 
-    ```yaml
-    web_environment:
-        - DDEV_PANTHEON_SITE=your-project
-        - DDEV_PANTHEON_ENVIRONMENT=dev
+    ```bash
+    ddev dotenv set .ddev/.env.web --ddev-pantheon-site=your-project --ddev-pantheon-environment=dev
     ```
-
-    You can also do this with `ddev config --web-environment-add="DDEV_PANTHEON_SITE=your-project,DDEV_PANTHEON_ENVIRONMENT=dev"`.
 
     You can usually use the site name, but in some environments you may need the site ID, which is the long third component of your site dashboard URL. So if the site dashboard is at `https://dashboard.pantheon.io/sites/009a2cda-2c22-4eee-8f9d-96f017321555#dev/`, the site ID is `009a2cda-2c22-4eee-8f9d-96f017321555`.
 
@@ -63,10 +57,8 @@ By default, `ddev pull pantheon` generates a fresh database dump, which ensures 
 
 To use existing backups, set `DDEV_USE_PANTHEON_BACKUP=true`:
 
-```yaml
-# In .ddev/config.yaml
-web_environment:
-    - DDEV_USE_PANTHEON_BACKUP=true
+```bash
+ddev dotenv set .ddev/.env.web --ddev-use-pantheon-backup=true
 ```
 
 Or use it for a one-time pull:

@@ -5,18 +5,10 @@ DDEV provides integration with [Lagoon](https://lagoon.sh/), allowing users to q
 ## Lagoon Per-Project Configuration
 
 1. Check out the Lagoon project and configure it by running [`ddev config`](../usage/commands.md#config). You’ll want to run [`ddev start`](../usage/commands.md#start) and make sure the basic functionality is working.
-2. Add `LAGOON_PROJECT` and `LAGOON_ENVIRONMENT` variables to your project using `'web_environment'` in its YAML configuration or a `.ddev/.env` file. For example:
-
-    ```yaml
-    web_environment:
-        - LAGOON_PROJECT=your-project
-        - LAGOON_ENVIRONMENT=main
-    ```
-
-    You can also do this with:
+2. Put `LAGOON_PROJECT` and `LAGOON_ENVIRONMENT` in the project’s `.ddev/.env.web` file. It holds no secret, so you can commit it and share it with your team:
 
     ```bash
-    ddev config --web-environment-add="LAGOON_PROJECT=your-project,LAGOON_ENVIRONMENT=main"
+    ddev dotenv set .ddev/.env.web --lagoon-project=your-project --lagoon-environment=main
     ```
 
 3. Syncing is done via [`lagoon-sync`](https://github.com/uselagoon/lagoon-sync) which must be configured in your `.lagoon.yml` or `.lagoon-sync.yml`, see the [DDEV example `.lagoon.yml`](https://github.com/ddev/test-amazeeio-lagoon/blob/main/.lagoon.yml#L27-L37).

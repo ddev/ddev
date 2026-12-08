@@ -4,13 +4,8 @@
 # To use this configuration,
 
 # 1. Check out the project and then configure it with 'ddev config'. You'll want to use 'ddev start' and make sure the basic functionality is working.
-# 2. Add LAGOON_PROJECT and LAGOON_ENVIRONMENT variables to your project in 'web_environment' or a '.ddev/.env'
-#    ```yaml
-#    web_environment:
-#        - LAGOON_PROJECT=your-project
-#        - LAGOON_ENVIRONMENT=main
-#    ```
-#    You can also do this with `ddev config --web-environment-add="LAGOON_PROJECT=your-project,LAGOON_ENVIRONMENT=main"`.
+# 2. Put LAGOON_PROJECT and LAGOON_ENVIRONMENT in the project's .ddev/.env.web file, which you can commit:
+#    `ddev dotenv set .ddev/.env.web --lagoon-project=your-project --lagoon-environment=main`
 # 3. Syncing is done via lagoon-sync which must be configured in your .lagoon.yml or .lagoon-sync.yml,
 #    see the DDEV example .lagoon.yml at https://github.com/ddev/test-amazeeio-lagoon/blob/main/.lagoon.yml#L27-L37
 # 4. Configure an SSH key for your Lagoon user https://docs.lagoon.sh/using-lagoon-advanced/ssh/
@@ -31,8 +26,8 @@ auth_command:
   command: |
     set -eu -o pipefail
     ssh-add -l >/dev/null || ( echo "Please 'ddev auth ssh' before running this command." && exit 1 )
-    if [ -z "${LAGOON_PROJECT:-}" ]; then echo "Please make sure you have set the LAGOON_PROJECT environment variable in your 'web_environment' or .ddev/.env." && exit 1; fi
-    if [ -z "${LAGOON_ENVIRONMENT}" ]; then echo "Please make sure you have set the LAGOON_ENVIRONMENT environment variable in your 'web_environment' or .ddev/.env." && exit 1; fi
+    if [ -z "${LAGOON_PROJECT:-}" ]; then echo "Please make sure you have set the LAGOON_PROJECT environment variable in .ddev/.env.web, for example with 'ddev dotenv set .ddev/.env.web --lagoon-project=your-project' and 'ddev restart'." && exit 1; fi
+    if [ -z "${LAGOON_ENVIRONMENT}" ]; then echo "Please make sure you have set the LAGOON_ENVIRONMENT environment variable in .ddev/.env.web, for example with 'ddev dotenv set .ddev/.env.web --lagoon-environment=main' and 'ddev restart'." && exit 1; fi
     # Defensive fix for missing known_hosts, see odd output in
     # https://github.com/uselagoon/lagoon-sync/issues/135
     # https://github.com/uselagoon/lagoon-cli/pull/488
