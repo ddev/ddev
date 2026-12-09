@@ -111,6 +111,15 @@ func readEventually(t *testing.T, path string) string {
 	return string(content)
 }
 
+// skipLinuxExecutableBitOnWindows skips tests that resolve with goos "linux",
+// which requires the executable bit that Windows files don't have
+func skipLinuxExecutableBitOnWindows(t *testing.T) {
+	t.Helper()
+	if nodeps.IsWindows() {
+		t.Skip("Linux HostApp resolution needs Unix executable bits, which Windows files don't have")
+	}
+}
+
 func createCurrentPlatformHostApp(t *testing.T) (string, string) {
 	t.Helper()
 
@@ -251,6 +260,7 @@ func TestResolveHostAppSetapp(t *testing.T) {
 }
 
 func TestResolveHostAppUsesFirstMatchingCandidate(t *testing.T) {
+	skipLinuxExecutableBitOnWindows(t)
 	bin := t.TempDir()
 	first := filepath.Join(bin, "dbeaver")
 	second := filepath.Join(bin, "dbeaver-ce")
@@ -262,6 +272,7 @@ func TestResolveHostAppUsesFirstMatchingCandidate(t *testing.T) {
 }
 
 func TestResolveHostAppLinuxPath(t *testing.T) {
+	skipLinuxExecutableBitOnWindows(t)
 	bin := t.TempDir()
 	nonExecutable := filepath.Join(bin, "dbeaver-ce")
 	executable := filepath.Join(bin, "dbeaver")
@@ -299,6 +310,7 @@ func TestResolveHostAppWSL2RelativeExecutable(t *testing.T) {
 }
 
 func TestResolveHostAppWSL2Path(t *testing.T) {
+	skipLinuxExecutableBitOnWindows(t)
 	bin := t.TempDir()
 	appPath := filepath.Join(bin, "dbeaver")
 	require.NoError(t, os.WriteFile(appPath, []byte("#!/bin/sh\n"), 0755))
