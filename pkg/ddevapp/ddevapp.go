@@ -1642,6 +1642,10 @@ func (app *DdevApp) start(o StartOptions) error {
 
 	RunUpgradeCheck()
 
+	if nodeps.IsDevcontainer() {
+		app.warnLocalhostRouteConflict()
+	}
+
 	if _, err := dockerutil.DownloadDockerBuildxIfNeeded(); err != nil {
 		return err
 	}
@@ -3258,30 +3262,11 @@ func (app *DdevApp) DockerEnv() map[string]string {
 		util.WarningOnce("Warning: containers will run as root. This could be a security risk on Linux.")
 	}
 
-	// For Codespaces/Devcontainer
-	// * provide default host-side port bindings, assuming only one project running,
-	//   but if more than one project, can override with normal config.yaml settings.
-	// Codespaces stumbles if not on a "standard" port like port 80
+	// A devcontainer normally holds one project, whose web ports go through
+	// ddev-router; give its database a predictable port to forward.
 	if nodeps.IsDevcontainer() {
-		if app.HostWebserverPort == "" {
-			app.HostWebserverPort = "80"
-		}
-	}
-	if nodeps.IsDevcontainer() {
-		if app.HostWebserverPort == "" {
-			app.HostWebserverPort = "8080"
-		}
-		if app.HostHTTPSPort == "" {
-			app.HostHTTPSPort = "8443"
-		}
 		if app.HostDBPort == "" {
 			app.HostDBPort = "3306"
-		}
-		if app.HostMailpitPort == "" {
-			app.HostMailpitPort = "8027"
-		}
-		if app.HostXHGuiPort == "" {
-			app.HostXHGuiPort = nodeps.DdevDefaultXHGuiHTTPPort
 		}
 		app.BindAllInterfaces = true
 	}
@@ -3418,8 +3403,8 @@ func (app *DdevApp) DockerEnv() map[string]string {
 	// For the github_token build secret
 	envVars["DDEV_BUILD_GITHUB_TOKEN"], _ = github.GetGitHubToken()
 
-	if len(app.AdditionalHostnames) > 0 || len(app.AdditionalFQDNs) > 0 {
-		envVars["DDEV_HOSTNAME"] = strings.Join(app.GetHostnames(), ",")
+	if hostnames := app.GetHostnames(); len(hostnames) > 1 {
+		envVars["DDEV_HOSTNAME"] = strings.Join(hostnames, ",")
 	}
 
 	// Only set values if they don't already exist in env.
@@ -4027,15 +4012,6 @@ func (app *DdevApp) GetHTTPSURL() string {
 
 // GetAllURLs returns an array of all the URLs for the project
 func (app *DdevApp) GetAllURLs() (httpURLs []string, httpsURLs []string, allURLs []string) {
-	if nodeps.IsCodespaces() {
-		codespaceName := os.Getenv("CODESPACE_NAME")
-		previewDomain := os.Getenv("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN")
-		if codespaceName != "" && previewDomain != "" {
-			url := fmt.Sprintf("https://%s-%s.%s", codespaceName, app.HostWebserverPort, previewDomain)
-			httpsURLs = append(httpsURLs, netutil.NormalizeURL(url))
-		}
-	}
-
 	// Get configured URLs
 	for _, name := range app.GetHostnames() {
 		httpPort := app.GetPrimaryRouterHTTPPort()
@@ -4067,6 +4043,12 @@ func (app *DdevApp) GetAllURLs() (httpURLs []string, httpsURLs []string, allURLs
 
 // GetPrimaryURL returns the primary URL that can be used, https or http
 func (app *DdevApp) GetPrimaryURL() string {
+	// In Codespaces, DDEV_PRIMARY_URL is the URL a browser uses.
+	if nodeps.IsCodespaces() {
+		if u := app.GetPrimaryExternalURL(); u != "" {
+			return u
+		}
+	}
 	httpURLs, httpsURLs, _ := app.GetAllURLs()
 	urlList := httpsURLs
 	// If no mkcert trusted https, use the httpURLs instead

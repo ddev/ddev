@@ -19,8 +19,13 @@
         "ghcr.io/edouard-lopez/devcontainer-features/bats:0": {}
     },
 
-    // Use 'forwardPorts' to make a list of ports inside the container available locally.
-    // "forwardPorts": [],
+    // The router ports of the test project's web server, Mailpit and XHGui.
+    "forwardPorts": [80, 8025, 8143],
+    "portsAttributes": {
+        "80": { "label": "web" },
+        "8025": { "label": "Mailpit" },
+        "8143": { "label": "XHGui" }
+    },
 
     // A set of name-value pairs that sets or overrides environment variables for the container.
     "containerEnv": {
