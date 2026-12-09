@@ -63,6 +63,11 @@ jobs:
   pull-push-providers:
     needs: determine-test-eligibility
     if: github.event_name != 'workflow_dispatch' && needs.determine-test-eligibility.outputs.should_skip != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.owner.login == github.repository_owner)
+    # The push tests write to shared remote sites, such as Acquia's ddevdemo.test,
+    # so only one run at a time across all branches may use them.
+    concurrency:
+      group: pull-push-providers-shared-remote
+      cancel-in-progress: false
     uses: ./.github/workflows/test-reusable.yml
     secrets: inherit
     with:
@@ -73,6 +78,9 @@ jobs:
   pull-push-providers-custom:
     needs: determine-test-eligibility
     if: github.event_name == 'workflow_dispatch' && needs.determine-test-eligibility.outputs.should_skip != 'true'
+    concurrency:
+      group: pull-push-providers-shared-remote
+      cancel-in-progress: false
     uses: ./.github/workflows/test-reusable.yml
     secrets: inherit
     with:
