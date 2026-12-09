@@ -8,14 +8,18 @@ DDEV provides integration with [Drupito](https://drupito.com), a consumer-friend
 
 1. Log in to Drupito and create an API token [app.drupito.com/manage/api-tokens](https://app.drupito.com/manage/api-tokens).
 
-2. Add the token to the project's `.ddev/.env.web.local` file, which is gitignored, so the token never lands in the project's Git repository:
+2. Add the token to the global [`$HOME/.ddev/.env.web.local`](../configuration/environment-variables.md#global-env-files) file, which is outside every project and gitignored:
 
     ```bash
-    ddev dotenv set .ddev/.env.web.local --drupito-api-token=drupito_xxxxxxxx
+    ddev dotenv global set .ddev/.env.web.local --drupito-api-token=drupito_xxxxxxxx
     ```
 
-    !!!tip "One token for every project"
-        To use the same token in all your projects, add it to the [global configuration directory](../usage/architecture.md#global-files) instead, with `ddev dotenv global set .ddev/.env.web.local --drupito-api-token=drupito_xxxxxxxx`.
+    !!!tip "Use a different token for one project"
+        Put the token in the project's `.ddev/.env.web.local` file, which is gitignored and overrides the global file:
+
+        ```bash
+        ddev dotenv set .ddev/.env.web.local --drupito-api-token=drupito_xxxxxxxx
+        ```
 
 3. Add the site's machine name as `DRUPITO_SITE` to the project's `.ddev/.env.web` file, which you can commit to share with your team:
 

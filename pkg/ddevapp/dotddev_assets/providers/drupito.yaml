@@ -7,8 +7,14 @@
 # Setup:
 #
 # 1. Create an API token at https://app.drupito.com/manage/api-tokens and add it to the
-#    project's .ddev/.env.web.local, which is gitignored:
+#    global ~/.ddev/.env.web.local file, which is outside every project and gitignored:
+#    `ddev dotenv global set .ddev/.env.web.local --drupito-api-token=drupito_xxxxxxxx`
+#    See https://docs.ddev.com/en/stable/users/configuration/environment-variables/#global-env-files
+#
+#    To use a different token for one project, put it in the project's .ddev/.env.web.local file,
+#    which is gitignored and overrides the global file:
 #    `ddev dotenv set .ddev/.env.web.local --drupito-api-token=drupito_xxxxxxxx`
+#
 # 2. Add the site's machine name to the project:
 #    `ddev dotenv set .ddev/.env.web --drupito-site=your_site`
 # 3. `ddev restart`, then `ddev pull drupito` or `ddev push drupito`.
