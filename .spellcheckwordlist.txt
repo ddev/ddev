@@ -361,6 +361,7 @@ description
 detailed
 dev
 devcontainer
+devcontainers
 development
 dir
 directory
