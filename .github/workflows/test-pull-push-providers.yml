@@ -68,6 +68,7 @@ jobs:
     concurrency:
       group: pull-push-providers-shared-remote
       cancel-in-progress: false
+      queue: max
     uses: ./.github/workflows/test-reusable.yml
     secrets: inherit
     with:
@@ -81,6 +82,7 @@ jobs:
     concurrency:
       group: pull-push-providers-shared-remote
       cancel-in-progress: false
+      queue: max
     uses: ./.github/workflows/test-reusable.yml
     secrets: inherit
     with:
