@@ -69,10 +69,13 @@ jobs:
           if [ ! -d "$PERF_PROJECT_DIR/web/core" ]; then
             cd "$PERF_PROJECT_DIR"
             ddev config --project-type=drupal11 --docroot=web --project-name=ddev-perf-drupal11
+            # Same as perf.sh: leave nodejs_version out so it follows the default.
+            sed -i '/^nodejs_version:/d' .ddev/config.yaml
             ddev start -y
             ddev composer create-project drupal/recommended-project
           else
             cd "$PERF_PROJECT_DIR"
+            sed -i '/^nodejs_version:/d' .ddev/config.yaml
             ddev start -y
           fi
           # drupal/recommended-project doesn't include drush/drush, which
