@@ -73,6 +73,16 @@ func (d mutagenDaemon) runOnce(args ...string) (string, error) {
 	return string(out), err
 }
 
+// flush resumes the session first, because Mutagen refuses to flush a session
+// that isn't connected yet, as after the daemon has just started.
+func (d *mutagenDaemon) flush(syncName string) error {
+	_, err := d.run("sync", "resume", syncName)
+	if err == nil {
+		_, err = d.run("sync", "flush", syncName)
+	}
+	return err
+}
+
 // syncSession returns the daemon's sync session with this name, or nil if it has none.
 func (d *mutagenDaemon) syncSession(syncName string) (map[string]any, error) {
 	out, err := d.run("sync", "list", "--template", "{{ json (index . 0) }}", syncName)
@@ -212,7 +222,7 @@ func prepareMutagenHandoff(app *DdevApp) (*mutagenDaemon, error) {
 		util.Debug("Ending Mutagen sync session '%s' in %s: %s", syncName, other.DataDirectory, reason)
 		if paused, _ := session["paused"].(bool); !paused {
 			if web, _ := GetContainer(app, "web"); web != nil && web.State == "running" {
-				if _, err := other.run("sync", "flush", syncName); err != nil {
+				if err := other.flush(syncName); err != nil {
 					util.Debug("Unable to flush Mutagen sync session '%s' in %s: %v", syncName, other.DataDirectory, err)
 				}
 			}
@@ -267,10 +277,7 @@ func handOffMutagenSync(app *DdevApp, other mutagenDaemon) error {
 	syncName := MutagenSyncName(app.Name)
 	util.Debug("Moving Mutagen sync session '%s' from %s to %s", syncName, other.DataDirectory, globalconfig.GetMutagenDataDirectory())
 	wasRunning := other.isRunning()
-	_, err := other.run("sync", "resume", syncName)
-	if err == nil {
-		_, err = other.run("sync", "flush", syncName)
-	}
+	err := other.flush(syncName)
 	_, terminateErr := other.run("sync", "terminate", syncName)
 	other.release(wasRunning)
 	if terminateErr != nil {
