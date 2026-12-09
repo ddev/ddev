@@ -129,7 +129,7 @@ These environments can be extended, version controlled, and shared, so you can t
 
     **Next steps:**
 
-    1. Create a workspace on [coder.ddev.com](users/install/ddev-installation.md#ddev-coder-workspaces).
+    1. Set up a [DDEV Coder workspace](users/install/ddev-installation.md#ddev-coder-workspaces).
     2. Launch your [first project](users/project.md) and start developing. 🚀
 
 === "GitHub Codespaces"

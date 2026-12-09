@@ -405,7 +405,8 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     [coder.ddev.com](https://coder.ddev.com) is a hosted service of the DDEV Foundation that gives you a DDEV environment in your browser, built on [Coder](https://coder.com). Each workspace has its own Docker daemon, with DDEV, Git, Composer, Node.js and VS Code for Web already installed, so you don't install anything on your computer.
 
-    Access is for members of organizations that sponsor DDEV, members of the `ddev` GitHub organization, and individual contributors whose [access request](https://docs.coder.ddev.com/getting-started/access/) is approved. You sign in with GitHub.
+    !!!note "Who can use it"
+        coder.ddev.com is for members of organizations that sponsor DDEV, members of the `ddev` GitHub organization, and individual contributors whose [access request](https://docs.coder.ddev.com/getting-started/access/) is approved. You sign in with GitHub.
 
     Use the **freeform** template for your own projects. It runs any project type DDEV supports, and one workspace can run several projects:
 
@@ -420,17 +421,20 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
         ddev launch
         ```
 
-    Each project gets its own HTTPS URL, which `ddev launch` and `ddev describe` show. `*.ddev.site` URLs only work inside the workspace.
+    !!!warning "Project names must match"
+        The name you pass to `ddev config --project-name` must be one of the **DDEV project names**, or the workspace name if you left that list empty. Otherwise the site has no working URL. `ddev coder-setup` warns about this.
+
+    !!!note "Use the workspace URLs, not `*.ddev.site`"
+        Each project gets its own HTTPS URL, which `ddev launch` and `ddev describe` show. `*.ddev.site` URLs only work inside the workspace.
 
     See the [freeform documentation](https://docs.coder.ddev.com/freeform/) for multiple projects, framework recipes and sharing a site.
 
-    Other ways to use DDEV on Coder:
+    ??? "Other ways to use DDEV on Coder"
+        - **Drupal issues and contrib projects:** the [Drupal issue picker](https://start.coder.ddev.com/drupal-issue) creates a drupal-core or drupal-contrib workspace with the site installed and the issue fork branch checked out.
+        - **A clean Drupal core checkout:** the [guided Drupal core form](https://start.coder.ddev.com/drupal-core) sets up the 10.x, 11.x or main branch with no issue fork.
+        - **Your own Coder server:** the same templates run on any Coder deployment with Sysbox. See [Self-Hosting](https://docs.coder.ddev.com/self-hosting/overview/).
 
-    - **Drupal issues and contrib projects:** the [Drupal issue picker](https://start.coder.ddev.com/drupal-issue) creates a drupal-core or drupal-contrib workspace with the site installed and the issue fork branch checked out.
-    - **A clean Drupal core checkout:** the [guided Drupal core form](https://start.coder.ddev.com/drupal-core) sets up the 10.x, 11.x or main branch with no issue fork.
-    - **Your own Coder server:** the same templates run on any Coder deployment with Sysbox. See [Self-Hosting](https://docs.coder.ddev.com/self-hosting/overview/).
-
-    The [DDEV Coder Workspaces documentation](https://docs.coder.ddev.com/) covers all of these.
+        The [DDEV Coder Workspaces documentation](https://docs.coder.ddev.com/) covers all of these.
 
 === "Codespaces"
 
