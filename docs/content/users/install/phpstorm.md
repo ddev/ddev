@@ -12,36 +12,19 @@ It’s easiest to use the DDEV Integration Plugin, which you can install from [i
 
 Install and enable the plugin, then [set up `phpunit`](#enabling-phpunit) since it doesn’t yet handle that for you.
 
+!!!warning "Use DDEV Integration Plugin 1.3.0 or later"
+    Earlier plugin versions use your installed Docker Compose to read `.ddev/.ddev-docker-compose-full.yaml` for interpreter setup. Docker Compose versions before 5.7.0 can reject the file with the error shown below.
+
+    ```text
+    validating .ddev/.ddev-docker-compose-full.yaml: services.db.networks.ddev_default additional properties 'use_service_name_alias' not allowed
+    ```
+
+    Update the plugin to 1.3.0 or later to run PHP and Node.js interpreter commands through `ddev exec`.
+
 !!!note "PHP and Node interpreter automatic setup"
     The plugin automatically adds PHP and Node interpreters to your project.
 
     If you installed the plugin *after* a project was already open in PhpStorm, you'll need to manually switch to the newly added PHP and Node interpreters in *Preferences*. Alternatively, close your IDE and delete the `.idea` directory in the project root to let the plugin set them up automatically.
-
-## Manual Setup
-
-If you’re not using the DDEV Integration Plugin, you can follow these steps instead:
-
-1. Start your project by running [`ddev start`](../usage/commands.md#start).
-2. Open the DDEV project. In this example, the project name is `drup` and the site is `drup.ddev.site`.
-    - If you’re on Windows, running PhpStorm on the Windows side but using WSL2 for your DDEV project, open the project as a WSL2 project. In other words, in the *Open* dialog, browse to `\\wsl$\Ubuntu\home\rfay\workspace\drup` (in this example). (If you’re running PhpStorm inside WSL2, there are no special instructions.)
-3. Under *Build, Execution, Deployment* → *Docker*, set the correct Docker provider, for example “Colima” or “Docker for Mac”.
-4. Set up your project to do normal Xdebug, as described in the [Step Debugging section](../debugging-profiling/step-debugging.md). This will result in a PhpStorm “Server” with the proper name, normally the same as the FQDN of the project. In this example, `drup.ddev.site`. (All you have to do here is click the little "bug" to “Start listening for PHP Debug Connections”, run `ddev xdebug on`, and visit a web page and choose the correct mapping from host to server.)
-5. Under *File* → *Settings* → *PHP* (Windows) or *Preferences* → *PHP* (macOS), click “...” to the right of “CLI Interpreter”.
-    1. Use the “+” to select “From Docker, Vagrant, VM...”.
-    2. Choose “Docker Compose”.
-    3. Create a “server”; Choose the appropriate Docker provider configured above under *Build, Execution, Deployment* → *Docker*.
-    4. In the “Path mappings” of the “Server” you may have to map the local paths (which on WSL2 means `/home/...`) to the in-container paths, especially if you have Mutagen enabled. So “Virtual Machine Path” would be `/var/www/html` and “Local path” would be something like `/Users/rfay/workspace/drup` (on macOS) or `\\wsl$\Ubuntu\home\rfay\workspace\drup` on Windows using WSL2.
-    5. Now back in the “Configure Remote PHP Interpreter” for “Configuration files” use `.ddev/.ddev-docker-compose-full.yaml`. On macOS, you may need to use <kbd>⌘</kbd> + <kbd>SHIFT</kbd> + <kbd>.</kbd>, to show hidden dotfiles.
-    6. Service: `web`.
-    7. Environment variables: Set the `COMPOSE_PROJECT_NAME` variable to the name of the project prefixed with `ddev`. In the `drup` example this would become `ddev-drup`. You can find the name of the project in je `config.yaml` of your project. The result will be `COMPOSE_PROJECT_NAME=ddev-drup`. Note that the content of COMPOSE_PROJECT_NAME needs to be lowercase even when project name itself has uppercase characters.
-    8. In the CLI interpreter “Lifecycle” select “Connect to existing container”.
-    9. Here’s an example filled out:
-        ![example configuration](../../images/phpstorm-cli-interpreter.png)
-6. In the main PHP setup dialog, add an entry to the path mappings, as it doesn’t correctly derive the full path mapping. Add an entry that maps your project location to `/var/www/html`. So in this example, the “Local Path” is `/Users/rfay/workspace/drup` and the “Remote Path” is `/var/www/html`:
-    ![example mapping](../../images/phpstorm-mapping.png)
-7. Configure composer under *PHP* → *Composer*.
-    - Use “remote interpreter”
-    - CLI Interpreter will be “web”
 
 ## Enabling PHPUnit
 
@@ -55,8 +38,7 @@ This assumes you’ll need to use PHPUnit and you already have it installed.
     ![Example config](../../images/phpstorm-phpunit-setup.png)
 2. Open Run/Debug configurations and use “+” to add a PHPUnit configuration. Give it a name.
     - Test scope (as you wish, by directory or class or whatever).
-    - Interpreter: “web” (the one we set up).
-    ![Run-debug configuration](../../images/phpstorm-run-debug-config.png)
+    - Interpreter: “DDEV”.
 3. Enable Xdebug if you want to debug tests with `ddev xdebug on`.
 4. Run the runner you created:
     ![Example PHPUnit run](../../images/phpstorm-example-phpunit-run.png)
