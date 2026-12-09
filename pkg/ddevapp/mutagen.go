@@ -149,7 +149,7 @@ func syncAndPauseMutagenSession(app *DdevApp) error {
 				return nil
 			}
 			if projStatus == SiteRunning {
-				if _, err := other.run("sync", "flush", syncName); err != nil {
+				if err := other.flush(syncName); err != nil {
 					util.Warning("Unable to flush Mutagen sync session '%s' in %s: %v", syncName, other.DataDirectory, err)
 				}
 			}
@@ -718,8 +718,7 @@ func (app *DdevApp) mutagenSyncFlush() error {
 			if paused, _ := session["paused"].(bool); paused {
 				return nil
 			}
-			_, err := other.run("sync", "flush", syncName)
-			return err
+			return other.flush(syncName)
 		})
 		if found || err != nil {
 			return err
