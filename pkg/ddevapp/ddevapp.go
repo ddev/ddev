@@ -776,7 +776,7 @@ func (app *DdevApp) GetWebserverType() string {
 // 3. The project router_http_port
 // 4. The global router_http_port
 func (app *DdevApp) GetPrimaryRouterHTTPPort() string {
-	proposedPrimaryRouterHTTPPort := "80"
+	proposedPrimaryRouterHTTPPort := nodeps.GetDefaultRouterHTTPPort()
 	if globalconfig.DdevGlobalConfig.RouterHTTPPort != "" {
 		proposedPrimaryRouterHTTPPort = globalconfig.DdevGlobalConfig.RouterHTTPPort
 	}
@@ -839,7 +839,7 @@ func (app *DdevApp) TargetPortFromExposeVariable(exposeEnvVar string, targetPort
 // 3. The project router_https_port
 // 4. The global router_https_port
 func (app *DdevApp) GetPrimaryRouterHTTPSPort() string {
-	proposedPrimaryRouterHTTPSPort := "443"
+	proposedPrimaryRouterHTTPSPort := nodeps.GetDefaultRouterHTTPSPort()
 	if globalconfig.DdevGlobalConfig.RouterHTTPSPort != "" {
 		proposedPrimaryRouterHTTPSPort = globalconfig.DdevGlobalConfig.RouterHTTPSPort
 	}

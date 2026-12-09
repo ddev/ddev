@@ -541,3 +541,16 @@ func TestWriteFileAtomic(t *testing.T) {
 		require.NotContains(t, e.Name(), ".tmp")
 	}
 }
+
+func TestGetDefaultRouterPorts(t *testing.T) {
+	t.Setenv("CODESPACES", "")
+	t.Setenv("IN_DEVCONTAINER", "")
+	t.Setenv("DDEV_PRETEND_CODESPACES", "")
+	t.Setenv("DDEV_PRETEND_DEVCONTAINER", "")
+	require.Equal(t, nodeps.DdevDefaultRouterHTTPPort, nodeps.GetDefaultRouterHTTPPort())
+	require.Equal(t, nodeps.DdevDefaultRouterHTTPSPort, nodeps.GetDefaultRouterHTTPSPort())
+
+	t.Setenv("DDEV_PRETEND_DEVCONTAINER", "true")
+	require.Equal(t, "8080", nodeps.GetDefaultRouterHTTPPort())
+	require.Equal(t, "8443", nodeps.GetDefaultRouterHTTPSPort())
+}

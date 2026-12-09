@@ -117,6 +117,23 @@ func GetCodespacesEnv(name string) string {
 	return ""
 }
 
+// GetDefaultRouterHTTPPort returns the default router HTTP port. In a devcontainer it
+// is 8080, because port 80 can't be forwarded to an unprivileged port on the user's computer.
+func GetDefaultRouterHTTPPort() string {
+	if IsDevcontainer() {
+		return "8080"
+	}
+	return DdevDefaultRouterHTTPPort
+}
+
+// GetDefaultRouterHTTPSPort returns the default router HTTPS port, 8443 in a devcontainer.
+func GetDefaultRouterHTTPSPort() string {
+	if IsDevcontainer() {
+		return "8443"
+	}
+	return DdevDefaultRouterHTTPSPort
+}
+
 // IsDevcontainer returns true if running in any Devcontainer (including Codespaces)
 func IsDevcontainer() bool {
 	if IsEnvTrue("DDEV_PRETEND_DEVCONTAINER") {

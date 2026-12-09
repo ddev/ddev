@@ -90,8 +90,8 @@ func New() GlobalConfig {
 	cfg := GlobalConfig{
 		InternetDetectionTimeout: nodeps.InternetDetectionTimeoutDefault,
 		TableStyle:               "default",
-		RouterHTTPPort:           nodeps.DdevDefaultRouterHTTPPort,
-		RouterHTTPSPort:          nodeps.DdevDefaultRouterHTTPSPort,
+		RouterHTTPPort:           nodeps.GetDefaultRouterHTTPPort(),
+		RouterHTTPSPort:          nodeps.GetDefaultRouterHTTPSPort(),
 		RouterMailpitHTTPPort:    nodeps.DdevDefaultMailpitHTTPPort,
 		RouterMailpitHTTPSPort:   nodeps.DdevDefaultMailpitHTTPSPort,
 		RouterXHGuiHTTPPort:      nodeps.DdevDefaultXHGuiHTTPPort,
@@ -280,10 +280,10 @@ func ReadGlobalConfig() error {
 	// It's possible to have had pre-existing `router_http_port: ""` or `traefik_monitor_port`, if
 	// so we have to override that.
 	if DdevGlobalConfig.RouterHTTPPort == "" {
-		DdevGlobalConfig.RouterHTTPPort = nodeps.DdevDefaultRouterHTTPPort
+		DdevGlobalConfig.RouterHTTPPort = nodeps.GetDefaultRouterHTTPPort()
 	}
 	if DdevGlobalConfig.RouterHTTPSPort == "" {
-		DdevGlobalConfig.RouterHTTPSPort = nodeps.DdevDefaultRouterHTTPSPort
+		DdevGlobalConfig.RouterHTTPSPort = nodeps.GetDefaultRouterHTTPSPort()
 	}
 	if DdevGlobalConfig.RouterMailpitHTTPPort == "" {
 		DdevGlobalConfig.RouterMailpitHTTPPort = nodeps.DdevDefaultMailpitHTTPPort

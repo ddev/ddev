@@ -20,9 +20,9 @@
     },
 
     // The router ports of the test project's web server, Mailpit and XHGui.
-    "forwardPorts": [80, 8025, 8143],
+    "forwardPorts": [8080, 8025, 8143],
     "portsAttributes": {
-        "80": { "label": "web" },
+        "8080": { "label": "web" },
         "8025": { "label": "Mailpit" },
         "8143": { "label": "XHGui" }
     },

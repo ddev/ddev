@@ -129,23 +129,24 @@ func TestDevcontainerExternalURLs(t *testing.T) {
 	nodeps.CodespacesEnvFile = filepath.Join(t.TempDir(), ".env")
 	require.NoError(t, os.WriteFile(nodeps.CodespacesEnvFile, []byte("CODESPACE_NAME=cs-abc\r\nGITHUB_CODESPACES_PORT_FORWARDING_DOMAIN=app.github.dev\n"), 0644))
 
-	app := &DdevApp{Name: "csproj", RouterHTTPPort: "80", RouterHTTPSPort: "443"}
-	routes := []TraefikRouting{{ExternalPort: "80"}, {ExternalPort: "443", HTTPS: true}, {ExternalPort: "8025"}}
+	app := &DdevApp{Name: "csproj", RouterHTTPPort: "8080", RouterHTTPSPort: "8443"}
+	routes := []TraefikRouting{{ExternalPort: "8080"}, {ExternalPort: "8443", HTTPS: true}, {ExternalPort: "8025"}}
 
 	setDevcontainerEnv(t, true, true)
-	require.Equal(t, "https://cs-abc-80.app.github.dev", app.GetPrimaryExternalURL())
-	require.Equal(t, "https://cs-abc-80.app.github.dev", app.GetPrimaryURL())
+	require.Equal(t, "https://cs-abc-8080.app.github.dev", app.GetPrimaryExternalURL())
+	require.Equal(t, "https://cs-abc-8080.app.github.dev", app.GetPrimaryURL())
 	require.Equal(t, "https://cs-abc-8025.app.github.dev", app.GetExternalURL("8025"))
-	require.Equal(t, map[string]string{"80": "cs-abc-80.app.github.dev", "8025": "cs-abc-8025.app.github.dev"}, app.forwardedHosts(routes))
+	require.Equal(t, map[string]string{"8080": "cs-abc-8080.app.github.dev", "8025": "cs-abc-8025.app.github.dev"}, app.forwardedHosts(routes))
 	require.Contains(t, app.GetHostnames(), "localhost")
 
 	app.ExternalURLTemplate = "https://{{port}}.example.com"
-	require.Equal(t, "https://80.example.com", app.GetPrimaryExternalURL())
+	require.Equal(t, "https://8080.example.com", app.GetPrimaryExternalURL())
 	app.ExternalURLTemplate = ""
 
 	setDevcontainerEnv(t, false, true)
-	require.Equal(t, "http://localhost", app.GetPrimaryExternalURL())
+	require.Equal(t, "http://localhost:8080", app.GetPrimaryExternalURL())
 	require.Equal(t, "http://localhost:8025", app.GetExternalURL("8025"))
+	require.Equal(t, "http://localhost", app.GetExternalURL("80"))
 	require.Empty(t, app.forwardedHosts(routes))
 	require.Contains(t, app.GetHostnames(), "localhost")
 

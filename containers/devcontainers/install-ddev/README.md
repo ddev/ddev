@@ -15,7 +15,7 @@ Add the feature to your `.devcontainer/devcontainer.json`:
     },
     "ghcr.io/ddev/ddev/install-ddev:latest": {}
   },
-  "forwardPorts": [80, 8025, 8143]
+  "forwardPorts": [8080, 8025, 8143]
 }
 ```
 

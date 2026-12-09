@@ -416,9 +416,9 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
             },
             "ghcr.io/ddev/ddev/install-ddev:latest": {}
         },
-        "forwardPorts": [80, 8025, 8143],
+        "forwardPorts": [8080, 8025, 8143],
         "portsAttributes": {
-            "80": { "label": "web" },
+            "8080": { "label": "web" },
             "8025": { "label": "Mailpit" },
             "8143": { "label": "XHGui" }
         }
@@ -469,9 +469,9 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     ### URLs and the router
 
-    Codespaces forwards each port under its own URL, like `https://<codespace-name>-80.app.github.dev`. DDEV shows these URLs in `ddev start`, `ddev describe`, `ddev list` and `ddev launch`, and `DDEV_PRIMARY_URL` inside the containers is the codespace URL of the project.
+    Codespaces forwards each port under its own URL, like `https://<codespace-name>-8080.app.github.dev`. DDEV shows these URLs in `ddev start`, `ddev describe`, `ddev list` and `ddev launch`, and `DDEV_PRIMARY_URL` inside the containers is the codespace URL of the project.
 
-    The DDEV router works as usual: the project is at router port 80, Mailpit at 8025, XHGui at 8143, and add-ons and [`web_extra_exposed_ports`](./../configuration/config.md#web_extra_exposed_ports) at their own router HTTP ports. Add any of those ports you use to `forwardPorts`, or forward them in the **Ports** panel. The router HTTPS ports aren't used, since Codespaces provides HTTPS.
+    The DDEV router works as usual, except that its default ports in a devcontainer are 8080 for HTTP and 8443 for HTTPS. The project is at router port 8080, Mailpit at 8025, XHGui at 8143, and add-ons and [`web_extra_exposed_ports`](./../configuration/config.md#web_extra_exposed_ports) at their own router HTTP ports. Add any of those ports you use to `forwardPorts`, or forward them in the **Ports** panel. The router HTTPS ports aren't used, since Codespaces provides HTTPS.
 
     Codespaces sends requests with `Host: localhost:<port>`, so in Codespaces DDEV adds `localhost` to the project's hostnames. The router then sets the `Host` and `X-Forwarded-*` headers to the codespace URL, so the application builds links and redirects with that URL.
 
@@ -483,7 +483,7 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     ### Other devcontainers
 
-    The `install-ddev` feature also works in devcontainers outside Codespaces, like VS Code's [Dev Containers](https://code.visualstudio.com/docs/devcontainers/containers) on your own computer. There DDEV shows `http://localhost:<port>` URLs, which is where VS Code forwards each port, and routes `localhost` to the project in the same way. Use the same `forwardPorts`.
+    The `install-ddev` feature also works in devcontainers outside Codespaces, like VS Code's [Dev Containers](https://code.visualstudio.com/docs/devcontainers/containers) on your own computer. There DDEV shows `http://localhost:<port>` URLs, which is where VS Code forwards each port, and routes `localhost` to the project in the same way. Use the same `forwardPorts`. The router uses port 8080 because VS Code can't forward a container's port 80 to port 80 on your computer without administrator rights.
 
     ### Default environment variables
 
@@ -517,9 +517,9 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
             },
             "ghcr.io/ddev/ddev/install-ddev:latest": {}
         },
-        "forwardPorts": [80, 8025, 8143],
+        "forwardPorts": [8080, 8025, 8143],
         "portsAttributes": {
-            "80": { "label": "web" },
+            "8080": { "label": "web" },
             "3306": { "label": "database" },
             "8025": { "label": "Mailpit" },
             "8143": { "label": "XHGui" }
