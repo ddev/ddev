@@ -106,6 +106,14 @@ function report_start_failure {
   exit 1
 }
 
+# `ddev config` writes the current default nodejs_version into config.yaml.
+# This project outlives the runs, so when the default changes, the pinned
+# version makes every no-cache rebuild install Node.js with n (#9321).
+function unpin_nodejs_version {
+  sed -i.bak '/^nodejs_version:/d' .ddev/config.yaml
+  rm -f .ddev/config.yaml.bak
+}
+
 if [ ! -d "$PERF_PROJECT_DIR/web/core" ]; then
   echo "No existing Drupal11 codebase found at $PERF_PROJECT_DIR; provisioning it once."
   mkdir -p "$PERF_PROJECT_DIR"
@@ -117,6 +125,7 @@ if [ ! -d "$PERF_PROJECT_DIR/web/core" ]; then
     # name too, or its registration collides with the default project's.
     ddev config --project-type=drupal11 --docroot=web --project-name="$(basename "$PERF_PROJECT_DIR")" \
       ${PERF_PERFORMANCE_MODE:+--performance-mode="$PERF_PERFORMANCE_MODE"}
+    unpin_nodejs_version
     ddev start -y || report_start_failure
     ddev composer create-project drupal/recommended-project
   )
@@ -131,6 +140,7 @@ else
     if [ -n "${PERF_PERFORMANCE_MODE:-}" ]; then
       ddev config --performance-mode="$PERF_PERFORMANCE_MODE"
     fi
+    unpin_nodejs_version
     ddev start -y || report_start_failure
   )
 fi
