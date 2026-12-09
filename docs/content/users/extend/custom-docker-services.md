@@ -146,6 +146,8 @@ services:
       omit-ddev-certificates: true
 ```
 
+On OrbStack, the service can still trust DDEV's certificate authority, because OrbStack adds the certificate authorities trusted on the Mac to every container. To stop that too, also set the label `dev.orbstack.add-ca-certificates: "false"` on the service.
+
 ### Omitting `com.ddev.*` Labels from a Service
 
 Setting `x-ddev.omit-ddev-labels: true` stops DDEV from injecting `com.ddev.*` labels onto a service.

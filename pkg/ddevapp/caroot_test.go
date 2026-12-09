@@ -93,6 +93,9 @@ func TestServicesTrustDdevCA(t *testing.T) {
   untrusting:
     image: `+versionconstants.UtilitiesImage+`
     command: tail -f /dev/null
+    # OrbStack adds the CAs trusted on the host, mkcert's among them.
+    labels:
+      dev.orbstack.add-ca-certificates: "false"
     x-ddev:
       omit-ddev-certificates: true
 `), 0644))
