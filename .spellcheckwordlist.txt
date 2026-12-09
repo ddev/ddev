@@ -75,6 +75,7 @@ Executables
 ERR
 ExpressionEngine
 FPATH
+freeform
 FSTYPE
 Flags
 Flatpak
@@ -200,6 +201,7 @@ Support
 Svelte
 SvelteKit
 Symfony
+Sysbox
 TablePlus
 TablePro
 Traefik
@@ -223,6 +225,7 @@ VNC
 VPN
 VPNs
 WAMP
+workspaces
 WP-CLI
 WSL
 WSL2
