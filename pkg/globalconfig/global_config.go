@@ -187,7 +187,7 @@ func checkMutagenSocketPathLength() {
 	socketPathLength := len(mutagenSocketPath(GetMutagenDataDirectory()))
 	limit := mutagenSocketPathLimit()
 	if socketPathLength >= limit {
-		output.UserErr.Warning(fmt.Sprintf("Path to DDEV Mutagen socket is %d characters long.\nMutagen may fail, socket path must contain less than %d characters.", limit, socketPathLength))
+		output.UserErr.Warning(fmt.Sprintf("Path to DDEV Mutagen socket is %d characters long.\nMutagen may fail, socket path must contain less than %d characters.", socketPathLength, limit))
 	}
 	checkedMutagenSocketPathLength = true
 }

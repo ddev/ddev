@@ -1,6 +1,7 @@
 package ddevapp
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ddev/ddev/pkg/dockerutil"
 	"github.com/ddev/ddev/pkg/exec"
 	"github.com/ddev/ddev/pkg/fileutil"
 	"github.com/ddev/ddev/pkg/globalconfig"
@@ -16,29 +18,25 @@ import (
 	"github.com/ddev/ddev/pkg/util"
 )
 
-// mutagenDaemonFile records, in the project's .ddev directory, which Mutagen
-// daemon holds the project's sync session when it is not the daemon of
-// ~/.ddev_mutagen_data_directory. Every global DDEV directory can then find it.
-const mutagenDaemonFile = "mutagen/.daemon.json"
-
 // mutagenDaemon is a Mutagen daemon, reached through its data directory
 // with the binary that belongs to it.
 type mutagenDaemon struct {
-	DataDirectory string `json:"data_directory"`
-	MutagenPath   string `json:"-"`
+	DataDirectory   string `json:"data_directory"`
+	GlobalDirectory string `json:"global_directory"`
+	MutagenPath     string `json:"-"`
 	// restarted is set when run() restarted the daemon with MutagenPath
 	restarted bool
 }
 
 // currentMutagenDaemon returns the daemon of the global DDEV directory in use.
 func currentMutagenDaemon() mutagenDaemon {
-	return mutagenDaemon{DataDirectory: globalconfig.GetMutagenDataDirectory(), MutagenPath: globalconfig.GetMutagenPath()}
+	return mutagenDaemon{DataDirectory: globalconfig.GetMutagenDataDirectory(), GlobalDirectory: globalconfig.GetGlobalDdevDirLocation(), MutagenPath: globalconfig.GetMutagenPath()}
 }
 
 // homeMutagenDaemon returns the daemon of ~/.ddev_mutagen_data_directory. Its binary is
 // the standard global directory's; without one, the daemon was started by this DDEV.
 func homeMutagenDaemon() mutagenDaemon {
-	d := mutagenDaemon{DataDirectory: globalconfig.GetHomeMutagenDataDirectory(), MutagenPath: globalconfig.GetStandardMutagenPath()}
+	d := mutagenDaemon{DataDirectory: globalconfig.GetHomeMutagenDataDirectory(), GlobalDirectory: globalconfig.GetStandardGlobalDdevDirLocation(), MutagenPath: globalconfig.GetStandardMutagenPath()}
 	if !fileutil.FileExists(d.MutagenPath) {
 		d.MutagenPath = globalconfig.GetMutagenPath()
 	}
@@ -46,7 +44,8 @@ func homeMutagenDaemon() mutagenDaemon {
 }
 
 func (d mutagenDaemon) isCurrent() bool {
-	return filepath.Clean(d.DataDirectory) == filepath.Clean(globalconfig.GetMutagenDataDirectory())
+	same, _ := fileutil.IsSameFile(d.DataDirectory, globalconfig.GetMutagenDataDirectory())
+	return same
 }
 
 // run runs a Mutagen command against the daemon and returns its stdout.
@@ -98,25 +97,42 @@ func (d *mutagenDaemon) stopIfIdle() {
 	}
 }
 
-// otherMutagenDaemon returns the daemon that may hold the project's sync session
-// when it isn't this global directory's: the one in .ddev/mutagen/.daemon.json,
-// or else the daemon of ~/.ddev_mutagen_data_directory.
-func otherMutagenDaemon(app *DdevApp) (mutagenDaemon, bool) {
+// mutagenDaemonRecord is shared by this user's global configurations. It survives
+// container removal and never takes the daemon address from project files.
+func mutagenDaemonRecord(app *DdevApp) (string, error) {
+	_, host, err := dockerutil.GetDockerContextNameAndHost()
+	if err != nil {
+		return "", err
+	}
+	key := sha256.Sum256([]byte(host + "\x00" + app.Name))
+	return filepath.Join(globalconfig.GetStandardGlobalDdevDirLocation(), "mutagen-daemons", fmt.Sprintf("%x", key)), nil
+}
+
+// otherMutagenDaemon finds the custom daemon holding a session, or falls back
+// to the home daemon for projects started before custom daemons were introduced.
+func otherMutagenDaemon(app *DdevApp) (mutagenDaemon, bool, error) {
+	path, err := mutagenDaemonRecord(app)
+	if err != nil {
+		return mutagenDaemon{}, false, err
+	}
 	d := homeMutagenDaemon()
-	if content, err := os.ReadFile(app.GetConfigPath(mutagenDaemonFile)); err == nil {
-		var recorded mutagenDaemon
-		if json.Unmarshal(content, &recorded) == nil && recorded.DataDirectory != "" && recorded.DataDirectory != d.DataDirectory {
-			d = recorded
+	if content, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(content, &d); err != nil {
+			return d, false, fmt.Errorf("unable to read the Mutagen daemon record %s: %w", path, err)
 		}
+		d.MutagenPath = globalconfig.GetMutagenPath()
+	} else if !os.IsNotExist(err) {
+		return d, false, err
 	}
 	if d.isCurrent() || !fileutil.IsDirectory(d.DataDirectory) {
-		return d, false
+		return d, false, nil
 	}
-	if d.MutagenPath == "" {
-		// A file in the project never names a binary for DDEV to run
-		d.MutagenPath = globalconfig.GetMutagenPath()
+	if !fileutil.FileExists(d.MutagenPath) {
+		if err := DownloadMutagenIfNeeded(); err != nil {
+			return d, false, err
+		}
 	}
-	return d, true
+	return d, true, nil
 }
 
 // isRunning reports whether the daemon runs, without starting it.
@@ -137,26 +153,39 @@ func (d *mutagenDaemon) release(wasRunning bool) {
 	d.stopIfIdle()
 }
 
-// recordMutagenDaemon writes this global directory's daemon to .ddev/mutagen/.daemon.json,
-// or removes the file when the daemon is the one of ~/.ddev_mutagen_data_directory.
-func recordMutagenDaemon(app *DdevApp) {
-	path := app.GetConfigPath(mutagenDaemonFile)
+// recordMutagenDaemon tracks custom daemons even while the project is stopped.
+func recordMutagenDaemon(app *DdevApp) error {
 	current := currentMutagenDaemon()
 	if current.DataDirectory == globalconfig.GetHomeMutagenDataDirectory() {
-		_ = os.Remove(path)
-		return
+		return forgetMutagenDaemon(app)
 	}
-	// The signature lets CreateGitIgnore() keep the file ignored
-	content, _ := json.Marshal(map[string]any{nodeps.DdevFileSignature: true, "data_directory": current.DataDirectory})
-	if existing, err := os.ReadFile(path); err == nil && string(existing) == string(content) {
-		return
+	path, err := mutagenDaemonRecord(app)
+	if err != nil {
+		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err == nil {
-		err = os.WriteFile(path, content, 0644)
-		if err != nil {
-			util.Warning("Unable to write %s: %v", path, err)
-		}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
 	}
+	current.DataDirectory, err = filepath.Abs(current.DataDirectory)
+	if err != nil {
+		return err
+	}
+	content, err := json.Marshal(current)
+	if err != nil {
+		return err
+	}
+	return nodeps.WriteFileAtomic(path, content, 0600)
+}
+
+func forgetMutagenDaemon(app *DdevApp) error {
+	path, err := mutagenDaemonRecord(app)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 // prepareMutagenHandoff looks for the project's sync session in another daemon,
@@ -164,43 +193,41 @@ func recordMutagenDaemon(app *DdevApp) {
 // or when another global directory started the project. It returns that daemon
 // when its session can be moved here without a new sync, and otherwise ends the
 // session there, so that two daemons never sync the same project.
-func prepareMutagenHandoff(app *DdevApp) *mutagenDaemon {
-	other, ok := otherMutagenDaemon(app)
-	if !ok {
-		return nil
+func prepareMutagenHandoff(app *DdevApp) (*mutagenDaemon, error) {
+	other, ok, err := otherMutagenDaemon(app)
+	if err != nil || !ok {
+		return nil, err
 	}
 	syncName := MutagenSyncName(app.Name)
 	wasRunning := other.isRunning()
+	defer other.release(wasRunning)
 	session, err := other.syncSession(syncName)
 	if err != nil {
-		other.release(wasRunning)
-		util.Warning("Unable to check for a Mutagen sync session of project %s in %s: %v", app.Name, other.DataDirectory, err)
-		return nil
+		return nil, fmt.Errorf("unable to check for Mutagen sync session '%s' in %s: %w", syncName, other.DataDirectory, err)
 	}
 	if session == nil {
-		other.release(wasRunning)
-		return nil
+		return nil, nil
 	}
-	if reason := mutagenHandoffBlocker(app, session); reason != "" {
+	if reason := mutagenHandoffBlocker(app, other, session); reason != "" {
 		util.Debug("Ending Mutagen sync session '%s' in %s: %s", syncName, other.DataDirectory, reason)
-		if web, _ := GetContainer(app, "web"); web != nil && web.State == "running" {
-			if _, err := other.run("sync", "flush", syncName); err != nil {
-				util.Debug("Unable to flush Mutagen sync session '%s' in %s: %v", syncName, other.DataDirectory, err)
+		if paused, _ := session["paused"].(bool); !paused {
+			if web, _ := GetContainer(app, "web"); web != nil && web.State == "running" {
+				if _, err := other.run("sync", "flush", syncName); err != nil {
+					util.Debug("Unable to flush Mutagen sync session '%s' in %s: %v", syncName, other.DataDirectory, err)
+				}
 			}
 		}
 		if _, err := other.run("sync", "terminate", syncName); err != nil {
-			util.Warning("Unable to end Mutagen sync session '%s' in %s: %v", syncName, other.DataDirectory, err)
+			return nil, fmt.Errorf("unable to end Mutagen sync session '%s' in %s: %w", syncName, other.DataDirectory, err)
 		}
-		other.release(wasRunning)
-		return nil
+		return nil, nil
 	}
-	other.release(wasRunning)
-	return &other
+	return &other, nil
 }
 
 // mutagenHandoffBlocker returns why another daemon's session can't be moved
 // here, using the checks of CheckMutagenVolumeSyncCompatibility().
-func mutagenHandoffBlocker(app *DdevApp, session map[string]any) string {
+func mutagenHandoffBlocker(app *DdevApp, other mutagenDaemon, session map[string]any) string {
 	if MutagenSyncExists(app) {
 		return "this global directory already has a session"
 	}
@@ -215,9 +242,13 @@ func mutagenHandoffBlocker(app *DdevApp, session map[string]any) string {
 	if sessionLabel != volumeLabel || !strings.HasPrefix(volumeLabel, prefix) {
 		return fmt.Sprintf("session label '%s' does not match volume label '%s'", sessionLabel, volumeLabel)
 	}
-	hash, err := GetMutagenConfigFileHash(app)
+	hash, err := mutagenConfigFileHash(app, other.GlobalDirectory)
 	if err != nil || sessionHash != hash {
-		return "the session was created with another mutagen.yml or global directory"
+		// Before custom daemons, the home daemon could have a custom directory's hash.
+		hash, err = GetMutagenConfigFileHash(app)
+		if err != nil || sessionHash != hash {
+			return "the session was created with another mutagen.yml or global directory"
+		}
 	}
 	alpha, _ := session["alpha"].(map[string]any)
 	sessionRoot, _ := alpha["path"].(string)
@@ -254,17 +285,17 @@ func handOffMutagenSync(app *DdevApp, other mutagenDaemon) error {
 // withOtherMutagenSession runs fn when another global directory's daemon, as
 // otherMutagenDaemon() finds it, holds the project's sync session. That happens
 // when another global directory started the project. It reports whether one did.
-func withOtherMutagenSession(app *DdevApp, fn func(other *mutagenDaemon) error) (bool, error) {
-	other, ok := otherMutagenDaemon(app)
-	if !ok {
-		return false, nil
+func withOtherMutagenSession(app *DdevApp, fn func(other *mutagenDaemon, session map[string]any) error) (bool, error) {
+	other, ok, err := otherMutagenDaemon(app)
+	if err != nil || !ok {
+		return false, err
 	}
 	wasRunning := other.isRunning()
 	defer other.release(wasRunning)
 	session, err := other.syncSession(MutagenSyncName(app.Name))
 	if err != nil || session == nil {
-		return false, nil
+		return false, err
 	}
 	util.Debug("Using Mutagen sync session '%s' in %s", MutagenSyncName(app.Name), other.DataDirectory)
-	return true, fn(&other)
+	return true, fn(&other, session)
 }

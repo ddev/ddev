@@ -86,13 +86,13 @@ func MutagenSyncName(name string) string {
 // TerminateMutagenSync destroys a Mutagen sync session
 // It is not an error if the sync session does not exist
 func TerminateMutagenSync(app *DdevApp) error {
-	if !app.IsMutagenEnabled() {
+	if !app.IsMutagenEnabled() && !dockerutil.VolumeExists(GetMutagenVolumeName(app)) {
 		return nil
 	}
 	return terminateMutagenSync(app)
 }
 
-// terminateMutagenSync is TerminateMutagenSync without the IsMutagenEnabled() check
+// terminateMutagenSync also works when the project no longer uses a Mutagen volume.
 func terminateMutagenSync(app *DdevApp) error {
 	syncName := MutagenSyncName(app.Name)
 	if MutagenSyncExists(app) {
@@ -101,8 +101,16 @@ func terminateMutagenSync(app *DdevApp) error {
 			return err
 		}
 		util.Debug("Terminated Mutagen sync session '%s'", syncName)
+	} else {
+		_, err := withOtherMutagenSession(app, func(other *mutagenDaemon, _ map[string]any) error {
+			_, err := other.run("sync", "terminate", syncName)
+			return err
+		})
+		if err != nil {
+			return err
+		}
 	}
-	return nil
+	return forgetMutagenDaemon(app)
 }
 
 // PauseMutagenSync pauses a Mutagen sync session
@@ -136,7 +144,10 @@ func syncAndPauseMutagenSession(app *DdevApp) error {
 	projStatus, _ := app.SiteStatus()
 
 	if !MutagenSyncExists(app) {
-		_, err := withOtherMutagenSession(app, func(other *mutagenDaemon) error {
+		_, err := withOtherMutagenSession(app, func(other *mutagenDaemon, session map[string]any) error {
+			if paused, _ := session["paused"].(bool); paused {
+				return nil
+			}
 			if projStatus == SiteRunning {
 				if _, err := other.run("sync", "flush", syncName); err != nil {
 					util.Warning("Unable to flush Mutagen sync session '%s' in %s: %v", syncName, other.DataDirectory, err)
@@ -171,7 +182,7 @@ func syncAndPauseMutagenSession(app *DdevApp) error {
 // Docker because 'mutagen sync list' starts the Mutagen daemon, see
 // https://github.com/ddev/ddev/pull/5868
 func endLeftoverMutagenSession(app *DdevApp) error {
-	if app.IsMutagenEnabled() || !webContainerMountsMutagenVolume(app) || !MutagenSyncExists(app) {
+	if app.IsMutagenEnabled() || !webContainerMountsMutagenVolume(app) {
 		return nil
 	}
 	util.Warning("Terminating Mutagen sync session '%s' because Mutagen is no longer enabled for this project", MutagenSyncName(app.Name))
@@ -204,14 +215,11 @@ func GetMutagenConfigFilePath(app *DdevApp) string {
 
 // GetMutagenConfigFileHash returns the SHA1 hash of the mutagen.yml
 func GetMutagenConfigFileHash(app *DdevApp) (string, error) {
-	f := GetMutagenConfigFilePath(app)
-	// Create hash based on mutagen.yml file contents, location,
-	//and global config
-	hash, err := fileutil.FileHash(f, globalconfig.GetGlobalDdevDirLocation())
-	if err != nil {
-		return "", err
-	}
-	return hash, nil
+	return mutagenConfigFileHash(app, globalconfig.GetGlobalDdevDirLocation())
+}
+
+func mutagenConfigFileHash(app *DdevApp, globalDirectory string) (string, error) {
+	return fileutil.FileHash(GetMutagenConfigFilePath(app), globalDirectory)
 }
 
 // GetMutagenConfigFile looks to see if there's a project .mutagen.yml
@@ -336,6 +344,16 @@ func CreateOrResumeMutagenSync(app *DdevApp) (lineEnded bool, err error) {
 		return false, fmt.Errorf("unable to mutagenSyncSessionExists(): %v", err)
 	}
 	isResumingExistingSession := sessionExists
+	if !sessionExists && app.mutagenHandoff != nil {
+		other := *app.mutagenHandoff
+		app.mutagenHandoff = nil
+		if err := handOffMutagenSync(app, other); err != nil {
+			return false, err
+		}
+	}
+	if err := recordMutagenDaemon(app); err != nil {
+		return false, fmt.Errorf("unable to record the Mutagen daemon for %s: %w", app.Name, err)
+	}
 	if sessionExists {
 		util.Verbose("Resume Mutagen sync if session already exists")
 		err := ResumeMutagenSync(app)
@@ -343,13 +361,6 @@ func CreateOrResumeMutagenSync(app *DdevApp) (lineEnded bool, err error) {
 			return false, fmt.Errorf("unable to ResumeMutagenSync(): %v", err)
 		}
 	} else {
-		if app.mutagenHandoff != nil {
-			other := *app.mutagenHandoff
-			app.mutagenHandoff = nil
-			if err := handOffMutagenSync(app, other); err != nil {
-				return false, err
-			}
-		}
 		vLabel, err := GetMutagenVolumeLabel(app)
 		if err != nil {
 			return false, fmt.Errorf("unable to GetMutagenVolumeLabel(): %v", err)
@@ -393,7 +404,6 @@ func CreateOrResumeMutagenSync(app *DdevApp) (lineEnded bool, err error) {
 			return false, fmt.Errorf("failed to mutagen %v (%v), output='%s'", args, err, out)
 		}
 	}
-	recordMutagenDaemon(app)
 
 	util.Verbose("Flushing Mutagen sync session '%s'", syncName)
 	flushErr := make(chan error, 1)
@@ -704,11 +714,14 @@ func (app *DdevApp) mutagenSyncFlush() error {
 	}
 	syncName := MutagenSyncName(app.Name)
 	if !MutagenSyncExists(app) {
-		found, err := withOtherMutagenSession(app, func(other *mutagenDaemon) error {
+		found, err := withOtherMutagenSession(app, func(other *mutagenDaemon, session map[string]any) error {
+			if paused, _ := session["paused"].(bool); paused {
+				return nil
+			}
 			_, err := other.run("sync", "flush", syncName)
 			return err
 		})
-		if found {
+		if found || err != nil {
 			return err
 		}
 		return fmt.Errorf("mutagen sync session '%s' does not exist in %s; if the project was started with another DDEV global configuration directory, run 'ddev restart'", syncName, globalconfig.GetMutagenDataDirectory())

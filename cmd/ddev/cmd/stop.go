@@ -114,11 +114,10 @@ ddev stop --remove-data`,
 				util.Failed("Failed to stop project %s: \n%v", project.GetName(), err)
 			}
 			if unlist {
-				project.RemoveGlobalProjectInfo()
-				err = ddevapp.TerminateMutagenSync(project)
-				if err != nil {
-					util.Warning("Unable to terminate Mutagen sync for project %s", project.Name)
+				if err := ddevapp.TerminateMutagenSync(project); err != nil {
+					util.Failed("Unable to terminate Mutagen sync for project %s: %v", project.Name, err)
 				}
+				project.RemoveGlobalProjectInfo()
 			}
 
 			util.Success("Project %s has been stopped.", project.GetName())
