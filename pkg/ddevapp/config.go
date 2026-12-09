@@ -1776,7 +1776,6 @@ func PrepDdevDirectory(app *DdevApp) error {
 		"config.*.local.y*ml",
 		"db_snapshots",
 		"mutagen/mutagen.yml",
-		mutagenDaemonFile,
 		"mutagen/.start-synced",
 		"nginx_full/nginx-site.conf",
 		"postgres/postgresql.conf",

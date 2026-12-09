@@ -471,7 +471,6 @@ func TestMutagenHandoff(t *testing.T) {
 	if nodeps.IsWindows() {
 		t.Skip("TestMutagenHandoff skipped on Windows")
 	}
-	testcommon.SkipUnlessDefaultEnvironment(t)
 
 	tmpXdgConfigHomeDir := testcommon.CopyGlobalDdevDir(t)
 	t.Cleanup(func() { testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir) })
@@ -486,18 +485,33 @@ func TestMutagenHandoff(t *testing.T) {
 	app.SetPerformanceMode(types.PerformanceModeMutagen)
 	require.NoError(t, app.WriteConfig())
 
-	// The other daemon is in a directory of its own, not the user's ~/.ddev_mutagen_data_directory
-	otherDataDir := filepath.Join(tmpXdgConfigHomeDir, "other_mutagen_data")
-	otherMutagen := func(args ...string) (string, error) {
-		cmd := exec.HostCommand(globalconfig.GetMutagenPath(), args...)
-		cmd.Env = append(cmd.Env, "MUTAGEN_DATA_DIRECTORY="+otherDataDir)
+	firstMutagen := globalconfig.GetMutagenPath()
+	firstDataDir := globalconfig.GetMutagenDataDirectory()
+	secondXdgConfigHome := testcommon.CreateTmpDir(t.Name() + "_xdg")
+	secondDataDir := globalconfig.MutagenDataDirectoryFor(filepath.Join(secondXdgConfigHome, "ddev"))
+	// Keep the upgrade prompt from powering off projects outside the test.
+	globalconfig.DdevGlobalConfig.LastStartedVersion = globalconfig.New().LastStartedVersion
+	firstGlobalConfig := globalconfig.DdevGlobalConfig
+	require.NoError(t, globalconfig.WriteGlobalConfig(firstGlobalConfig))
+	useGlobalDir := func(dir string) {
+		t.Helper()
+		t.Setenv("DDEV_XDG_CONFIG_HOME", dir)
+		globalconfig.EnsureGlobalConfig()
+		_ = globalconfig.GetMutagenDataDirectory()
+	}
+	mutagenIn := func(dataDir string, args ...string) (string, error) {
+		cmd := exec.HostCommand(firstMutagen, args...)
+		cmd.Env = append(cmd.Env, "MUTAGEN_DATA_DIRECTORY="+dataDir)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
 	t.Cleanup(func() {
+		defer os.RemoveAll(projectDir)
+		defer os.RemoveAll(secondXdgConfigHome)
+		defer os.RemoveAll(secondDataDir)
+		defer func() { _, _ = mutagenIn(secondDataDir, "daemon", "stop") }()
+		globalconfig.EnsureGlobalConfig()
 		require.NoError(t, app.Stop(true, false))
-		_, _ = otherMutagen("daemon", "stop")
-		_ = os.RemoveAll(projectDir)
 	})
 
 	// Checking the home daemon for a session must not leave it running from this global directory's binary;
@@ -515,45 +529,66 @@ func TestMutagenHandoff(t *testing.T) {
 	syncName := ddevapp.MutagenSyncName(app.Name)
 	volumeLabel, err := ddevapp.GetMutagenVolumeLabel(app)
 	require.NoError(t, err)
-	configHash, err := ddevapp.GetMutagenConfigFileHash(app)
+
+	// A checkout cannot override the location of the running daemon.
+	bogusDataDir := filepath.Join(tmpXdgConfigHomeDir, "bogus")
+	require.NoError(t, os.Mkdir(bogusDataDir, 0700))
+	bogusRecord := fmt.Sprintf(`{"data_directory":%q}`, bogusDataDir)
+	require.NoError(t, os.WriteFile(app.GetConfigPath("mutagen/.daemon.json"), []byte(bogusRecord), 0644))
+
+	useGlobalDir(secondXdgConfigHome)
+	require.NoError(t, globalconfig.WriteGlobalConfig(firstGlobalConfig))
+	globalconfig.EnsureGlobalConfig()
+	require.NoFileExists(t, globalconfig.GetMutagenPath())
+	require.NoError(t, app.Start())
+	out, err := mutagenIn(firstDataDir, "sync", "list", syncName)
+	require.Error(t, err, out)
+	require.Contains(t, out, "did not match any sessions")
+	requireMutagenStatus(t, app, "ok")
+	handoffVolumeLabel, err := ddevapp.GetMutagenVolumeLabel(app)
 	require.NoError(t, err)
+	require.Equal(t, volumeLabel, handoffVolumeLabel)
 
-	// Recreate the session in the other daemon, as an older DDEV left it
-	require.NoError(t, ddevapp.TerminateMutagenSync(app))
-	out, err := otherMutagen("sync", "create", app.AppRoot, "docker://ddev-"+app.Name+"-web/var/www/html", "--no-global-configuration",
-		"--name", syncName, "--label", "com.ddev.volume-signature="+volumeLabel, "--label", "com.ddev.config-hash="+configHash,
-		"--configuration-file="+ddevapp.GetMutagenConfigFilePath(app))
-	require.NoError(t, err, out)
-	daemonFile := app.GetConfigPath("mutagen/.daemon.json")
-	require.NoError(t, os.WriteFile(daemonFile, []byte(`{"data_directory":"`+otherDataDir+`"}`), 0644))
-
-	// Flush and stop reach the session in the other daemon
+	// Flush and stop from the first directory while the second daemon holds the session.
+	useGlobalDir(tmpXdgConfigHomeDir)
 	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, "deleted.txt"), []byte("deleted"), 0644))
 	require.NoError(t, app.MutagenSyncFlush())
 	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "test -f deleted.txt"})
 	require.NoError(t, err)
 	require.NoError(t, app.Stop(false, false))
-	out, err = otherMutagen("sync", "list", "--template", "{{ json (index . 0) }}", syncName)
+	out, err = mutagenIn(secondDataDir, "sync", "list", "--template", "{{ json (index . 0) }}", syncName)
 	require.NoError(t, err, out)
 	require.Contains(t, out, `"paused":true`)
 
-	// While stopped, the other session misses a deletion that only its history can tell apart from a container-side file
+	// Only the paused session's history can distinguish a host deletion from a new container file.
 	require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "deleted.txt")))
 	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, "added.txt"), []byte("added"), 0644))
-
 	require.NoError(t, app.Start())
 
 	newVolumeLabel, err := ddevapp.GetMutagenVolumeLabel(app)
 	require.NoError(t, err)
 	require.Equal(t, volumeLabel, newVolumeLabel, "the Mutagen volume was recreated")
-	out, err = otherMutagen("sync", "list", syncName)
-	require.Error(t, err, "the other daemon still has the session: %s", out)
-	require.True(t, ddevapp.MutagenSyncExists(app))
+	out, err = mutagenIn(secondDataDir, "sync", "list", syncName)
+	require.Error(t, err, out)
+	require.Contains(t, out, "did not match any sessions")
 	requireMutagenStatus(t, app, "ok")
 	require.NoFileExists(t, filepath.Join(app.AppRoot, "deleted.txt"))
 	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "test ! -e deleted.txt && test -f added.txt"})
 	require.NoError(t, err)
-	daemonContent, err := os.ReadFile(daemonFile)
-	require.NoError(t, err)
-	require.Contains(t, string(daemonContent), globalconfig.GetMutagenDataDirectory())
+
+	// Both commands must find the session through the second configuration, even when it is already paused.
+	for _, args := range [][]string{{"stop", "--unlist"}, {"delete", "-Oy"}} {
+		useGlobalDir(tmpXdgConfigHomeDir)
+		require.NoError(t, app.Start())
+		require.NoError(t, ddevapp.PauseMutagenSync(app))
+		useGlobalDir(secondXdgConfigHome)
+		cmd := exec.HostCommand(DdevBin, args...)
+		cmd.Dir = app.AppRoot
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+		require.NotContains(t, string(output), "Unable to flush Mutagen sync session")
+		out, err = mutagenIn(firstDataDir, "sync", "list", syncName)
+		require.Error(t, err, out)
+		require.Contains(t, out, "did not match any sessions")
+	}
 }
