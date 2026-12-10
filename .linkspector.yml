@@ -47,8 +47,6 @@ ignorePatterns:
   - pattern: "https://www.viget.com"
   # docs.backdropcms.org answers every request with an empty 406
   - pattern: "https://docs.backdropcms.org"
-  # Exists only once the Drupito provider PR merges
-  - pattern: "https://github.com/ddev/ddev/blob/main/pkg/ddevapp/dotddev_assets/providers/drupito.yaml"
   
 aliveStatusCodes:
   - 200
