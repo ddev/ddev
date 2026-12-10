@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -63,13 +64,15 @@ func TestCmdAutostart(t *testing.T) {
 }
 
 // runAutostartCommand runs a command with the given stdin, which may be nil,
-// streams its output to the test log as it happens, and kills it after 10
-// minutes. `ddev ssh` here has hung until the 6h package timeout on OrbStack
-// and WSL2 Docker Desktop, with nothing in the log to show where.
+// streams its output to the test log as it happens, and stops it after 10
+// minutes. `ddev ssh` here has hung on OrbStack, WSL2 Docker Desktop and
+// rootless Docker, with nothing in the log to show where. On a timeout,
+// SIGQUIT makes the Go runtime print every goroutine's stack before the kill.
 func runAutostartCommand(stdin io.Reader, name string, args ...string) (string, error) {
 	const timeout = 10 * time.Minute
 	var captured bytes.Buffer
 	c := exec.HostCommand(name, args...)
+	c.Env = append(c.Env, "GOTRACEBACK=all")
 	c.Stdin = stdin
 	// One writer for both streams: os/exec then copies them in a single
 	// goroutine, so writes to captured don't race.
@@ -85,12 +88,17 @@ func runAutostartCommand(stdin io.Reader, name string, args ...string) (string, 
 	var timedOut atomic.Bool
 	timer := time.AfterFunc(timeout, func() {
 		timedOut.Store(true)
-		_ = c.Process.Kill()
+		// Windows can't send SIGQUIT, so kill at once there.
+		if c.Process.Signal(syscall.SIGQUIT) != nil {
+			_ = c.Process.Kill()
+			return
+		}
+		time.AfterFunc(10*time.Second, func() { _ = c.Process.Kill() })
 	})
 	err := c.Wait()
 	timer.Stop()
 	if timedOut.Load() {
-		err = fmt.Errorf("%s %v killed after %v: %v", name, args, timeout, err)
+		err = fmt.Errorf("%s %v stopped after %v, see the goroutine dump above: %v", name, args, timeout, err)
 	}
 	return captured.String(), err
 }
