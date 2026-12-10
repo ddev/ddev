@@ -12,6 +12,7 @@ import (
 	"github.com/ddev/ddev/pkg/github"
 	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/testcommon"
+	"github.com/ddev/ddev/pkg/util"
 	asrt "github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,6 +34,8 @@ func TestCmdAddon(t *testing.T) {
 	t.Cleanup(func() {
 		_, err = exec.RunHostCommand(DdevBin, "add-on", "remove", "memcached")
 		assert.NoError(err)
+		// Later tests in this package use the same project.
+		assert.NoFileExists(app.GetConfigPath("docker-compose.memcached.yaml"))
 		_, err = exec.RunHostCommand(DdevBin, "add-on", "remove", "example")
 		assert.NoError(err)
 
@@ -48,13 +51,17 @@ func TestCmdAddon(t *testing.T) {
 	assert.NoError(err, "failed ddev add-on list: %v (%s)", err, out)
 	assert.Contains(out, "ddev/ddev-memcached")
 
-	tarballFile := filepath.Join(origDir, "testdata", t.Name(), "ddev-memcached.tar.gz")
+	tarballURL := "https://github.com/ddev/ddev-memcached/archive/refs/tags/v1.1.8.tar.gz"
+	tarballFile := filepath.Join(t.TempDir(), "ddev-memcached.tar.gz")
+	err = util.DownloadFile(tarballFile, tarballURL, false, "")
+	require.NoError(t, err)
 
-	// Test with many input styles
+	// Test with many input styles. The repository name comes last, so the
+	// latest release is the one installed when cleanup removes it.
 	for _, arg := range []string{
-		"ddev/ddev-memcached",
-		"https://github.com/ddev/ddev-memcached/archive/refs/tags/v1.1.8.tar.gz",
-		tarballFile} {
+		tarballFile,
+		tarballURL,
+		"ddev/ddev-memcached"} {
 		out, err := exec.RunHostCommand(DdevBin, "add-on", "get", arg)
 		assert.NoError(err, "failed ddev add-on get %s", arg)
 		assert.Contains(out, "Installed ")
