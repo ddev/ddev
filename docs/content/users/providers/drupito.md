@@ -6,15 +6,18 @@ DDEV provides integration with [Drupito](https://drupito.com), a consumer-friend
 
 ## Drupito Quickstart
 
-1. Log in to Drupito and create an API token [app.drupito.com/manage/api-tokens](https://app.drupito.com/manage/api-tokens).
+1. Log in to Drupito and create an API token [app.drupito.com/manage/api-tokens](https://app.drupito.com/manage/api-tokens), scoped to all of the team's sites.
 
-2. Add the token to the global [`$HOME/.ddev/.env.web.local`](../configuration/environment-variables.md#global-env-files) file, which is outside every project and gitignored:
+    !!!tip "Scope the token to one site"
+        Drupito can scope a token to one site instead. Tokens scoped to one site can be created without an expiration date, unlike global tokens.
+
+2. Add the token to the global [`$HOME/.ddev/.env.web`](../configuration/environment-variables.md#global-env-files) file, which is outside every project and gitignored:
 
     ```bash
-    ddev dotenv global set .ddev/.env.web.local --drupito-api-token=drupito_xxxxxxxx
+    ddev dotenv global set .ddev/.env.web --drupito-api-token=drupito_xxxxxxxx
     ```
 
-    !!!tip "Use a different token for one project"
+    !!!tip "Use a token scoped to one site"
         Put the token in the project's `.ddev/.env.web.local` file, which is gitignored and overrides the global file:
 
         ```bash
