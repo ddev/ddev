@@ -12,6 +12,7 @@ import (
 	"github.com/ddev/ddev/pkg/fileutil"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/testcommon"
+	"github.com/docker/cli/cli"
 	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/require"
 )
@@ -140,6 +141,19 @@ func TestNetworkAmbiguity(t *testing.T) {
 			require.Len(t, ips, expectation)
 		}
 	}
+
+	// With a project's own "test" stopped, "test" must not resolve to the other
+	// project's container through ddev_default (#8390).
+	stoppedName := t.Name() + "-app2"
+	_, err := exec.RunCommand("docker", []string{"stop", "ddev-" + stoppedName + "-test"})
+	require.NoError(t, err)
+	app, err := ddevapp.GetActiveApp(stoppedName)
+	require.NoError(t, err)
+	out, stderr, err := app.Exec(&ddevapp.ExecOpts{RawCmd: []string{"getent", "hosts", "test"}})
+	require.Empty(t, strings.Trim(out, "\r\n "), "test resolved to another project's container")
+	var statusErr cli.StatusError
+	require.ErrorAs(t, err, &statusErr, "getent stderr: %s", stderr)
+	require.Equal(t, 2, statusErr.StatusCode, "getent stderr: %s", stderr)
 }
 
 // TestNetworkAliases tests inter-project connectivity using ddev_default network aliases
