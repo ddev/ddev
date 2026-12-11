@@ -629,22 +629,22 @@ func TestReadProjectListUnparseable(t *testing.T) {
 	require.NotNil(t, globalconfig.DdevProjectList)
 }
 
-// TestMutagenDataDirectory checks that only a global directory other than
-// ~/.ddev and ~/.config/ddev gets its own Mutagen data directory.
+// TestMutagenDataDirectory checks that each global directory, including
+// ~/.ddev and ~/.config/ddev, gets its own Mutagen data directory.
 func TestMutagenDataDirectory(t *testing.T) {
 	t.Setenv("MUTAGEN_DATA_DIRECTORY", "")
 	home, err := os.UserHomeDir()
 	require.NoError(t, err)
-	homeDataDir := filepath.Join(home, ".ddev_mutagen_data_directory")
-	require.Equal(t, homeDataDir, globalconfig.GetHomeMutagenDataDirectory())
+	require.Equal(t, filepath.Join(home, ".ddev_mutagen_data_directory"), globalconfig.GetLegacyMutagenDataDirectory())
 
 	t.Setenv("DDEV_XDG_CONFIG_HOME", "")
-	require.Equal(t, homeDataDir, globalconfig.GetMutagenDataDirectory())
-	require.Equal(t, homeDataDir, os.Getenv("MUTAGEN_DATA_DIRECTORY"))
+	standardDataDir := filepath.Join(globalconfig.GetStandardGlobalDdevDirLocation(), "mutagen_data")
+	require.Equal(t, standardDataDir, globalconfig.GetMutagenDataDirectory())
+	require.Equal(t, standardDataDir, os.Getenv("MUTAGEN_DATA_DIRECTORY"))
 
 	t.Setenv("DDEV_XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	require.Equal(t, homeDataDir, globalconfig.GetMutagenDataDirectory())
-	require.Equal(t, homeDataDir, globalconfig.MutagenDataDirectoryFor(filepath.Join(home, ".ddev")))
+	require.Equal(t, filepath.Join(home, ".config", "ddev", "mutagen_data"), globalconfig.GetMutagenDataDirectory())
+	require.Equal(t, filepath.Join(home, ".ddev", "mutagen_data"), globalconfig.MutagenDataDirectoryFor(filepath.Join(home, ".ddev")))
 
 	xdg := testcommon.CreateTmpDir(t.Name())
 	t.Cleanup(func() { _ = os.RemoveAll(xdg) })

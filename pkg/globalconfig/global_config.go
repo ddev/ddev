@@ -156,13 +156,6 @@ func GetMutagenPath() string {
 
 var closeInheritedFilesOnExecOnce sync.Once
 
-// GetStandardMutagenPath returns the Mutagen binary of the global DDEV directory
-// used without DDEV_XDG_CONFIG_HOME. That binary owns the Mutagen daemon
-// in GetHomeMutagenDataDirectory().
-func GetStandardMutagenPath() string {
-	return filepath.Join(GetStandardGlobalDdevDirLocation(), "bin", mutagenBinaryName())
-}
-
 func mutagenBinaryName() string {
 	if nodeps.IsWindows() {
 		return "mutagen.exe"
@@ -205,14 +198,26 @@ func mutagenSocketPathLimit() int {
 	return 104
 }
 
-// GetHomeMutagenDataDirectory returns ~/.ddev_mutagen_data_directory,
-// the Mutagen data directory of the standard global DDEV directories.
-func GetHomeMutagenDataDirectory() string {
+var legacyMutagenDataDirectory string
+
+// GetLegacyMutagenDataDirectory returns ~/.ddev_mutagen_data_directory, which
+// every global DDEV directory shared before each got its own Mutagen daemon.
+// DDEV only looks there for sync sessions to move to the current daemon.
+func GetLegacyMutagenDataDirectory() string {
+	if legacyMutagenDataDirectory != "" {
+		return legacyMutagenDataDirectory
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		output.UserErr.Fatalf("Could not get home directory for current user. Is it set? err=%v", err)
 	}
 	return filepath.Join(home, ".ddev_mutagen_data_directory")
+}
+
+// SetLegacyMutagenDataDirectoryForTest lets a test use its own legacy Mutagen
+// data directory instead of the user's. An empty dir restores the default.
+func SetLegacyMutagenDataDirectoryForTest(dir string) {
+	legacyMutagenDataDirectory = dir
 }
 
 // GetMutagenDataDirectory gets the full path to the MUTAGEN_DATA_DIRECTORY
@@ -224,16 +229,11 @@ func GetMutagenDataDirectory() string {
 	return mutagenDataDirectory
 }
 
-// MutagenDataDirectoryFor returns the Mutagen data directory of a global DDEV directory.
-// ~/.ddev and ~/.config/ddev share ~/.ddev_mutagen_data_directory, so their
-// sessions never move. Any other global directory, set with DDEV_XDG_CONFIG_HOME,
-// gets <global dir>/mutagen_data and its own daemon, started from its own binary.
-// When the daemon socket path would be too long there, a directory in the user
-// cache directory, named by a hash of the global directory, is used instead.
+// MutagenDataDirectoryFor returns the Mutagen data directory of a global DDEV directory,
+// <global dir>/mutagen_data, so each global directory has its own daemon, started
+// from its own binary. When the daemon socket path would be too long there, a directory
+// in the user cache directory, named by a hash of the global directory, is used instead.
 func MutagenDataDirectoryFor(globalDdevDir string) string {
-	if IsStandardGlobalDdevDir(globalDdevDir) {
-		return GetHomeMutagenDataDirectory()
-	}
 	dataDir := filepath.Join(globalDdevDir, "mutagen_data")
 	if nodeps.IsWindows() || len(mutagenSocketPath(dataDir)) < mutagenSocketPathLimit() {
 		return dataDir
@@ -248,27 +248,6 @@ func MutagenDataDirectoryFor(globalDdevDir string) string {
 		return shortDir
 	}
 	return dataDir
-}
-
-// IsStandardGlobalDdevDir reports whether dir is ~/.ddev or ~/.config/ddev,
-// whether or not DDEV_XDG_CONFIG_HOME points to it.
-func IsStandardGlobalDdevDir(dir string) bool {
-	userHome, err := os.UserHomeDir()
-	if err != nil {
-		return true
-	}
-	dir = filepath.Clean(dir)
-	for _, standard := range []string{filepath.Join(userHome, ".ddev"), filepath.Join(userHome, ".config", "ddev")} {
-		if dir == standard {
-			return true
-		}
-		dirInfo, dirErr := os.Stat(dir)
-		standardInfo, standardErr := os.Stat(standard)
-		if dirErr == nil && standardErr == nil && os.SameFile(dirInfo, standardInfo) {
-			return true
-		}
-	}
-	return false
 }
 
 // GetDockerBuildxDestination gets the full path to the docker-buildx binary
