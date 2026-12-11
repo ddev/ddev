@@ -262,7 +262,9 @@ The URL a browser outside the workspace uses to reach each router port, for clou
 | -- | -- | --
 | :octicons-file-directory-16: project | `""` | Must start with `http://` or `https://` and contain `{{port}}`.
 
-The external proxy is expected to terminate TLS and forward to the router's HTTP port, so a router HTTPS port shows the URL of its paired HTTP port. DDEV only displays these URLs: the proxy and any `ddev-router` routing it needs are set up separately. The URLs inside the containers, like `DDEV_PRIMARY_URL`, don't change.
+When it is unset, GitHub Codespaces uses `https://<codespace-name>-{{port}}.<forwarding domain>` and other devcontainers use `http://localhost:{{port}}`, see [GitHub Codespaces](../install/ddev-installation.md#github-codespaces).
+
+The external proxy is expected to terminate TLS and forward to the router's HTTP port, so a router HTTPS port shows the URL of its paired HTTP port. In GitHub Codespaces, `DDEV_PRIMARY_URL` inside the containers uses the project's external URL, and the router rewrites request headers to match the forwarded HTTPS URL. In other environments, external URLs control what DDEV displays and leave `DDEV_PRIMARY_URL` and request headers unchanged.
 
 With `ddev-router` [omitted](#omit_containers), the ports are host ports instead: `host_webserver_port` for the project, `host_mailpit_port` for Mailpit and `host_xhgui_port` for XHGui.
 
@@ -650,7 +652,7 @@ Port for DDEV router’s HTTP traffic.
 
 | Type | Default | Usage
 | -- | -- | --
-| :octicons-file-directory-16: project<br>:octicons-globe-16: global | `80` | Usually changed only if there’s a conflicting process using that port.
+| :octicons-file-directory-16: project<br>:octicons-globe-16: global | `80`, `8080` in a devcontainer | Usually changed only if there’s a conflicting process using that port.
 
 See the [Troubleshooting](../usage/troubleshooting.md#web-server-ports-already-occupied) page for more on addressing port conflicts.
 
@@ -660,7 +662,7 @@ Port for DDEV router’s HTTPS traffic.
 
 | Type | Default | Usage
 | -- | -- | --
-| :octicons-file-directory-16: project<br>:octicons-globe-16: global | `443` | Usually changed only if there’s a conflicting process using that port.
+| :octicons-file-directory-16: project<br>:octicons-globe-16: global | `443`, `8443` in a devcontainer | Usually changed only if there’s a conflicting process using that port.
 
 See the [Troubleshooting](../usage/troubleshooting.md#web-server-ports-already-occupied) page for more on addressing port conflicts.
 

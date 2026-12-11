@@ -14,9 +14,12 @@ Add the feature to your `.devcontainer/devcontainer.json`:
       "version": "latest"
     },
     "ghcr.io/ddev/ddev/install-ddev:latest": {}
-  }
+  },
+  "forwardPorts": [8080, 8025, 8143]
 }
 ```
+
+`forwardPorts` lists the router ports of the project's web server, Mailpit and XHGui. A feature can't forward ports itself, so they belong in the project's `devcontainer.json`.
 
 The feature automatically:
 - Installs DDEV from the apt repository
@@ -28,7 +31,7 @@ The feature automatically:
 **Note:** The feature does not run `mkcert -install` because:
 - In Codespaces, the browser runs on your host machine, not in the container
 - Installing CA certificates in the container doesn't help the remote browser
-- Codespaces provides HTTPS URLs via port forwarding, not mkcert
+- Codespaces provides HTTPS URLs via port forwarding, not mkcert; DDEV shows those URLs and its router rewrites the request headers to match them
 - DDEV functions properly without trusted certificates
 
 ## Testing the Feature

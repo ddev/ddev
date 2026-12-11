@@ -2,8 +2,13 @@ package ddevapp
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/ddev/ddev/pkg/netutil"
+	"github.com/ddev/ddev/pkg/nodeps"
+	"github.com/ddev/ddev/pkg/util"
 )
 
 // externalURLPortPlaceholder is replaced by a router HTTP port in external_url_template.
@@ -12,7 +17,27 @@ const externalURLPortPlaceholder = "{{port}}"
 // HasExternalURLs reports whether the project maps router ports to external URLs,
 // as in a cloud workspace whose proxy forwards each port under its own hostname.
 func (app *DdevApp) HasExternalURLs() bool {
-	return app.ExternalURLTemplate != "" || len(app.ExternalURLs) > 0
+	return app.externalURLTemplate() != "" || len(app.ExternalURLs) > 0
+}
+
+// externalURLTemplate returns external_url_template, or when it is unset the
+// template for the environment: Codespaces forwards each port under its own
+// HTTPS hostname, and other devcontainers forward each port to localhost.
+func (app *DdevApp) externalURLTemplate() string {
+	switch {
+	case app.ExternalURLTemplate != "":
+		return app.ExternalURLTemplate
+	case nodeps.IsCodespaces():
+		name := nodeps.GetCodespacesEnv("CODESPACE_NAME")
+		domain := nodeps.GetCodespacesEnv("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN")
+		if name == "" || domain == "" {
+			return ""
+		}
+		return fmt.Sprintf("https://%s-%s.%s", name, externalURLPortPlaceholder, domain)
+	case nodeps.IsDevcontainer():
+		return "http://localhost:" + externalURLPortPlaceholder
+	}
+	return ""
 }
 
 // GetExternalURL returns the URL a browser outside the workspace uses to reach
@@ -25,10 +50,16 @@ func (app *DdevApp) GetExternalURL(routerHTTPPort string) string {
 	if u := app.ExternalURLs[routerHTTPPort]; u != "" {
 		return u
 	}
-	if app.ExternalURLTemplate == "" {
+	t := app.externalURLTemplate()
+	if t == "" {
 		return ""
 	}
-	return strings.ReplaceAll(app.ExternalURLTemplate, externalURLPortPlaceholder, routerHTTPPort)
+	u := strings.ReplaceAll(t, externalURLPortPlaceholder, routerHTTPPort)
+	if app.ExternalURLTemplate == "" {
+		// Drop a default port such as the :80 of http://localhost:80.
+		u = netutil.NormalizeURL(u)
+	}
+	return u
 }
 
 // GetPrimaryExternalURL returns the external URL of the primary web app, or "".
@@ -39,7 +70,7 @@ func (app *DdevApp) GetPrimaryExternalURL() string {
 	if IsRouterDisabled(app) {
 		port, err := app.GetWebContainerDirectHTTPPort()
 		if err != nil {
-			return ""
+			return app.GetExternalURL(app.HostWebserverPort)
 		}
 		return app.GetExternalURL(strconv.Itoa(port))
 	}
@@ -186,4 +217,38 @@ func (app *DdevApp) validateExternalURLs() error {
 		}
 	}
 	return nil
+}
+
+// forwardedHosts maps each router HTTP port to the hostname Codespaces forwards
+// it under. Codespaces sends Host: localhost:<port>, so the router rewrites Host
+// and the X-Forwarded-* headers to what the browser used, and apps build working URLs.
+func (app *DdevApp) forwardedHosts(routingTable []TraefikRouting) map[string]string {
+	hosts := map[string]string{}
+	if !nodeps.IsCodespaces() {
+		return hosts
+	}
+	for _, r := range routingTable {
+		if r.HTTPS {
+			continue
+		}
+		u, err := url.Parse(app.GetExternalURL(r.ExternalPort))
+		if err != nil || u.Scheme != "https" || u.Host == "" {
+			continue
+		}
+		hosts[r.ExternalPort] = u.Host
+	}
+	return hosts
+}
+
+// warnLocalhostRouteConflict warns when another running project already routes
+// localhost on this project's router HTTP port. In a devcontainer every
+// project routes localhost, so only one of them can answer on each port.
+func (app *DdevApp) warnLocalhostRouteConflict() {
+	port := app.GetPrimaryRouterHTTPPort()
+	for _, other := range GetActiveProjects() {
+		if other.Name == app.Name || other.GetPrimaryRouterHTTPPort() != port {
+			continue
+		}
+		util.Warning("Project '%s' is already running on router port %s, which this environment forwards as one URL. Run 'ddev stop %s' first, or give this project its own router_http_port, mailpit_http_port, xhgui_http_port and host_db_port.", other.Name, port, other.Name)
+	}
 }

@@ -83,9 +83,6 @@ func FullRenderedRouterComposeYAMLPath() string {
 
 // IsRouterDisabled returns true if the router is disabled
 func IsRouterDisabled(app *DdevApp) bool {
-	if nodeps.IsCodespaces() || nodeps.IsDevcontainer() {
-		return true
-	}
 	return nodeps.ArrayContainsString(app.GetOmittedContainers(), globalconfig.DdevRouterContainer)
 }
 
@@ -1130,14 +1127,14 @@ func SortWebExtraExposedPorts(app *DdevApp) {
 		preferredHTTP = globalconfig.DdevGlobalConfig.RouterHTTPPort
 	}
 	if preferredHTTP == "" {
-		preferredHTTP = nodeps.DdevDefaultRouterHTTPPort
+		preferredHTTP = nodeps.GetDefaultRouterHTTPPort()
 	}
 	preferredHTTPS := app.RouterHTTPSPort
 	if preferredHTTPS == "" {
 		preferredHTTPS = globalconfig.DdevGlobalConfig.RouterHTTPSPort
 	}
 	if preferredHTTPS == "" {
-		preferredHTTPS = nodeps.DdevDefaultRouterHTTPSPort
+		preferredHTTPS = nodeps.GetDefaultRouterHTTPSPort()
 	}
 	httpPort, _ := strconv.Atoi(preferredHTTP)
 	httpsPort, _ := strconv.Atoi(preferredHTTPS)

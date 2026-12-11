@@ -98,11 +98,7 @@ func NewApp(appRoot string, includeOverrides bool) (*DdevApp, error) {
 	// Provide a default app name based on directory name
 	app.Name = NormalizeProjectName(filepath.Base(app.AppRoot))
 
-	// Gather containers to omit, adding ddev-router for codespaces/devcontainer
 	app.OmitContainersGlobal = globalconfig.DdevGlobalConfig.OmitContainersGlobal
-	if nodeps.IsDevcontainer() {
-		app.OmitContainersGlobal = append(app.OmitContainersGlobal, "ddev-router")
-	}
 
 	app.ProjectTLD = globalconfig.DdevGlobalConfig.ProjectTldGlobal
 	if globalconfig.DdevGlobalConfig.ProjectTldGlobal == "" {
@@ -719,6 +715,12 @@ func (app *DdevApp) GetHostnames() []string {
 		for _, name := range app.AdditionalFQDNs {
 			name = strings.ToLower(name)
 			nameListMap[name] = 1
+		}
+
+		// Codespaces and other devcontainers forward each port to localhost:<port>,
+		// so requests arrive with that Host.
+		if nodeps.IsDevcontainer() {
+			nameListMap["localhost"] = 1
 		}
 
 		// Make sure the primary hostname didn't accidentally get added, it will be prepended

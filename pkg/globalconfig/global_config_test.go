@@ -496,6 +496,44 @@ func TestGlobalConfigHooksRoundTrip(t *testing.T) {
 	require.Equal(t, expected, globalconfig.DdevGlobalConfig.Hooks)
 }
 
+func TestGlobalRouterPortDefaults(t *testing.T) {
+	origConfig := globalconfig.DdevGlobalConfig
+	t.Cleanup(func() { globalconfig.DdevGlobalConfig = origConfig })
+	t.Setenv("DDEV_XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("CODESPACES", "")
+	t.Setenv("IN_DEVCONTAINER", "")
+	t.Setenv("DDEV_PRETEND_CODESPACES", "")
+	t.Setenv("DDEV_PRETEND_DEVCONTAINER", "true")
+
+	configPath := globalconfig.GetGlobalConfigPath()
+	require.NoError(t, os.MkdirAll(filepath.Dir(configPath), 0755))
+	require.NoError(t, os.WriteFile(configPath, []byte("router_http_port: \"80\"\nrouter_https_port: \"443\"\n"), 0644))
+	globalconfig.DdevGlobalConfig = globalconfig.New()
+	require.NoError(t, globalconfig.ReadGlobalConfig())
+	require.Equal(t, "8080", globalconfig.DdevGlobalConfig.RouterHTTPPort)
+	require.Equal(t, "8443", globalconfig.DdevGlobalConfig.RouterHTTPSPort)
+	require.NoError(t, globalconfig.WriteGlobalConfig(globalconfig.DdevGlobalConfig))
+	written, err := os.ReadFile(configPath)
+	require.NoError(t, err)
+	require.NotContains(t, string(written), "\nrouter_http_port:")
+	require.NotContains(t, string(written), "\nrouter_https_port:")
+
+	t.Setenv("DDEV_PRETEND_DEVCONTAINER", "")
+	globalconfig.DdevGlobalConfig = globalconfig.New()
+	require.NoError(t, globalconfig.ReadGlobalConfig())
+	require.Equal(t, "80", globalconfig.DdevGlobalConfig.RouterHTTPPort)
+	require.Equal(t, "443", globalconfig.DdevGlobalConfig.RouterHTTPSPort)
+
+	t.Setenv("DDEV_PRETEND_DEVCONTAINER", "true")
+	globalconfig.DdevGlobalConfig.RouterHTTPPort = "9080"
+	globalconfig.DdevGlobalConfig.RouterHTTPSPort = "9443"
+	require.NoError(t, globalconfig.WriteGlobalConfig(globalconfig.DdevGlobalConfig))
+	globalconfig.DdevGlobalConfig = globalconfig.New()
+	require.NoError(t, globalconfig.ReadGlobalConfig())
+	require.Equal(t, "9080", globalconfig.DdevGlobalConfig.RouterHTTPPort)
+	require.Equal(t, "9443", globalconfig.DdevGlobalConfig.RouterHTTPSPort)
+}
+
 // TestGlobalConfigOverrides tests that global_config.*.yaml files are merged over
 // global_config.yaml in lexical order, and that saving the global config does not
 // copy their values into global_config.yaml.

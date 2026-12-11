@@ -636,6 +636,7 @@ func configureTraefikForApp(app *DdevApp) error {
 		RoutingTable    []TraefikRouting
 		UseLetsEncrypt  bool
 		HasCAROOT       bool
+		ForwardedHosts  map[string]string
 	}
 	templateData := traefikData{
 		App:             app,
@@ -645,6 +646,7 @@ func configureTraefikForApp(app *DdevApp) error {
 		RoutingTable:    routingTable,
 		UseLetsEncrypt:  globalconfig.DdevGlobalConfig.UseLetsEncrypt,
 		HasCAROOT:       globalconfig.GetCAROOT() != "",
+		ForwardedHosts:  app.forwardedHosts(routingTable),
 	}
 
 	// Convert externalHostnames wildcards like `*.<anything>` to `[a-zA-Z0-9-]+.wild.ddev.site`

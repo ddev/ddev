@@ -146,11 +146,7 @@ func renderAppDescribe(app *ddevapp.DdevApp, desc map[string]any) (string, error
 				urlPortParts = append(urlPortParts, link(u))
 			}
 
-		// Codespaces, web container only, using port proxied by Codespaces/Devcontainer
-		case nodeps.IsDevcontainer() && k == "web":
-			urlPortParts = append(urlPortParts, link(app.GetPrimaryURL()))
-
-		// Router disabled, but not because of Codespaces, use direct http url
+		// Router disabled, use direct http url
 		case ddevapp.IsRouterDisabled(app):
 			if httpURL, ok := v["host_http_url"].(string); ok && httpURL != "" {
 				u := netutil.NormalizeURL(httpURL)

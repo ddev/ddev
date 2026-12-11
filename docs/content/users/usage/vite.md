@@ -218,20 +218,12 @@ Example implementations:
 
 ## GitHub Codespaces
 
-DDEV supports Vite in GitHub Codespaces with alternative port configuration. Example implementations:
+In GitHub Codespaces, `web_extra_exposed_ports` works as it does elsewhere. Forward the Vite router HTTP port, such as `5173`, in the **Ports** panel or in `forwardPorts` in `.devcontainer/devcontainer.json`; `ddev describe` shows its codespace URL. Vite's dev server needs that URL as its `origin`; pass [the Codespaces variables](../install/ddev-installation.md#default-environment-variables) into the web container to build it.
+
+Example implementations, written for older DDEV versions that disabled the router in Codespaces:
 
 - **[Laravel with Vite in Codespaces](https://github.com/mandrasch/ddev-laravel-vite)**
 - **[Craft CMS with Vite in Codespaces](https://github.com/mandrasch/ddev-craftcms-vite)**
-
-!!!note "Alternative Port Configuration Required"
-    The DDEV router is unavailable in Codespaces. Instead of using `web_extra_exposed_ports` in `.ddev/config.yaml`, create a `.ddev/docker-compose.vite-workaround.yaml` file:
-
-    ```yaml
-    services:
-      web:
-        ports:
-          - 5173:5173
-    ```
 
 For additional Codespaces configuration details, see the [DDEV Codespaces documentation](../install/ddev-installation.md#github-codespaces).
 

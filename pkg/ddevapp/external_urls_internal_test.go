@@ -1,13 +1,27 @@
 package ddevapp
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/ddev/ddev/pkg/nodeps"
 
 	composeTypes "github.com/compose-spec/compose-go/v2/types"
 	"github.com/stretchr/testify/require"
 )
 
+// setDevcontainerEnv makes nodeps.IsCodespaces and nodeps.IsDevcontainer
+// report the given environment, whatever the machine running the test is.
+func setDevcontainerEnv(t *testing.T, codespaces, devcontainer bool) {
+	t.Setenv("CODESPACES", "")
+	t.Setenv("IN_DEVCONTAINER", "")
+	t.Setenv("DDEV_PRETEND_CODESPACES", map[bool]string{true: "true"}[codespaces])
+	t.Setenv("DDEV_PRETEND_DEVCONTAINER", map[bool]string{true: "true"}[devcontainer])
+}
+
 func TestGetExternalURL(t *testing.T) {
+	setDevcontainerEnv(t, false, false)
 	app := &DdevApp{}
 	require.False(t, app.HasExternalURLs())
 	require.Empty(t, app.GetExternalURL("8080"))
@@ -26,6 +40,7 @@ func TestGetExternalURL(t *testing.T) {
 }
 
 func TestGetExternalURLMap(t *testing.T) {
+	setDevcontainerEnv(t, false, false)
 	httpExpose := "8036:80"
 	httpsExpose := "8037:80"
 	app := &DdevApp{
@@ -104,4 +119,42 @@ func TestValidateExternalURLs(t *testing.T) {
 			require.Error(t, err, tc)
 		}
 	}
+}
+
+func TestDevcontainerExternalURLs(t *testing.T) {
+	t.Setenv("CODESPACE_NAME", "")
+	t.Setenv("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", "")
+	origEnvFile := nodeps.CodespacesEnvFile
+	t.Cleanup(func() { nodeps.CodespacesEnvFile = origEnvFile })
+	nodeps.CodespacesEnvFile = filepath.Join(t.TempDir(), ".env")
+	require.NoError(t, os.WriteFile(nodeps.CodespacesEnvFile, []byte("CODESPACE_NAME=cs-abc\r\nGITHUB_CODESPACES_PORT_FORWARDING_DOMAIN=app.github.dev\n"), 0644))
+
+	app := &DdevApp{Name: "csproj", RouterHTTPPort: "8080", RouterHTTPSPort: "8443"}
+	routes := []TraefikRouting{{ExternalPort: "8080"}, {ExternalPort: "8443", HTTPS: true}, {ExternalPort: "8025"}}
+
+	setDevcontainerEnv(t, true, true)
+	require.Equal(t, "https://cs-abc-8080.app.github.dev", app.GetPrimaryExternalURL())
+	require.Equal(t, "https://cs-abc-8080.app.github.dev", app.GetPrimaryURL())
+	require.Equal(t, "https://cs-abc-8025.app.github.dev", app.GetExternalURL("8025"))
+	require.Equal(t, map[string]string{"8080": "cs-abc-8080.app.github.dev", "8025": "cs-abc-8025.app.github.dev"}, app.forwardedHosts(routes))
+	require.Contains(t, app.GetHostnames(), "localhost")
+	app.OmitContainers = []string{"ddev-router"}
+	app.HostWebserverPort = "80"
+	require.Equal(t, "https://cs-abc-80.app.github.dev", app.GetPrimaryURL())
+	app.OmitContainers = nil
+
+	app.ExternalURLTemplate = "https://{{port}}.example.com"
+	require.Equal(t, "https://8080.example.com", app.GetPrimaryExternalURL())
+	app.ExternalURLTemplate = ""
+
+	setDevcontainerEnv(t, false, true)
+	require.Equal(t, "http://localhost:8080", app.GetPrimaryExternalURL())
+	require.Equal(t, "http://localhost:8025", app.GetExternalURL("8025"))
+	require.Equal(t, "http://localhost", app.GetExternalURL("80"))
+	require.Empty(t, app.forwardedHosts(routes))
+	require.Contains(t, app.GetHostnames(), "localhost")
+
+	setDevcontainerEnv(t, false, false)
+	require.Empty(t, app.GetPrimaryExternalURL())
+	require.NotContains(t, app.GetHostnames(), "localhost")
 }

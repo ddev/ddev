@@ -65,8 +65,8 @@ type GlobalConfig struct {
 	RemoteConfig                     RemoteConfig                `yaml:"remote_config,omitempty"`
 	Router                           string                      `yaml:"router,omitempty"`
 	RouterBindAllInterfaces          bool                        `yaml:"router_bind_all_interfaces"`
-	RouterHTTPPort                   string                      `yaml:"router_http_port"`
-	RouterHTTPSPort                  string                      `yaml:"router_https_port"`
+	RouterHTTPPort                   string                      `yaml:"router_http_port,omitempty"`
+	RouterHTTPSPort                  string                      `yaml:"router_https_port,omitempty"`
 	RouterMailpitHTTPPort            string                      `yaml:"mailpit_http_port,omitempty"`
 	RouterMailpitHTTPSPort           string                      `yaml:"mailpit_https_port,omitempty"`
 	RouterXHGuiHTTPPort              string                      `yaml:"xhgui_http_port,omitempty"`
@@ -90,8 +90,8 @@ func New() GlobalConfig {
 	cfg := GlobalConfig{
 		InternetDetectionTimeout: nodeps.InternetDetectionTimeoutDefault,
 		TableStyle:               "default",
-		RouterHTTPPort:           nodeps.DdevDefaultRouterHTTPPort,
-		RouterHTTPSPort:          nodeps.DdevDefaultRouterHTTPSPort,
+		RouterHTTPPort:           nodeps.GetDefaultRouterHTTPPort(),
+		RouterHTTPSPort:          nodeps.GetDefaultRouterHTTPSPort(),
 		RouterMailpitHTTPPort:    nodeps.DdevDefaultMailpitHTTPPort,
 		RouterMailpitHTTPSPort:   nodeps.DdevDefaultMailpitHTTPSPort,
 		RouterXHGuiHTTPPort:      nodeps.DdevDefaultXHGuiHTTPPort,
@@ -277,13 +277,12 @@ func ReadGlobalConfig() error {
 		DdevGlobalConfig.InternetDetectionTimeout = nodeps.InternetDetectionTimeoutDefault
 	}
 
-	// It's possible to have had pre-existing `router_http_port: ""` or `traefik_monitor_port`, if
-	// so we have to override that.
-	if DdevGlobalConfig.RouterHTTPPort == "" {
-		DdevGlobalConfig.RouterHTTPPort = nodeps.DdevDefaultRouterHTTPPort
+	// Older releases saved 80 and 443 even when users never configured router ports.
+	if DdevGlobalConfig.RouterHTTPPort == "" || (nodeps.IsDevcontainer() && DdevGlobalConfig.RouterHTTPPort == nodeps.DdevDefaultRouterHTTPPort) {
+		DdevGlobalConfig.RouterHTTPPort = nodeps.GetDefaultRouterHTTPPort()
 	}
-	if DdevGlobalConfig.RouterHTTPSPort == "" {
-		DdevGlobalConfig.RouterHTTPSPort = nodeps.DdevDefaultRouterHTTPSPort
+	if DdevGlobalConfig.RouterHTTPSPort == "" || (nodeps.IsDevcontainer() && DdevGlobalConfig.RouterHTTPSPort == nodeps.DdevDefaultRouterHTTPSPort) {
+		DdevGlobalConfig.RouterHTTPSPort = nodeps.GetDefaultRouterHTTPSPort()
 	}
 	if DdevGlobalConfig.RouterMailpitHTTPPort == "" {
 		DdevGlobalConfig.RouterMailpitHTTPPort = nodeps.DdevDefaultMailpitHTTPPort
@@ -445,6 +444,12 @@ func WriteGlobalConfig(config GlobalConfig) error {
 	if cfgCopy.DockerBuildxVersion == "system" {
 		cfgCopy.DockerBuildxVersion = ""
 	}
+	if cfgCopy.RouterHTTPPort == nodeps.GetDefaultRouterHTTPPort() {
+		cfgCopy.RouterHTTPPort = ""
+	}
+	if cfgCopy.RouterHTTPSPort == nodeps.GetDefaultRouterHTTPSPort() {
+		cfgCopy.RouterHTTPSPort = ""
+	}
 
 	// Overwrite PerformanceMode with effective value if empty.
 	if cfgCopy.PerformanceMode == configTypes.PerformanceModeEmpty {
@@ -567,10 +572,10 @@ func WriteGlobalConfig(config GlobalConfig) error {
 # fail_on_hook_fail: true
 
 # router_http_port: "80"
-# Router port used for HTTP, can be overridden in project config
+# Router port used for HTTP (default: 8080 in devcontainers), can be overridden in project config
 
 # router_https_port: "443"
-# Router port used for HTTPS, can be overridden in project config
+# Router port used for HTTPS (default: 8443 in devcontainers), can be overridden in project config
 
 # mailpit_http_port: "8025"
 # Router port used for Mailpit HTTP, can be overridden in project config

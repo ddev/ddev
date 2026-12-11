@@ -17,6 +17,10 @@ http:
       {{ end }}
       service: "{{$appname}}-{{$s.Service.InternalServiceName}}-{{$s.Service.InternalServicePort}}"
       tls: false
+      {{- if index $.ForwardedHosts $s.ExternalPort }}
+      middlewares:
+        - "{{ $.App.Name }}-forwarded-{{ $s.ExternalPort }}"
+      {{- end }}
       # middlewares:
       #   - "{{ $.App.Name }}-redirectHttps"
     {{ end }}{{ end }}
@@ -44,6 +48,16 @@ http:
       redirectScheme:
         scheme: https
         permanent: true
+    {{- range $port, $host := .ForwardedHosts }}
+    {{ $.App.Name }}-forwarded-{{ $port }}:
+      headers:
+        customRequestHeaders:
+          Host: "{{ $host }}"
+          X-Forwarded-Host: "{{ $host }}"
+          X-Forwarded-Proto: "https"
+          X-Forwarded-Port: "443"
+          X-Forwarded-Ssl: "on"
+    {{- end }}
 
   services:
     {{$appname := .App.Name}}
