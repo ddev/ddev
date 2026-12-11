@@ -12,8 +12,11 @@ ARTIFACTS=${1:-/artifacts}
 BASE_DIR=$PWD
 
 mkdir -p $ARTIFACTS || (sudo mkdir -p $ARTIFACTS && sudo chmod 777 $ARTIFACTS)
-# A tag build in GitHub Actions uses its tag, as in the Makefile.
-if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+# A release build uses its release tag; a tag build in GitHub Actions uses
+# its tag, as in the Makefile.
+if [ -n "${RELEASE_TAG:-}" ]; then
+  VERSION=${RELEASE_TAG}
+elif [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
   VERSION=${GITHUB_REF_NAME}
 else
   VERSION=$(git describe --tags --always --dirty)
