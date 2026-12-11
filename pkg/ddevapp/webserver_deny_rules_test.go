@@ -75,6 +75,12 @@ func TestWebserverDenyRules(t *testing.T) {
 			[]string{".env", ".hidden/x.php"}, []string{".well-known/x.txt"}},
 		{nodeps.AppTypePHP, nodeps.WebserverApacheFPM, "", http.StatusForbidden,
 			[]string{".env", ".git/config", ".hidden/x.php"}, []string{".well-known/x.txt", "media/.thumbs/x.jpg"}},
+		// TYPO3 extensions install their development instance in .Build, so the docroot is
+		// inside a hidden directory, see ddev/ddev#9170. Only dot paths below the docroot are denied.
+		{nodeps.AppTypeTYPO3, nodeps.WebserverApacheFPM, ".Build/public", http.StatusForbidden,
+			[]string{".env", ".git/config", ".hidden/x.php", "typo3conf/.hidden/x.txt"}, []string{"x.php", "x.txt", "typo3conf/ext/x.txt", ".well-known/x.txt"}},
+		{nodeps.AppTypeTYPO3, nodeps.WebserverNginxFPM, ".Build/public", http.StatusForbidden,
+			[]string{".env", ".hidden/x.php"}, []string{"x.php", "x.txt"}},
 	}
 
 	for _, tc := range testCases {

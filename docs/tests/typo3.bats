@@ -185,3 +185,30 @@ teardown() {
   # Ensure there a profiling data link
   run -0 ddev exec "curl -s xhgui:80 | grep -q '<a href=\"/?server_name=${DDEV_HOSTNAME}\">'"
 }
+
+# TYPO3 extensions install their development instance in .Build, see ddev/ddev#9170
+@test "TYPO3 extension with docroot in .Build and apache-fpm with $(ddev --version)" {
+  PROJECT_GIT_URL=https://github.com/TYPO3BestPractices/tea.git
+  PROJNAME=my-typo3-site
+  run -0 git clone --depth 1 --branch v5.0.0 ${PROJECT_GIT_URL} ${PROJNAME}
+  cd ${PROJNAME} || exit 2
+  run -0 ddev config --project-type=typo3 --docroot=.Build/public --webserver-type=apache-fpm
+  run -0 ddev start -y >/dev/null
+
+  _extra_info
+
+  run -0 _retry ddev composer install >/dev/null
+  # The extension does not require the install tool, add it to get a page to check
+  run -0 _retry ddev composer require typo3/cms-install >/dev/null
+  run -0 ddev exec touch .Build/public/FIRST_INSTALL
+
+  # The extension has no .htaccess to route /typo3/install.php, so ask index.php for the installer
+  run -0 curl -sSfI "${PRIMARY_URL}/?__typo3_install"
+  assert_output --partial "HTTP/2 200"
+  _assert_page_contains "${PRIMARY_URL}/?__typo3_install" "Installing TYPO3 CMS"
+
+  # Hidden directories below the docroot are still denied
+  run -0 ddev exec mkdir -p .Build/public/.hidden
+  run -0 ddev exec "echo secret > .Build/public/.hidden/x.txt"
+  run -0 bats_pipe curl -sSI ${PRIMARY_URL}/.hidden/x.txt \| grep "HTTP/2 403"
+}
