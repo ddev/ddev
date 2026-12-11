@@ -648,6 +648,8 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
 
     Drush 15 no longer provides `drush site:install`, and Drupal core's `dr install` doesn't run in a project that already has `settings.php`. So this example uses the development branch of Drush 14, which supports Drupal 12. It needs `minimum-stability: dev`, and `prefer-stable: true` in `composer.json` keeps the other packages stable.
 
+    Once Drupal core issue [Allow `dr install` to install when database is already configured](https://www.drupal.org/project/drupal/issues/3594320) is in a release, this example can use `ddev dr install` and drop Drush.
+
     Install Drupal with the Umami demo, which has content on its front page, and launch:
 
     ```bash
