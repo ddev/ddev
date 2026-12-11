@@ -115,6 +115,12 @@ Installing and upgrading DDEV are nearly the same thing, because you're upgradin
         choco upgrade ddev
         ```
 
+=== "Coder"
+
+    ## DDEV Coder Workspaces
+
+    DDEV comes with the workspace image on [coder.ddev.com](https://coder.ddev.com), so you don't upgrade it yourself. When the workspace template gets a new version, for example with a newer DDEV, the workspace page shows an **Update** button. Click it, or run `coder update <workspace>`, to rebuild the workspace with the new DDEV version. Your home directory and databases are kept. See [Workspace lifecycle](https://docs.coder.ddev.com/workspaces/lifecycle/).
+
 === "Codespaces"
 
     ## GitHub Codespaces

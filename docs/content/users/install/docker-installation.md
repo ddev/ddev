@@ -801,6 +801,12 @@ You’ll need a Docker provider on your system before you can [install DDEV](dde
 
         Setup and configuration follow the same patterns as the Linux/WSL2 setup, but with Podman Desktop managing the VM for you. Follow the [Podman rootless instructions for Linux](#linux-podman-rootless).
 
+=== "Coder"
+
+    ## DDEV Coder Workspaces
+
+    Each workspace on [coder.ddev.com](https://coder.ddev.com) has its own Docker daemon, so you don't need a Docker provider. Follow the instructions in the [DDEV Installation](ddev-installation.md#ddev-coder-workspaces) section.
+
 === "Codespaces"
 
     ## GitHub Codespaces

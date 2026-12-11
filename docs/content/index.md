@@ -121,6 +121,17 @@ These environments can be extended, version controlled, and shared, so you can t
     2. Install [DDEV for Linux](users/install/ddev-installation.md#linux).
     3. Launch your [first project](users/project.md) and start developing. 🚀
 
+=== "DDEV Coder Workspaces"
+
+    ### DDEV Coder Workspaces
+
+    With [DDEV Coder Workspaces](https://docs.coder.ddev.com/) you don’t install anything; DDEV runs in a workspace on [coder.ddev.com](https://coder.ddev.com), and you only need a browser. Access is for DDEV sponsors and approved contributors.
+
+    **Next steps:**
+
+    1. Set up a [DDEV Coder workspace](users/install/ddev-installation.md#ddev-coder-workspaces).
+    2. Launch your [first project](users/project.md) and start developing. 🚀
+
 === "GitHub Codespaces"
 
     ### GitHub Codespaces
