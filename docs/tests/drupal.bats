@@ -116,7 +116,7 @@ teardown() {
   # This check shows that post-create-project-cmd event ran successfully
   assert_output --partial "You're all set to get started with Drupal CMS"
 
-  # Note: recipe-unpack runs automatically in DDEV v1.25.0+
+  # create-project has already unpacked the recipes
   run -0 ddev composer drupal:recipe-unpack
   assert_output --partial "No recipes to unpack."
 
