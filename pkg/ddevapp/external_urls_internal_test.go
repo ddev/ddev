@@ -138,6 +138,10 @@ func TestDevcontainerExternalURLs(t *testing.T) {
 	require.Equal(t, "https://cs-abc-8025.app.github.dev", app.GetExternalURL("8025"))
 	require.Equal(t, map[string]string{"8080": "cs-abc-8080.app.github.dev", "8025": "cs-abc-8025.app.github.dev"}, app.forwardedHosts(routes))
 	require.Contains(t, app.GetHostnames(), "localhost")
+	app.OmitContainers = []string{"ddev-router"}
+	app.HostWebserverPort = "80"
+	require.Equal(t, "https://cs-abc-80.app.github.dev", app.GetPrimaryURL())
+	app.OmitContainers = nil
 
 	app.ExternalURLTemplate = "https://{{port}}.example.com"
 	require.Equal(t, "https://8080.example.com", app.GetPrimaryExternalURL())

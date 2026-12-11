@@ -3262,11 +3262,24 @@ func (app *DdevApp) DockerEnv() map[string]string {
 		util.WarningOnce("Warning: containers will run as root. This could be a security risk on Linux.")
 	}
 
-	// A devcontainer normally holds one project, whose web ports go through
-	// ddev-router; give its database a predictable port to forward.
+	// Give a devcontainer's database and services without a router predictable ports to forward.
 	if nodeps.IsDevcontainer() {
 		if app.HostDBPort == "" {
 			app.HostDBPort = "3306"
+		}
+		if IsRouterDisabled(app) {
+			if app.HostWebserverPort == "" {
+				app.HostWebserverPort = "80"
+			}
+			if app.HostHTTPSPort == "" {
+				app.HostHTTPSPort = "8443"
+			}
+			if app.HostMailpitPort == "" {
+				app.HostMailpitPort = "8027"
+			}
+			if app.HostXHGuiPort == "" {
+				app.HostXHGuiPort = nodeps.DdevDefaultXHGuiHTTPPort
+			}
 		}
 		app.BindAllInterfaces = true
 	}

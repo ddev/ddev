@@ -473,11 +473,13 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     The DDEV router works as usual, except that its default ports in a devcontainer are 8080 for HTTP and 8443 for HTTPS. The project is at router port 8080, Mailpit at 8025, XHGui at 8143, and add-ons and [`web_extra_exposed_ports`](./../configuration/config.md#web_extra_exposed_ports) at their own router HTTP ports. Add any of those ports you use to `forwardPorts`, or forward them in the **Ports** panel. The router HTTPS ports aren't used, since Codespaces provides HTTPS.
 
+    On upgrade, DDEV treats the old global router ports 80 and 443 as defaults and uses 8080 and 8443. Set the router ports in the project's `.ddev/config.yaml` if it needs 80 or 443. If you omit `ddev-router`, keep forwarding the project's direct web port, which defaults to 80.
+
     Codespaces sends requests with `Host: localhost:<port>`, so in Codespaces DDEV adds `localhost` to the project's hostnames. The router then sets the `Host` and `X-Forwarded-*` headers to the codespace URL, so the application builds links and redirects with that URL.
 
     Forwarded ports are private by default: only you can open them, after signing in to GitHub. Make a port public or share it with your organization in the **Ports** panel.
 
-    A codespace is meant for one project. A second project would claim the same router ports, and `ddev start` warns about it. To run more than one, give each project its own [`router_http_port`](./../configuration/config.md#router_http_port), [`mailpit_http_port`](./../configuration/config.md#mailpit_http_port) and [`xhgui_http_port`](./../configuration/config.md#xhgui_http_port), and forward those ports.
+    A codespace is meant for one project. A second project would claim the same router ports, and `ddev start` warns about it. To run more than one, give each project its own [`router_http_port`](./../configuration/config.md#router_http_port), [`mailpit_http_port`](./../configuration/config.md#mailpit_http_port), and [`xhgui_http_port`](./../configuration/config.md#xhgui_http_port), and forward those ports. Give each project its own [`host_db_port`](./../configuration/config.md#host_db_port) as well, since the database defaults to host port 3306 in a devcontainer.
 
     To use different URLs, set [`external_url_template`](./../configuration/config.md#external_url_template).
 

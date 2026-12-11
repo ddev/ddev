@@ -70,7 +70,7 @@ func (app *DdevApp) GetPrimaryExternalURL() string {
 	if IsRouterDisabled(app) {
 		port, err := app.GetWebContainerDirectHTTPPort()
 		if err != nil {
-			return ""
+			return app.GetExternalURL(app.HostWebserverPort)
 		}
 		return app.GetExternalURL(strconv.Itoa(port))
 	}
@@ -249,6 +249,6 @@ func (app *DdevApp) warnLocalhostRouteConflict() {
 		if other.Name == app.Name || other.GetPrimaryRouterHTTPPort() != port {
 			continue
 		}
-		util.Warning("Project '%s' is already running on router port %s, which this environment forwards as one URL. Run 'ddev stop %s' first, or give this project its own router_http_port, mailpit_http_port and xhgui_http_port.", other.Name, port, other.Name)
+		util.Warning("Project '%s' is already running on router port %s, which this environment forwards as one URL. Run 'ddev stop %s' first, or give this project its own router_http_port, mailpit_http_port, xhgui_http_port and host_db_port.", other.Name, port, other.Name)
 	}
 }
