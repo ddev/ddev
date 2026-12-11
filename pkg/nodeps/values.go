@@ -82,7 +82,7 @@ var ValidWebserverTypes = map[string]bool{
 // the generic "drupal" type means it, and `ddev config` suggests it when it
 // finds no Drupal version in the codebase. Change it here when a new major
 // Drupal version becomes the mainstream one.
-const AppTypeDrupalLatestStable = AppTypeDrupal11
+const AppTypeDrupalLatestStable = AppTypeDrupal12
 
 // DefaultDrupalSettingsVersion is the version used for settings.php/settings.ddev.php
 // when using the generic "drupal" type and no Drupal version can be detected from the codebase

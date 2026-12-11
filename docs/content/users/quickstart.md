@@ -623,6 +623,64 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
 
 ## Drupal
 
+=== "Drupal 12"
+
+    Create the project directory and configure DDEV:
+
+    ```bash
+    mkdir -p my-drupal12-site && cd my-drupal12-site
+    ddev config --project-type=drupal12 --docroot=web
+    ```
+
+    Start DDEV (this may take a minute):
+
+    ```bash
+    ddev start
+    ```
+
+    Install Drupal via Composer:
+
+    ```bash
+    ddev composer create-project drupal/recommended-project
+    ddev composer config minimum-stability dev
+    ddev composer require "drush/drush:^14@dev"
+    ```
+
+    Drush 15 no longer provides `drush site:install`, and Drupal core's `dr install` doesn't run in a project that already has `settings.php`. So this example uses the development branch of Drush 14, which supports Drupal 12. It needs `minimum-stability: dev`, and `prefer-stable: true` in `composer.json` keeps the other packages stable.
+
+    Once Drupal core issue [Allow `dr install` to install when database is already configured](https://www.drupal.org/project/drupal/issues/3594320) is in a release, this example can use `ddev dr install` and drop Drush.
+
+    Install Drupal with the Umami demo, which has content on its front page, and launch:
+
+    ```bash
+    ddev drush site:install demo_umami --account-name=admin --account-pass=admin -y
+    ddev launch
+    # or automatically log in with:
+    ddev launch $(ddev drush uli)
+    ```
+
+    Read more about [Drupal Core](https://new.drupal.org/about/overview/technical) & [Documentation](https://www.drupal.org/docs).
+
+    ??? tip "Prefer to run as a script?"
+        To run the whole setup as a script, examine and run this script:
+
+        ```bash
+        cat > setup-drupal12.sh << 'EOF'
+        #!/usr/bin/env bash
+        set -euo pipefail
+        mkdir -p my-drupal12-site && cd my-drupal12-site
+        ddev config --project-type=drupal12 --docroot=web
+        ddev start -y
+        ddev composer create-project drupal/recommended-project
+        ddev composer config minimum-stability dev
+        ddev composer require "drush/drush:^14@dev"
+        ddev drush site:install demo_umami --account-name=admin --account-pass=admin -y
+        ddev launch
+        EOF
+        chmod +x setup-drupal12.sh
+        ./setup-drupal12.sh
+        ```
+
 === "Drupal 11"
 
     Create the project directory and configure DDEV:
@@ -641,14 +699,14 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
     Install Drupal via Composer:
 
     ```bash
-    ddev composer create-project drupal/recommended-project
+    ddev composer create-project "drupal/recommended-project:^11"
     ddev composer require drush/drush
     ```
 
-    Run Drupal installation and launch:
+    Install Drupal with the Umami demo, which has content on its front page, and launch:
 
     ```bash
-    ddev drush site:install --account-name=admin --account-pass=admin -y
+    ddev drush site:install demo_umami --account-name=admin --account-pass=admin -y
     ddev launch
     # or automatically log in with:
     ddev launch $(ddev drush uli)
@@ -666,9 +724,9 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
         mkdir -p my-drupal11-site && cd my-drupal11-site
         ddev config --project-type=drupal11 --docroot=web
         ddev start -y
-        ddev composer create-project drupal/recommended-project
+        ddev composer create-project "drupal/recommended-project:^11"
         ddev composer require drush/drush
-        ddev drush site:install --account-name=admin --account-pass=admin -y
+        ddev drush site:install demo_umami --account-name=admin --account-pass=admin -y
         ddev launch
         EOF
         chmod +x setup-drupal11.sh
@@ -694,8 +752,6 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
 
     ```bash
     ddev composer create-project drupal/cms
-    # Note: recipe-unpack runs automatically in DDEV v1.25.0+
-    ddev composer drupal:recipe-unpack
     ```
 
     Launch the site:
@@ -717,64 +773,10 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
         ddev config --project-type=drupal11 --docroot=web
         ddev start -y
         ddev composer create-project drupal/cms
-        # Note: recipe-unpack runs automatically in DDEV v1.25.0+
-        ddev composer drupal:recipe-unpack
         ddev launch
         EOF
         chmod +x setup-drupal-cms.sh
         ./setup-drupal-cms.sh
-        ```
-
-=== "Drupal 10"
-
-    Create the project directory and configure DDEV:
-
-    ```bash
-    mkdir -p my-drupal10-site && cd my-drupal10-site
-    ddev config --project-type=drupal10 --docroot=web
-    ```
-
-    Start DDEV (this may take a minute):
-
-    ```bash
-    ddev start
-    ```
-
-    Install Drupal via Composer:
-
-    ```bash
-    ddev composer create-project "drupal/recommended-project:^10"
-    ddev composer require drush/drush
-    ```
-
-    Run Drupal installation and launch:
-
-    ```bash
-    ddev drush site:install --account-name=admin --account-pass=admin -y
-    ddev launch
-    # or automatically log in with:
-    ddev launch $(ddev drush uli)
-    ```
-
-    Read more about [Drupal Core](https://new.drupal.org/about/overview/technical) & [Documentation](https://www.drupal.org/docs).
-
-    ??? tip "Prefer to run as a script?"
-        To run the whole setup as a script, examine and run this script:
-
-        ```bash
-        cat > setup-drupal10.sh << 'EOF'
-        #!/usr/bin/env bash
-        set -euo pipefail
-        mkdir -p my-drupal10-site && cd my-drupal10-site
-        ddev config --project-type=drupal10 --docroot=web
-        ddev start -y
-        ddev composer create-project "drupal/recommended-project:^10"
-        ddev composer require drush/drush
-        ddev drush site:install --account-name=admin --account-pass=admin -y
-        ddev launch
-        EOF
-        chmod +x setup-drupal10.sh
-        ./setup-drupal10.sh
         ```
 
 === "Drupal 6/7"
@@ -843,7 +845,7 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
 
     ```bash
     ddev composer install
-    ddev drush site:install --account-name=admin --account-pass=admin -y
+    ddev drush site:install demo_umami --account-name=admin --account-pass=admin -y
     ```
 
     Launch the site:
@@ -867,63 +869,11 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
         ddev config --project-type=drupal11 --docroot=web
         ddev start -y
         ddev composer install
-        ddev drush site:install --account-name=admin --account-pass=admin -y
+        ddev drush site:install demo_umami --account-name=admin --account-pass=admin -y
         ddev launch
         EOF
         chmod +x setup-drupal-git.sh
         ./setup-drupal-git.sh
-        ```
-
-=== "Drupal 12 (HEAD)"
-
-    Those who want to try out the unreleased upcoming Drupal 12 can install it this way:
-
-    ```bash
-    mkdir -p my-drupal12-site && cd my-drupal12-site
-    ddev config --project-type=drupal12 --docroot=web
-    ```
-
-    Start DDEV (this may take a minute):
-
-    ```bash
-    ddev start
-    ```
-
-    Install Drupal via Composer:
-
-    ```bash
-    ddev composer create-project drupal/recommended-project:main-dev@dev
-    ddev composer require "drush/drush:^14@dev"
-    ```
-
-    Run Drupal installation and launch:
-
-    ```bash
-    ddev drush site:install --account-name=admin --account-pass=admin -y
-    ddev launch
-    # or automatically log in with:
-    ddev launch $(ddev drush uli)
-    ```
-
-    Read more about [Drupal Core](https://new.drupal.org/about/overview/technical) & [Documentation](https://www.drupal.org/docs).
-
-    ??? tip "Prefer to run as a script?"
-        To run the whole setup as a script, examine and run this script:
-
-        ```bash
-        cat > setup-drupal12.sh << 'EOF'
-        #!/usr/bin/env bash
-        set -euo pipefail
-        mkdir -p my-drupal12-site && cd my-drupal12-site
-        ddev config --project-type=drupal12 --docroot=web
-        ddev start -y
-        ddev composer create-project drupal/recommended-project:main-dev@dev
-        ddev composer require "drush/drush:^14@dev"
-        ddev drush site:install --account-name=admin --account-pass=admin -y
-        ddev launch
-        EOF
-        chmod +x setup-drupal12.sh
-        ./setup-drupal12.sh
         ```
 
 ## ExpressionEngine

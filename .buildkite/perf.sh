@@ -128,7 +128,7 @@ if [ ! -d "$PERF_PROJECT_DIR/web/core" ]; then
       ${PERF_PERFORMANCE_MODE:+--performance-mode="$PERF_PERFORMANCE_MODE"}
     unpin_nodejs_version
     ddev start -y || report_start_failure
-    ddev composer create-project drupal/recommended-project
+    ddev composer create-project "drupal/recommended-project:^11"
   )
 else
   echo "Reusing existing Drupal11 codebase at $PERF_PROJECT_DIR"

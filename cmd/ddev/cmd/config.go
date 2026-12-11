@@ -138,7 +138,7 @@ var ConfigCommand = &cobra.Command{
 	Use:         "config [global]",
 	Annotations: map[string]string{NoDockerCommand: "true"},
 	Short:       "Create or modify a DDEV project configuration in the current directory",
-	Example:     `"ddev config" or "ddev config --docroot=web --project-type=drupal11"`,
+	Example:     `"ddev config" or "ddev config --docroot=web --project-type=drupal12"`,
 	Args:        cobra.ExactArgs(0),
 	Run:         handleConfigRun,
 }
