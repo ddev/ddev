@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
+	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/testcommon"
 	"github.com/stretchr/testify/require"
 )
@@ -50,4 +51,23 @@ func TestAutoConfigProblem(t *testing.T) {
 	app, err := ddevapp.NewApp(dir, false)
 	require.NoError(t, err)
 	require.Contains(t, app.AutoConfigProblem(), "is not a valid project name")
+}
+
+func TestAutoConfigSummaryOmitProjectName(t *testing.T) {
+	previous := globalconfig.DdevGlobalConfig.OmitProjectNameByDefault
+	t.Cleanup(func() { globalconfig.DdevGlobalConfig.OmitProjectNameByDefault = previous })
+	globalconfig.DdevGlobalConfig.OmitProjectNameByDefault = true
+
+	dir := testcommon.CreateTmpDir("TestAutoConfigSummaryOmitProjectName")
+	t.Cleanup(func() { testcommon.CleanupDir(dir) })
+	app, err := ddevapp.NewApp(dir, false)
+	require.NoError(t, err)
+
+	const omitNameNote = "The name is not written to config.yaml"
+	require.Contains(t, app.AutoConfigSummary(), omitNameNote)
+
+	app.Name = "custom-name"
+	summary := app.AutoConfigSummary()
+	require.Contains(t, summary, "custom-name")
+	require.NotContains(t, summary, omitNameNote)
 }
