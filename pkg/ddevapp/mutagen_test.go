@@ -19,8 +19,17 @@ import (
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/testcommon"
 	"github.com/ddev/ddev/pkg/util"
+	"github.com/ddev/ddev/pkg/versionconstants"
 	"github.com/stretchr/testify/require"
 )
+
+// writeMutagenDaemonRecord replaces the record in the project's Mutagen volume, or removes it when record is empty.
+func writeMutagenDaemonRecord(t *testing.T, app *ddevapp.DdevApp, record string) {
+	t.Helper()
+	cmd := `if [ -z "$RECORD" ]; then rm -f /mnt/mutagen/.ddev-mutagen-daemon; else printf %s "$RECORD" >/mnt/mutagen/.ddev-mutagen-daemon; fi`
+	_, out, err := dockerutil.RunSimpleContainer(versionconstants.UtilitiesImage, "write-mutagen-daemon-"+util.RandString(6), []string{"sh", "-c", cmd}, nil, []string{"RECORD=" + record}, []string{ddevapp.GetMutagenVolumeName(app) + ":/mnt/mutagen"}, "", true, false, nil, nil, nil)
+	require.NoError(t, err, out)
+}
 
 // requireMutagenStatus fails the test unless the project's Mutagen sync has the wanted status.
 func requireMutagenStatus(t *testing.T, app *ddevapp.DdevApp, want string) {
@@ -462,4 +471,219 @@ func TestMutagenDiagnose(t *testing.T) {
 	if result.SyncStatus == "ok" {
 		require.False(t, result.HasProblems, "HasProblems should be false when sync status is 'ok'")
 	}
+}
+
+// TestMutagenHandoff checks that a sync session held by another Mutagen daemon,
+// as after an upgrade gives a DDEV_XDG_CONFIG_HOME its own daemon, moves to this
+// global directory's daemon without a new volume, and with the other session's history.
+func TestMutagenHandoff(t *testing.T) {
+	if nodeps.IsWindows() {
+		t.Skip("TestMutagenHandoff skipped on Windows")
+	}
+
+	tmpXdgConfigHomeDir := testcommon.CopyGlobalDdevDir(t)
+	t.Cleanup(func() { testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir) })
+	require.NoError(t, ddevapp.DownloadMutagenIfNeeded())
+
+	projectDir := testcommon.CreateTmpDir(t.Name())
+	require.NoError(t, os.WriteFile(filepath.Join(projectDir, "index.php"), []byte("<?php\n"), 0644))
+	app, err := ddevapp.NewApp(projectDir, false)
+	require.NoError(t, err)
+	app.Name = "mutagen-handoff-" + util.RandString(5)
+	app.Type = nodeps.AppTypePHP
+	app.SetPerformanceMode(types.PerformanceModeMutagen)
+	require.NoError(t, app.WriteConfig())
+
+	firstMutagen := globalconfig.GetMutagenPath()
+	firstDataDir := globalconfig.GetMutagenDataDirectory()
+	secondXdgConfigHome := testcommon.CreateTmpDir(t.Name() + "_xdg")
+	secondDataDir := globalconfig.MutagenDataDirectoryFor(filepath.Join(secondXdgConfigHome, "ddev"))
+	// Keep the upgrade prompt from powering off projects outside the test.
+	globalconfig.DdevGlobalConfig.LastStartedVersion = globalconfig.New().LastStartedVersion
+	firstGlobalConfig := globalconfig.DdevGlobalConfig
+	require.NoError(t, globalconfig.WriteGlobalConfig(firstGlobalConfig))
+	useGlobalDir := func(dir string) {
+		t.Helper()
+		t.Setenv("DDEV_XDG_CONFIG_HOME", dir)
+		globalconfig.EnsureGlobalConfig()
+		_ = globalconfig.GetMutagenDataDirectory()
+	}
+	mutagenIn := func(dataDir string, args ...string) (string, error) {
+		cmd := exec.HostCommand(firstMutagen, args...)
+		cmd.Env = append(cmd.Env, "MUTAGEN_DATA_DIRECTORY="+dataDir)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	t.Cleanup(func() {
+		defer os.RemoveAll(projectDir)
+		defer os.RemoveAll(secondXdgConfigHome)
+		defer os.RemoveAll(secondDataDir)
+		defer func() { _, _ = mutagenIn(secondDataDir, "daemon", "stop") }()
+		globalconfig.EnsureGlobalConfig()
+		require.NoError(t, app.Stop(true, false))
+	})
+
+	// Checking the home daemon for a session must not leave it running from this global directory's binary;
+	// an idle one may be stopped
+	homeDaemonRunning := func() bool {
+		cmd := exec.HostCommand(globalconfig.GetMutagenPath(), "sync", "list")
+		cmd.Env = append(cmd.Env, "MUTAGEN_DATA_DIRECTORY="+globalconfig.GetLegacyMutagenDataDirectory(), "MUTAGEN_DISABLE_AUTOSTART=1")
+		return cmd.Run() == nil
+	}
+	homeWasRunning := homeDaemonRunning()
+	require.NoError(t, app.Start())
+	if !homeWasRunning {
+		require.False(t, homeDaemonRunning())
+	}
+	syncName := ddevapp.MutagenSyncName(app.Name)
+	volumeLabel, err := ddevapp.GetMutagenVolumeLabel(app)
+	require.NoError(t, err)
+
+	useGlobalDir(secondXdgConfigHome)
+	require.NoError(t, globalconfig.WriteGlobalConfig(firstGlobalConfig))
+	globalconfig.EnsureGlobalConfig()
+	require.NoFileExists(t, globalconfig.GetMutagenPath())
+	require.NoError(t, app.Start())
+	out, err := mutagenIn(firstDataDir, "sync", "list", syncName)
+	require.Error(t, err, out)
+	require.Contains(t, out, "did not match any sessions")
+	requireMutagenStatus(t, app, "ok")
+	handoffVolumeLabel, err := ddevapp.GetMutagenVolumeLabel(app)
+	require.NoError(t, err)
+	require.Equal(t, volumeLabel, handoffVolumeLabel)
+
+	// Flush and stop from the first directory while the second daemon holds the session.
+	useGlobalDir(tmpXdgConfigHomeDir)
+	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, "deleted.txt"), []byte("deleted"), 0644))
+	require.NoError(t, app.MutagenSyncFlush())
+	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "test -f deleted.txt"})
+	require.NoError(t, err)
+	require.NoError(t, app.Stop(false, false))
+	out, err = mutagenIn(secondDataDir, "sync", "list", "--template", "{{ json (index . 0) }}", syncName)
+	require.NoError(t, err, out)
+	require.Contains(t, out, `"paused":true`)
+
+	// Only the paused session's history can distinguish a host deletion from a new container file.
+	require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "deleted.txt")))
+	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, "added.txt"), []byte("added"), 0644))
+	require.NoError(t, app.Start())
+
+	newVolumeLabel, err := ddevapp.GetMutagenVolumeLabel(app)
+	require.NoError(t, err)
+	require.Equal(t, volumeLabel, newVolumeLabel, "the Mutagen volume was recreated")
+	out, err = mutagenIn(secondDataDir, "sync", "list", syncName)
+	require.Error(t, err, out)
+	require.Contains(t, out, "did not match any sessions")
+	requireMutagenStatus(t, app, "ok")
+	require.NoFileExists(t, filepath.Join(app.AppRoot, "deleted.txt"))
+	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "test ! -e deleted.txt && test -f added.txt"})
+	require.NoError(t, err)
+
+	// Both commands must find the session through the second configuration, even when it is already paused.
+	for _, args := range [][]string{{"stop", "--unlist"}, {"delete", "-Oy"}} {
+		useGlobalDir(tmpXdgConfigHomeDir)
+		require.NoError(t, app.Start())
+		require.NoError(t, ddevapp.PauseMutagenSync(app))
+		useGlobalDir(secondXdgConfigHome)
+		cmd := exec.HostCommand(DdevBin, args...)
+		cmd.Dir = app.AppRoot
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+		require.NotContains(t, string(output), "Unable to flush Mutagen sync session")
+		out, err = mutagenIn(firstDataDir, "sync", "list", syncName)
+		require.Error(t, err, out)
+		require.Contains(t, out, "did not match any sessions")
+	}
+
+	// A damaged record, or one that names a data directory other than its global directory's,
+	// is ignored, so the project is still deleted, and its session is left behind.
+	bogusDataDir := filepath.Join(tmpXdgConfigHomeDir, "bogus")
+	require.NoError(t, os.Mkdir(bogusDataDir, 0700))
+	for _, record := range []string{"not json", fmt.Sprintf(`{"data_directory":%q,"global_directory":%q}`, bogusDataDir, filepath.Join(tmpXdgConfigHomeDir, "ddev"))} {
+		useGlobalDir(tmpXdgConfigHomeDir)
+		require.NoError(t, app.Start())
+		require.NoError(t, app.Stop(false, false))
+		writeMutagenDaemonRecord(t, app, record)
+		useGlobalDir(secondXdgConfigHome)
+		cmd := exec.HostCommand(DdevBin, "delete", "-Oy")
+		cmd.Dir = app.AppRoot
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+		require.NoDirExists(t, filepath.Join(bogusDataDir, "daemon"))
+		out, err = mutagenIn(firstDataDir, "sync", "terminate", syncName)
+		require.NoError(t, err, out)
+	}
+}
+
+// TestMutagenLegacyHandoff checks that a sync session in ~/.ddev_mutagen_data_directory,
+// where every global directory kept its sessions before it had its own daemon, moves to
+// this global directory's daemon without a new volume, and with the session's history.
+func TestMutagenLegacyHandoff(t *testing.T) {
+	if nodeps.IsWindows() {
+		t.Skip("TestMutagenLegacyHandoff skipped on Windows")
+	}
+
+	tmpXdgConfigHomeDir := testcommon.CopyGlobalDdevDir(t)
+	t.Cleanup(func() { testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir) })
+	require.NoError(t, ddevapp.DownloadMutagenIfNeeded())
+	currentDataDir := globalconfig.GetMutagenDataDirectory()
+	// A sibling keeps the daemon socket path short and allows a rename.
+	legacyDataDir := filepath.Join(filepath.Dir(currentDataDir), "legacy_mtg")
+	globalconfig.SetLegacyMutagenDataDirectoryForTest(legacyDataDir)
+	t.Cleanup(func() { globalconfig.SetLegacyMutagenDataDirectoryForTest("") })
+	mutagenIn := func(dataDir string, args ...string) (string, error) {
+		cmd := exec.HostCommand(globalconfig.GetMutagenPath(), args...)
+		cmd.Env = append(cmd.Env, "MUTAGEN_DATA_DIRECTORY="+dataDir)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	projectDir := testcommon.CreateTmpDir(t.Name())
+	require.NoError(t, os.WriteFile(filepath.Join(projectDir, "index.php"), []byte("<?php\n"), 0644))
+	app, err := ddevapp.NewApp(projectDir, false)
+	require.NoError(t, err)
+	app.Name = "mutagen-legacy-" + util.RandString(5)
+	app.Type = nodeps.AppTypePHP
+	app.SetPerformanceMode(types.PerformanceModeMutagen)
+	require.NoError(t, app.WriteConfig())
+	t.Cleanup(func() {
+		defer os.RemoveAll(projectDir)
+		defer os.RemoveAll(legacyDataDir)
+		defer func() { _, _ = mutagenIn(legacyDataDir, "daemon", "stop") }()
+		require.NoError(t, app.Stop(true, false))
+	})
+
+	require.NoError(t, app.Start())
+	syncName := ddevapp.MutagenSyncName(app.Name)
+	volumeLabel, err := ddevapp.GetMutagenVolumeLabel(app)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, "deleted.txt"), []byte("deleted"), 0644))
+	require.NoError(t, app.MutagenSyncFlush())
+	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "test -f deleted.txt"})
+	require.NoError(t, err)
+	require.NoError(t, app.Stop(false, false))
+
+	// Make it look like an earlier DDEV started the project: its session in the legacy daemon, and no record.
+	ddevapp.StopMutagenDaemon("")
+	require.NoError(t, os.Rename(currentDataDir, legacyDataDir))
+	writeMutagenDaemonRecord(t, app, "")
+
+	require.NoError(t, os.Remove(filepath.Join(app.AppRoot, "deleted.txt")))
+	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, "added.txt"), []byte("added"), 0644))
+	require.NoError(t, app.Start())
+
+	// The legacy daemon, which the handoff started, is stopped again.
+	cmd := exec.HostCommand(globalconfig.GetMutagenPath(), "sync", "list")
+	cmd.Env = append(cmd.Env, "MUTAGEN_DATA_DIRECTORY="+legacyDataDir, "MUTAGEN_DISABLE_AUTOSTART=1")
+	require.Error(t, cmd.Run())
+
+	newVolumeLabel, err := ddevapp.GetMutagenVolumeLabel(app)
+	require.NoError(t, err)
+	require.Equal(t, volumeLabel, newVolumeLabel, "the Mutagen volume was recreated")
+	out, err := mutagenIn(legacyDataDir, "sync", "list", syncName)
+	require.Error(t, err, out)
+	require.Contains(t, out, "did not match any sessions")
+	requireMutagenStatus(t, app, "ok")
+	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "test ! -e deleted.txt && test -f added.txt"})
+	require.NoError(t, err)
 }

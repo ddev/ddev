@@ -172,6 +172,9 @@ type DdevApp struct {
 	// resolvedRouterPorts is set by Start() so that writeConfig() can keep
 	// resolved router ports out of config.yaml.
 	resolvedRouterPorts *resolvedRouterPorts
+	// mutagenHandoff is set by Start() to another Mutagen daemon whose sync
+	// session for the project moves to this global directory's daemon.
+	mutagenHandoff *mutagenDaemon
 }
 
 // SkipHooks Global variable that's set from --skip-hooks global flag.
@@ -1745,6 +1748,11 @@ func (app *DdevApp) start(o StartOptions) error {
 
 	app.CreateUploadDirsIfNecessary()
 
+	err = DownloadMutagenIfNeededAndEnabled(app)
+	if err != nil {
+		return err
+	}
+
 	if app.IsMutagenEnabled() {
 		if globalconfig.DdevGlobalConfig.NoBindMounts {
 			util.Warning("Mutagen is enabled because `no_bind_mounts: true` is set.\n`ddev config global --no-bind-mounts=false` if you do not intend that.")
@@ -1753,7 +1761,13 @@ func (app *DdevApp) start(o StartOptions) error {
 		if err != nil {
 			return err
 		}
-		if ok, volumeExists, info := CheckMutagenVolumeSyncCompatibility(app); !ok {
+		app.mutagenHandoff, err = prepareMutagenHandoff(app)
+		if err != nil {
+			return err
+		}
+		if app.mutagenHandoff != nil {
+			util.Debug("Keeping Mutagen volume %s for the sync session in %s", GetMutagenVolumeName(app), app.mutagenHandoff.DataDirectory)
+		} else if ok, volumeExists, info := CheckMutagenVolumeSyncCompatibility(app); !ok {
 			util.Debug("Mutagen sync session, configuration, and Docker volume are in incompatible status: '%s', Removing Mutagen sync session '%s' and Docker volume %s", info, MutagenSyncName(app.Name), GetMutagenVolumeName(app))
 			err = SyncAndPauseMutagenSession(app)
 			if err != nil {
@@ -1761,7 +1775,7 @@ func (app *DdevApp) start(o StartOptions) error {
 			}
 			terminateErr := TerminateMutagenSync(app)
 			if terminateErr != nil {
-				util.Warning("Unable to terminate Mutagen sync %s: %v", MutagenSyncName(app.Name), err)
+				return fmt.Errorf("unable to terminate Mutagen sync %s: %w", MutagenSyncName(app.Name), terminateErr)
 			}
 			if volumeExists {
 				// Remove mounting container if necessary.
@@ -1843,11 +1857,6 @@ func (app *DdevApp) start(o StartOptions) error {
 
 	// The .ddev directory may still need to be populated, especially in tests
 	err = PopulateExamplesCommandsHomeadditions(app.Name)
-	if err != nil {
-		return err
-	}
-
-	err = DownloadMutagenIfNeededAndEnabled(app)
 	if err != nil {
 		return err
 	}
@@ -3854,11 +3863,8 @@ func (app *DdevApp) Stop(removeData bool, createSnapshot bool) error {
 
 	// Remove data/database/projectInfo/hosts entry if we need to.
 	if removeData {
-		if app.IsMutagenEnabled() {
-			err = TerminateMutagenSync(app)
-			if err != nil {
-				util.Warning("Unable to terminate Mutagen session %s: %v", MutagenSyncName(app.Name), err)
-			}
+		if err := TerminateMutagenSync(app); err != nil {
+			return fmt.Errorf("unable to terminate Mutagen session %s: %w", MutagenSyncName(app.Name), err)
 		}
 		// Remove .ddev/settings if it exists
 		if fileutil.FileExists(app.GetConfigPath("settings")) {

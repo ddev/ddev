@@ -52,11 +52,13 @@ function provider_fstrim {
 # host_disk_cleanup removes host-side leftovers that no test needs.
 function host_disk_cleanup {
   # Mutagen keeps a cache per sync session; with no sessions left, they are orphans.
-  local mutagen_dir=~/.ddev_mutagen_data_directory
-  if [ -d "${mutagen_dir}/caches" ] && [ -z "$(ls -A "${mutagen_dir}/sessions" 2>/dev/null)" ]; then
-    echo "Removing orphaned Mutagen caches in ${mutagen_dir}/caches"
-    rm -rf "${mutagen_dir}/caches"
-  fi
+  local mutagen_dir
+  for mutagen_dir in ~/.ddev_mutagen_data_directory ~/.ddev/mutagen_data; do
+    if [ -d "${mutagen_dir}/caches" ] && [ -z "$(ls -A "${mutagen_dir}/sessions" 2>/dev/null)" ]; then
+      echo "Removing orphaned Mutagen caches in ${mutagen_dir}/caches"
+      rm -rf "${mutagen_dir}/caches"
+    fi
+  done
   # buildx writes a client-side ref file per build, which `docker buildx prune`
   # does not touch. Remove them all: no test reads them, and stat-ing 100k of
   # them for -mtime under Git Bash on Windows outlasted the maintenance timeout.
