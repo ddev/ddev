@@ -4,7 +4,7 @@
 
   - command: ".buildkite/test.sh"
     if: |
-      build.message !~ /\[(skip ci|skip buildkite)\]/
+      build.message !~ /\[(skip ci|skip buildkite)\]/ || build.source == "ui" || build.source == "api"
 #    branches: "main"
     agents:
       - "os=macos"

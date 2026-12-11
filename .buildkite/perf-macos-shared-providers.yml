@@ -31,7 +31,7 @@
   - label: "perf: colima (vz)"
     command: ".buildkite/perf.sh"
     if: |
-      build.message !~ /\[(skip ci|skip buildkite)\]/
+      build.message !~ /\[(skip ci|skip buildkite)\]/ || build.source == "ui" || build.source == "api"
     agents:
       - "os=macos"
       - "colima=true"
@@ -52,7 +52,7 @@
   - label: "perf: lima"
     command: ".buildkite/perf.sh"
     if: |
-      build.message !~ /\[(skip ci|skip buildkite)\]/
+      build.message !~ /\[(skip ci|skip buildkite)\]/ || build.source == "ui" || build.source == "api"
     agents:
       - "os=macos"
       - "lima=true"
@@ -72,7 +72,7 @@
   - label: "perf: orbstack"
     command: ".buildkite/perf.sh"
     if: |
-      build.message !~ /\[(skip ci|skip buildkite)\]/
+      build.message !~ /\[(skip ci|skip buildkite)\]/ || build.source == "ui" || build.source == "api"
     agents:
       - "os=macos"
       - "orbstack=true"
@@ -91,7 +91,7 @@
   - label: "perf: podman rootless"
     command: ".buildkite/perf.sh"
     if: |
-      build.message !~ /\[(skip ci|skip buildkite)\]/
+      build.message !~ /\[(skip ci|skip buildkite)\]/ || build.source == "ui" || build.source == "api"
     agents:
       - "os=macos"
       - "podman-rootless=true"
@@ -110,7 +110,7 @@
   - label: "perf: rancher desktop"
     command: ".buildkite/perf.sh"
     if: |
-      build.message !~ /\[(skip ci|skip buildkite)\]/
+      build.message !~ /\[(skip ci|skip buildkite)\]/ || build.source == "ui" || build.source == "api"
     agents:
       - "os=macos"
       - "rancher-desktop=true"
@@ -129,7 +129,7 @@
   - label: "perf: socktainer"
     command: ".buildkite/perf.sh"
     if: |
-      build.message !~ /\[(skip ci|skip buildkite)\]/
+      build.message !~ /\[(skip ci|skip buildkite)\]/ || build.source == "ui" || build.source == "api"
     agents:
       - "os=macos"
       - "socktainer=true"
@@ -149,7 +149,7 @@
   - label: "perf: kiri"
     command: ".buildkite/perf.sh"
     if: |
-      build.message !~ /\[(skip ci|skip buildkite)\]/
+      build.message !~ /\[(skip ci|skip buildkite)\]/ || build.source == "ui" || build.source == "api"
     agents:
       - "os=macos"
       - "kiri=true"
@@ -176,7 +176,7 @@
   - label: "perf: orbstack (no mutagen)"
     command: ".buildkite/perf.sh"
     if: |
-      build.message !~ /\[(skip ci|skip buildkite)\]/
+      build.message !~ /\[(skip ci|skip buildkite)\]/ || build.source == "ui" || build.source == "api"
     agents:
       - "os=macos"
       - "orbstack=true"

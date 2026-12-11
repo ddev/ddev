@@ -175,6 +175,8 @@ Include these keywords in your commit message or pull request title to skip CI r
 * `[skip github]` - Skip GitHub Actions tests only
 * `[skip ci]` - Skip all tests
 
+These keywords apply only to builds that a push or pull request starts. A Buildkite build started by hand, from the Buildkite UI or with `bk build create`, runs its tests anyway.
+
 ### Running Only Some Buildkite Pipelines
 
 To run only some Buildkite pipelines, put `[only <pipeline> ...]` in the subject line (first line) of the commit you push, naming each pipeline by its Buildkite name, the one in its build URL:
@@ -186,7 +188,7 @@ Every other test pipeline still starts a job, but the job exits successfully wit
 
 * Only the subject line of the pushed commit counts. A later push without the tag runs every pipeline again, and a tag in a commit body is ignored, so squash-merging a pull request doesn't carry it into `main`.
 * A pull request's title doesn't count, though it works for `[skip ci]`.
-* Builds started from the Buildkite UI ignore the tag, so you can still run a skipped pipeline by hand.
+* Builds started by hand, from the Buildkite UI or with `bk build create`, ignore the tag, so you can still run a skipped pipeline.
 * Any push to a pull request cancels the Buildkite builds still running for it, even a push with `[skip ci]` or `[only ...]`. Wait for a build you care about to finish before pushing again.
 
 ### Skipping Specific Tests via `public-variables` Branch
