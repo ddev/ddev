@@ -636,7 +636,7 @@ func TestConfigCommandSuggested(t *testing.T) {
 
 		versions, fallback := ddevapp.ProjectTypeVersions(nodeps.AppTypeDrupal)
 		require.Equal(t, []string{"6", "7", "8", "9", "10", "11", "12"}, versions)
-		require.Equal(t, "11", fallback)
+		require.Equal(t, nodeps.DefaultDrupalSettingsVersion, fallback)
 		versions, fallback = ddevapp.ProjectTypeVersions(nodeps.AppTypeMagento)
 		require.Equal(t, []string{"1", "2"}, versions)
 		require.Equal(t, "2", fallback)
