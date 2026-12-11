@@ -138,7 +138,9 @@ func addCAToContainer(name string, ca []byte, key []byte) error {
 	bundles := maps.Clone(caBundles)
 	for _, kv := range c.Config.Env {
 		if k, v, _ := strings.Cut(kv, "="); slices.Contains(caBundleEnvVars, k) && strings.HasPrefix(v, "/") {
-			bundles[v] = ""
+			if _, ok := bundles[v]; !ok {
+				bundles[v] = ""
+			}
 		}
 	}
 

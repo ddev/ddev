@@ -90,6 +90,8 @@ func TestServicesTrustDdevCA(t *testing.T) {
   trusting:
     image: `+versionconstants.UtilitiesImage+`
     command: tail -f /dev/null
+    environment:
+      SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
   untrusting:
     image: `+versionconstants.UtilitiesImage+`
     command: tail -f /dev/null
@@ -115,6 +117,10 @@ func TestServicesTrustDdevCA(t *testing.T) {
 	out, err = run("trusting", "grep -c 'BEGIN DDEV mkcert root CA' /etc/ssl/certs/ca-certificates.crt")
 	require.NoError(t, err, out)
 	require.Equal(t, "1", out)
+	// SSL_CERT_FILE names the system bundle, which keeps its rebuild directory
+	out, err = run("trusting", "cat /usr/local/share/ca-certificates/ddev-mkcert-rootCA.crt")
+	require.NoError(t, err, out)
+	require.Equal(t, strings.TrimSpace(string(hostCA)), out)
 	out, err = run("trusting", `cat "$NODE_EXTRA_CA_CERTS"`)
 	require.NoError(t, err, out)
 	require.Equal(t, strings.TrimSpace(string(hostCA)), out)
