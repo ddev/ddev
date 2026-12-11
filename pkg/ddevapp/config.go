@@ -1574,6 +1574,8 @@ RUN chmod -fR ugo+w /etc/php /var/lib/php/modules
 		// write the image's group-0-writable runtime paths. Supervisord then
 		// fails to create its socket and the web container exits.
 		// https://github.com/socktainer/socktainer/issues/504
+		// TODO: Remove when a socktainer release includes socktainer#572 and
+		// SocktainerMinVersion requires it, see https://github.com/ddev/ddev/issues/9207
 		if dockerutil.IsSocktainer() {
 			contents = contents + `
 ### DDEV-injected ownership of runtime paths (socktainer ignores group_add)
