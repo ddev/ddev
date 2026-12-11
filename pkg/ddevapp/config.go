@@ -1570,6 +1570,19 @@ EOF
 ### DDEV-injected PHP config permissions
 RUN chmod -fR ugo+w /etc/php /var/lib/php/modules
 `
+		// socktainer ignores group_add, so the web user lacks group 0 and can't
+		// write the image's group-0-writable runtime paths. Supervisord then
+		// fails to create its socket and the web container exits.
+		// https://github.com/socktainer/socktainer/issues/504
+		// TODO: Remove when a socktainer release includes socktainer#572 and
+		// SocktainerMinVersion requires it, see https://github.com/ddev/ddev/issues/9207
+		if dockerutil.IsSocktainer() {
+			contents = contents + `
+### DDEV-injected ownership of runtime paths (socktainer ignores group_add)
+RUN chown "$uid:$gid" /var/log /run/php /var/run/nginx /var/run/supervisor /var/run/apache2 /var/lock/apache2 /etc/alternatives /var/lib/dpkg/alternatives /usr/local/bin/composer && \
+    if [ -d /run/blackfire ]; then chown "$uid:$gid" /run/blackfire; fi
+`
+		}
 		// The ddev-keep-root.so shim is only used to run Apache as root, which
 		// happens with apache-fpm on Docker rootless + bind mounts (the web
 		// container runs as 0:0). In every other case delete it: it disables
