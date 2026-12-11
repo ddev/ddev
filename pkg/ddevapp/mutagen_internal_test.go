@@ -11,25 +11,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMutagenDaemonRecordWithCustomConfig(t *testing.T) {
+func TestMutagenDaemonsWithCustomConfig(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("MUTAGEN_DATA_DIRECTORY", "")
 	t.Setenv("DDEV_XDG_CONFIG_HOME", filepath.Join(home, "custom"))
-	app := &DdevApp{Name: "mutagen-record-test"}
 
-	require.NoError(t, recordMutagenDaemon(app))
-	record, err := mutagenDaemonRecord(app)
-	require.NoError(t, err)
-	require.FileExists(t, record)
+	current := currentMutagenDaemon()
+	require.Equal(t, filepath.Join(home, "custom", "ddev", "mutagen_data"), current.DataDirectory)
+	require.Equal(t, filepath.Join(home, ".ddev_mutagen_data_directory"), legacyMutagenDaemon().DataDirectory)
 	require.NoDirExists(t, filepath.Join(home, ".ddev"))
 	require.NoDirExists(t, filepath.Join(home, ".config", "ddev"))
 	require.NoError(t, globalconfig.CheckForMultipleGlobalDdevDirs())
 
-	t.Setenv("DDEV_XDG_CONFIG_HOME", filepath.Join(home, "another"))
-	require.NoError(t, forgetMutagenDaemon(app))
-	require.NoFileExists(t, record)
+	require.False(t, ownedByCurrentUser(current.DataDirectory))
+	require.NoError(t, os.MkdirAll(current.DataDirectory, 0700))
+	require.True(t, ownedByCurrentUser(current.DataDirectory))
 }
 
 // TestMutagenHostRoot tests which host path is handed to Mutagen as the sync root

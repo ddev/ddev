@@ -110,7 +110,7 @@ func terminateMutagenSync(app *DdevApp) error {
 			return err
 		}
 	}
-	return forgetMutagenDaemon(app)
+	return nil
 }
 
 // PauseMutagenSync pauses a Mutagen sync session
@@ -351,7 +351,7 @@ func CreateOrResumeMutagenSync(app *DdevApp) (lineEnded bool, err error) {
 			return false, err
 		}
 	}
-	if err := recordMutagenDaemon(app); err != nil {
+	if err := recordMutagenDaemon(app, container); err != nil {
 		return false, fmt.Errorf("unable to record the Mutagen daemon for %s: %w", app.Name, err)
 	}
 	if sessionExists {

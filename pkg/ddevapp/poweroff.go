@@ -2,6 +2,8 @@ package ddevapp
 
 import (
 	"github.com/ddev/ddev/pkg/dockerutil"
+	"github.com/ddev/ddev/pkg/fileutil"
+	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/util"
 )
 
@@ -35,6 +37,10 @@ func PowerOff() {
 	}
 
 	StopMutagenDaemon("")
+	// An earlier DDEV may have left the legacy daemon running.
+	if fileutil.IsDirectory(globalconfig.GetLegacyMutagenDataDirectory()) {
+		StopMutagenDaemon(globalconfig.GetLegacyMutagenDataDirectory())
+	}
 
 	// A concurrent start could otherwise lose its router config or network mid-setup.
 	defer dockerutil.AcquireGlobalLock("poweroff cleanup")()
