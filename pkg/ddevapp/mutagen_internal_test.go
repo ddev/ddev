@@ -6,9 +6,31 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/stretchr/testify/require"
 )
+
+func TestMutagenDaemonRecordWithCustomConfig(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("MUTAGEN_DATA_DIRECTORY", "")
+	t.Setenv("DDEV_XDG_CONFIG_HOME", filepath.Join(home, "custom"))
+	app := &DdevApp{Name: "mutagen-record-test"}
+
+	require.NoError(t, recordMutagenDaemon(app))
+	record, err := mutagenDaemonRecord(app)
+	require.NoError(t, err)
+	require.FileExists(t, record)
+	require.NoDirExists(t, filepath.Join(home, ".ddev"))
+	require.NoDirExists(t, filepath.Join(home, ".config", "ddev"))
+	require.NoError(t, globalconfig.CheckForMultipleGlobalDdevDirs())
+
+	t.Setenv("DDEV_XDG_CONFIG_HOME", filepath.Join(home, "another"))
+	require.NoError(t, forgetMutagenDaemon(app))
+	require.NoFileExists(t, record)
+}
 
 // TestMutagenHostRoot tests which host path is handed to Mutagen as the sync root
 func TestMutagenHostRoot(t *testing.T) {
