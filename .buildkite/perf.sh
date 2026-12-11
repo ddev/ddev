@@ -14,7 +14,8 @@ export DDEV_NONINTERACTIVE=true
 # activity in analytics.
 export DDEV_NO_INSTRUMENTATION=true
 
-if [[ ${BUILDKITE_MESSAGE:-} == *"[skip buildkite]"* ]] || [[ ${BUILDKITE_MESSAGE:-} == *"[skip ci]"* ]]; then
+# A build started by hand, from the Buildkite UI or API, runs anyway.
+if [[ ${BUILDKITE_SOURCE:-} != "ui" && ${BUILDKITE_SOURCE:-} != "api" ]] && { [[ ${BUILDKITE_MESSAGE:-} == *"[skip buildkite]"* ]] || [[ ${BUILDKITE_MESSAGE:-} == *"[skip ci]"* ]]; }; then
   echo "+++ SKIP: Build skipped due to commit message"
   exit 0
 fi

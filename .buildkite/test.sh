@@ -6,9 +6,11 @@ set -eu -o pipefail
 # Disable git pager
 export GIT_PAGER=""
 
-# We can skip builds with commit message of [skip buildkite] or [skip ci]
+# We can skip builds with commit message of [skip buildkite] or [skip ci].
+# A build started by hand, from the Buildkite UI or API (`bk build create`),
+# runs anyway, as the step `if:` in each pipeline yml allows.
 DDEV_COMMIT_MESSAGE=$(git log -1 --pretty=%s 2>/dev/null || echo "")
-if [[ ${BUILDKITE_MESSAGE:-} == *"[skip buildkite]"* ]] || [[ ${BUILDKITE_MESSAGE:-} == *"[skip ci]"* ]] || [[ ${DDEV_COMMIT_MESSAGE} == *"[skip buildkite]"* ]] || [[ ${DDEV_COMMIT_MESSAGE} == *"[skip ci]"* ]]; then
+if [[ ${BUILDKITE_SOURCE:-} != "ui" && ${BUILDKITE_SOURCE:-} != "api" ]] && { [[ ${BUILDKITE_MESSAGE:-} == *"[skip buildkite]"* ]] || [[ ${BUILDKITE_MESSAGE:-} == *"[skip ci]"* ]] || [[ ${DDEV_COMMIT_MESSAGE} == *"[skip buildkite]"* ]] || [[ ${DDEV_COMMIT_MESSAGE} == *"[skip ci]"* ]]; }; then
   echo "+++ SKIP: Build skipped due to commit message"
   echo "BUILDKITE_MESSAGE=${BUILDKITE_MESSAGE:-}"
   echo "DDEV_COMMIT_MESSAGE=${DDEV_COMMIT_MESSAGE}"
