@@ -120,8 +120,8 @@ See %s for info.`, versionconstants.DocsURL("users/usage/offline/"))
 }
 
 // composeUp runs docker-compose up for create.Services, or for all the
-// project's enabled services when that's empty. It copies the mkcert root CA
-// into web between create and start, so web's start.sh finds it in place.
+// project's enabled services when that's empty. It adds the mkcert root CA to
+// the containers between create and start, before their first process runs.
 func (app *DdevApp) composeUp(project *composeTypes.Project, create api.CreateOptions) error {
 	upCtx, upSvc, err := dockerutil.NewComposeService()
 	if err != nil {
@@ -137,9 +137,7 @@ func (app *DdevApp) composeUp(project *composeTypes.Project, create api.CreateOp
 	if err = upSvc.Create(upCtx, project, create); err != nil {
 		return err
 	}
-	if err = app.copyCAROOTIntoWeb(); err != nil {
-		util.Warning("%v", err)
-	}
+	trustCAInServices(project, create.Services)
 	return upSvc.Start(upCtx, project.Name, api.StartOptions{Project: project, Services: create.Services})
 }
 

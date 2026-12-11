@@ -2116,11 +2116,11 @@ func (app *DdevApp) start(o StartOptions) error {
 		}
 		router, _ := FindDdevRouter()
 
-		// If the router doesn't exist, go ahead and push mkcert root ca certs into the ddev-global-cache/mkcert
-		// This will often be redundant
+		// Only add-ons still read the CA, and its key, from ddev-global-cache/mkcert.
+		// Every container has CAContainerPath since v1.26.0: stop copying here
+		// once add-ons have moved to it, so that no container sees the key.
 		if router == nil {
 			caRoot := globalconfig.GetCAROOT()
-			// Copy ca certs into ddev-global-cache/mkcert
 			if caRoot != "" {
 				uid, _, _ := dockerutil.GetContainerUser()
 				err = dockerutil.CopyIntoVolume(caRoot, "ddev-global-cache", "mkcert", uid, "", false)
