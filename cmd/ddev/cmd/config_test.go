@@ -1151,6 +1151,30 @@ func TestOmitProjectNameReconfig(t *testing.T) {
 	_, nameExists = config["name"]
 	assert.False(nameExists, "name should remain omitted after reconfig")
 	assert.Equal(nodeps.PHPDefault, config["php_version"], "php_version should be updated")
+
+	// Set a custom name, then reconfigure without --project-name.
+	// The custom name must be kept (https://github.com/ddev/ddev/issues/9047).
+	customName := actualDirName + "-custom"
+	t.Cleanup(func() {
+		out, err := exec.RunHostCommand(DdevBin, "delete", "-Oy", customName)
+		assert.NoError(err, "output=%s", out)
+	})
+	out, err = exec.RunHostCommand(DdevBin, "stop", "--unlist", actualDirName)
+	require.NoError(t, err, "ddev stop --unlist %s failed: %s", actualDirName, out)
+	out, err = exec.RunHostCommand(DdevBin, "config", "--project-name="+customName)
+	require.NoError(t, err, "ddev config --project-name=%s failed: %s", customName, out)
+
+	out, err = exec.RunHostCommand(DdevBin, "config", "--php-version="+nodeps.PHP83)
+	require.NoError(t, err, "ddev config --php-version=%s failed: %s", nodeps.PHP83, out)
+
+	configBytes, err = os.ReadFile(configPath)
+	require.NoError(t, err)
+	config = map[string]any{}
+	err = yaml.Unmarshal(configBytes, &config)
+	require.NoError(t, err)
+
+	require.Equal(t, customName, config["name"], "custom name should be kept after reconfig")
+	require.Equal(t, nodeps.PHP83, config["php_version"], "php_version should be updated")
 }
 
 // TestOmitProjectNameWithConfigOverride tests interaction with config.*.yaml overrides

@@ -566,7 +566,7 @@ Determines whether `ddev config` updates the `name` field in the `.ddev/config.y
 | -- | -- | --
 | :octicons-globe-16: global | `false` | Can be `true` or `false`.
 
-When the `name` field is omitted in `.ddev/config.yaml`, DDEV gets the project name from the directory the project is in. If this option is set to `true`, `ddev config` will not update the `name` field unless you use `ddev config --project-name=<name>` to explicitly set the project name. People using `git worktree` often prefer to omit the project name so they can work on multiple projects at the same time in different worktrees.
+When the `name` field is omitted in `.ddev/config.yaml`, DDEV gets the project name from the directory the project is in. If this option is set to `true`, `ddev config` will not write a `name` that is just the directory name, but it keeps a custom name that is already in `.ddev/config.yaml` and writes one you set with `ddev config --project-name=<name>`. People using `git worktree` often prefer to omit the project name so they can work on multiple projects at the same time in different worktrees.
 
 ## `omit_snapshot_on_delete`
 

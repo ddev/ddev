@@ -211,21 +211,9 @@ func runConfig(cmd *cobra.Command, args []string, app *ddevapp.DdevApp, prompt b
 			util.Failed("There was a problem configuring your project: %v", err)
 		}
 
-		// If omit_project_name_by_default is set, only omit the name if it
-		// matches the directory-based default (user didn't customize it)
-		omitName := false
-		if globalconfig.DdevGlobalConfig.OmitProjectNameByDefault {
-			pwd, err := os.Getwd()
-			if err == nil {
-				omitName = app.Name == ddevapp.NormalizeProjectName(filepath.Base(pwd))
-			}
-		}
-
-		if omitName {
-			err = app.WriteConfigOmittingName()
-		} else {
-			err = app.WriteConfig()
-		}
+		// With omit_project_name_by_default, the name is left out only if it
+		// matches the directory-based default (user didn't customize it).
+		err = app.WriteConfigRespectingOmitName()
 		if err != nil {
 			util.Failed("Failed to write config: %v", err)
 		}
@@ -810,12 +798,12 @@ func handleMainConfigArgs(cmd *cobra.Command, _ []string, app *ddevapp.DdevApp, 
 		}
 	}
 
-	// With omit_project_name_by_default, leave out the `name` field
-	// unless they explicitly specified it here.
-	writeConfig := app.WriteConfig
-	if globalconfig.DdevGlobalConfig.OmitProjectNameByDefault &&
-		!cmd.Flags().Changed("project-name") {
-		writeConfig = app.WriteConfigOmittingName
+	// With omit_project_name_by_default, leave out the `name` field only
+	// when it is the directory-based default and wasn't specified here,
+	// so an existing custom name is kept.
+	writeConfig := app.WriteConfigRespectingOmitName
+	if cmd.Flags().Changed("project-name") {
+		writeConfig = app.WriteConfig
 	}
 
 	if err := writeConfig(); err != nil {
