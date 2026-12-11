@@ -234,7 +234,7 @@ DDEV_EMBARGO_TESTS="drupal" make quickstart-test
 DDEV_EMBARGO_TESTS="Symfony Composer" bats docs/tests/symfony.bats
 
 # Skip all drupal tests except "Drupal CMS" (list the descriptions to skip by name)
-DDEV_EMBARGO_TESTS="Drupal 12|Drupal 11 quickstart|Drupal 10|Drupal 11 git" bats docs/tests/drupal.bats
+DDEV_EMBARGO_TESTS="Drupal 12|Drupal 11 quickstart|Drupal 11 git" bats docs/tests/drupal.bats
 
 # Mix Go and bats patterns — set in public-variables for CI; test locally with each runner separately
 DDEV_EMBARGO_TESTS="TestLagoonPull|sveltekit|Symfony Composer" make testddevapp

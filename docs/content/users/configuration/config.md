@@ -732,7 +732,7 @@ The DDEV-specific project type.
 
 The `php` type doesn’t attempt [CMS configuration](../../users/quickstart.md) or settings file management and can work with any project.
 
-The many versions of the Drupal project types can be used, for example `drupal11` or `drupal6`. There is also a special `drupal` type that is interpreted as "latest stable Drupal version", so until the release of Drupal 12, `drupal` currently means `drupal11`.
+The many versions of the Drupal project types can be used, for example `drupal11` or `drupal6`. There is also a special `drupal` type for the latest stable Drupal version that DDEV knows. In DDEV v1.25.6 it means `drupal11`, so use `drupal12` for a Drupal 12 site.
 
 The special `generic` project type does nothing and implies nothing. It is normally used with `webserver_type: generic`.
 

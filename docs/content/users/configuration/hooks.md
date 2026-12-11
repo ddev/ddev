@@ -204,7 +204,7 @@ hooks:
     - exec: "drush cc all"
 ```
 
-## Drupal 10 Example
+## Drupal Example
 
 ```yaml
 hooks:

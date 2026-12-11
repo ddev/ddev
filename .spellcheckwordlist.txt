@@ -744,6 +744,7 @@ ufw
 ui
 uid
 uli
+Umami
 uncheck
 uncomment
 uncommenting
