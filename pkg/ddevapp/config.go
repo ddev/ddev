@@ -1579,7 +1579,7 @@ RUN chmod -fR ugo+w /etc/php /var/lib/php/modules
 		if dockerutil.IsSocktainer() {
 			contents = contents + `
 ### DDEV-injected ownership of runtime paths (socktainer ignores group_add)
-RUN chown "$uid:$gid" /run/php /var/run/nginx /var/run/supervisor /var/run/apache2 /var/lock/apache2 /etc/alternatives /var/lib/dpkg/alternatives /usr/local/bin/composer && \
+RUN chown "$uid:$gid" /var/log /run/php /var/run/nginx /var/run/supervisor /var/run/apache2 /var/lock/apache2 /etc/alternatives /var/lib/dpkg/alternatives /usr/local/bin/composer && \
     if [ -d /run/blackfire ]; then chown "$uid:$gid" /run/blackfire; fi
 `
 		}

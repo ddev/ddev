@@ -603,6 +603,19 @@ func TestDdevStart(t *testing.T) {
 		assert.True(check, "Container check on %s failed", containerType)
 	}
 
+	// The web image makes these group-0 writable, and the web user writes them
+	// through group_add. #9008 broke this on socktainer unnoticed.
+	writableDirs := []string{"/var/log", "/run/php", "/var/run/nginx", "/var/run/supervisor", "/var/run/apache2", "/var/lock/apache2", "/etc/alternatives"}
+	// socktainer ignores group_add, and its workaround in WriteBuildDockerfile()
+	// chowns only the paths above, https://github.com/socktainer/socktainer/issues/504
+	if !dockerutil.IsAppleContainer() {
+		writableDirs = append(writableDirs, "/usr/local/n")
+	}
+	for _, dir := range writableDirs {
+		_, stderr, err := app.Exec(&ddevapp.ExecOpts{Cmd: fmt.Sprintf("touch %[1]s/ddev-write-test && rm %[1]s/ddev-write-test", dir)})
+		require.NoError(t, err, "web user can't write %s, stderr=%s", dir, stderr)
+	}
+
 	err = app.Stop(true, false)
 	assert.NoError(err)
 
