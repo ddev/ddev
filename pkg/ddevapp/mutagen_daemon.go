@@ -114,8 +114,12 @@ func mutagenDaemonRecord(app *DdevApp) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
 	key := sha256.Sum256([]byte(host + "\x00" + app.Name))
-	return filepath.Join(globalconfig.GetStandardGlobalDdevDirLocation(), "mutagen-daemons", fmt.Sprintf("%x", key)), nil
+	return filepath.Join(home, ".ddev_mutagen_daemons", fmt.Sprintf("%x", key)), nil
 }
 
 // otherMutagenDaemon finds the custom daemon holding a session, or falls back
