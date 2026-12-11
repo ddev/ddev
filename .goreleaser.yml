@@ -219,13 +219,11 @@ sboms:
 #### RELEASE ####
 release:
   prerelease: auto
-  # scripts/release.sh creates the draft with the release notes. GoReleaser
-  # appends its changelog, attaches every asset, then publishes the draft,
-  # which makes the release immutable.
+  # Keep the draft and its uploads reusable until publication succeeds.
   use_existing_draft: true
-  # A rerun after a partial upload replaces the assets already on the draft.
   replace_existing_artifacts: true
-  mode: append
+  mode: replace
+  target_commitish: "{{ .FullCommit }}"
   # The signed and notarized DDEV.app, zipped by ditto so it stays signed.
   # .ci-scripts/update-gui-cask.sh points the ddev-gui cask at it.
   extra_files:

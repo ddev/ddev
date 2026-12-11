@@ -12,7 +12,8 @@ ARTIFACTS=${1:-/artifacts}
 BASE_DIR=$PWD
 
 mkdir -p $ARTIFACTS || (sudo mkdir -p $ARTIFACTS && sudo chmod 777 $ARTIFACTS)
-export VERSION=$(git describe --tags --always --dirty)
+VERSION="${RELEASE_TAG:-$(git describe --tags --always --dirty)}"
+export VERSION
 
 # 2022-03-10: The image tarballs were for ddev/quicksprint, which is currently in retirement
 # If the version does not have a dash in it, it's not prerelease,
