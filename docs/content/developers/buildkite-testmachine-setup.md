@@ -1013,6 +1013,18 @@ Install Node.js with `winget install -e OpenJS.NodeJS.LTS` (see step 6 of Window
 Agent Setup above). Confirmed working, including headless Chrome launching
 from the NSSM-installed `buildkite-agent` service context.
 
+## What Each Pipeline Builds
+
+Each pipeline's Buildkite settings decide which pushes and pull requests start it. Pipelines for less common setups build pull requests only from branches on `ddev/ddev`, not from forks. To test a forked pull request on one of them, start a build by hand, as [Running Targeted Builds on Specific Pipelines](#running-targeted-builds-on-specific-pipelines) describes.
+
+| Builds | Pipelines |
+| --- | --- |
+| `main`, and every pull request, including forks | `macos-lima`, `macos-colima-vz`, `macos-orbstack`, `ddev-macos-arm64-mutagen` |
+| `main`, and pull requests from branches on `ddev/ddev` | `wsl2-docker-desktop`, `wsl2-mirrored`, `ddev-windows-mutagen`, `ddev-windows-installer`, `macos-rancher-desktop` |
+| `main` only | `macos-kiri`, `macos-podman-rootless`, `macos-socktainer` |
+| Nightly at 03:00 UTC, on `main` | The `ddev-perf-*` pipelines |
+| Weekly | `testbot-disk-cleanup` |
+
 ## Running Targeted Builds on Specific Pipelines
 
 To test a branch against only selected pipelines (e.g. WSL2 only) or to run a subset of tests without waiting for the full matrix:
@@ -1036,4 +1048,10 @@ To test a branch against only selected pipelines (e.g. WSL2 only) or to run a su
 
 5. Click **Create Build**.
 
-Use `[skip ci]` in your commit message to prevent all pipelines from triggering automatically when you push, then manually trigger only the pipelines you need. To skip that manual step, put `[only <pipeline> ...]` in the commit subject instead, such as `[only macos-socktainer]`, and only the named pipelines run their tests. See [Running Only Some Buildkite Pipelines](maintainers.md#running-only-some-buildkite-pipelines).
+To start the same build from the command line, use a Buildkite token with the `write_builds` scope. For a pull request from a fork, name its branch as `<owner>:<branch>`:
+
+```bash
+bk build create --org ddev --pipeline wsl2-mirrored --commit <full commit SHA> --branch <owner>:<branch> --pull-request-id <PR number> --ignore-branch-filters -e "TESTARGS=-run TestCheck -failfast"
+```
+
+Use `[skip ci]` in your commit message to prevent all pipelines from triggering automatically when you push, then manually trigger only the pipelines you need. A build started by hand, from the UI or with `bk build create`, runs its tests even when the commit message contains `[skip ci]`. To skip that manual step, put `[only <pipeline> ...]` in the commit subject instead, such as `[only macos-socktainer]`, and only the named pipelines run their tests. See [Running Only Some Buildkite Pipelines](maintainers.md#running-only-some-buildkite-pipelines).
