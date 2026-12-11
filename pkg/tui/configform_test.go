@@ -70,7 +70,7 @@ func TestConfigForm(t *testing.T) {
 		f.picking, f.picked = true, slices.Index(f.values(rowType), nodeps.AppTypeDrupal)
 		f, _ = send(f, "enter")
 		require.Equal(t, nodeps.AppTypeDrupalLatestStable, f.choices.Type)
-		require.Contains(t, ansi.Strip(f.View().Content), "Project version   11")
+		require.Contains(t, ansi.Strip(f.View().Content), "Project version   "+nodeps.DefaultDrupalSettingsVersion)
 
 		// The Drupal version brings its own PHP version.
 		f, _ = send(f, "down", "enter", "7", "enter")

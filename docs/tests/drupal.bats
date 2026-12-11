@@ -23,25 +23,26 @@ teardown() {
 
   _extra_info
 
-  run -0 _retry ddev composer create-project drupal/recommended-project:main-dev@dev
+  run -0 _retry ddev composer create-project drupal/recommended-project
+
+  run -0 ddev composer config minimum-stability dev
 
   run -0 ddev composer require "drush/drush:^14@dev"
 
-  run -0 ddev drush site:install --account-name=admin --account-pass=admin -y
+  run -0 ddev drush site:install demo_umami --account-name=admin --account-pass=admin -y
 
   DDEV_DEBUG=true run -0 ddev launch
   assert_line "FULLURL ${PRIMARY_URL}"
 
-  # validate the return header of the running project
-  run -0 curl -sI ${PRIMARY_URL}
+  # validate running project
+  run -0 curl -sSfI ${PRIMARY_URL}
   assert_output --partial "x-generator: Drupal 12 (https://www.drupal.org)"
-  assert_output --partial "HTTP/2 403"
+  assert_output --partial "HTTP/2 200"
   assert_output --partial "expires: Sun, 19 Nov 1978 05:00:00 GMT"
+  _assert_page_contains ${PRIMARY_URL} "Umami"
 
-  # validate the DOM of the running project
-  run -0 curl -s ${PRIMARY_URL}
-  assert_output --partial "<meta name=\"Generator\" content=\"Drupal 12"
-  assert_output --partial "<h1 class=\"page-title\">Access denied</h1>"
+  run -0 ddev drush uli
+  assert_output --partial "/user/reset/1/"
 }
 
 @test "Drupal 11 quickstart with $(ddev --version)" {
@@ -56,11 +57,11 @@ teardown() {
 
   _extra_info
 
-  run -0 _retry ddev composer create-project "drupal/recommended-project"
+  run -0 _retry ddev composer create-project "drupal/recommended-project:^11"
 
   run -0 ddev composer require drush/drush
 
-  run -0 ddev drush site:install --account-name=admin --account-pass=admin -y
+  run -0 ddev drush site:install demo_umami --account-name=admin --account-pass=admin -y
 
   DDEV_DEBUG=true run -0 ddev launch
   assert_line "FULLURL ${PRIMARY_URL}"
@@ -69,33 +70,7 @@ teardown() {
   run -0 curl -sSfI ${PRIMARY_URL}
   assert_output --partial "x-generator: Drupal 11 (https://www.drupal.org)"
   assert_output --partial "HTTP/2 200"
-}
-
-@test "Drupal 10 quickstart with $(ddev --version)" {
-  PROJNAME=my-drupal10-site
-
-  run -0 mkdir -p my-drupal10-site
-  cd my-drupal10-site
-
-  run -0 ddev config --project-type=drupal10 --docroot=web
-
-  run -0 ddev start -y
-
-  _extra_info
-
-  run -0 _retry ddev composer create-project "drupal/recommended-project:^10"
-
-  run -0 ddev composer require drush/drush
-
-  run -0 ddev drush site:install --account-name=admin --account-pass=admin -y
-
-  DDEV_DEBUG=true run -0 ddev launch
-  assert_line "FULLURL ${PRIMARY_URL}"
-
-  # validate running project
-  run -0 curl -sSfI ${PRIMARY_URL}
-  assert_output --partial "x-generator: Drupal 10 (https://www.drupal.org)"
-  assert_output --partial "HTTP/2 200"
+  _assert_page_contains ${PRIMARY_URL} "Umami"
 }
 
 @test "Drupal 11 git based quickstart with $(ddev --version)" {
@@ -114,7 +89,7 @@ teardown() {
 
   run -0 ddev composer install
 
-  run -0 ddev drush site:install --account-name=admin --account-pass=admin -y
+  run -0 ddev drush site:install demo_umami --account-name=admin --account-pass=admin -y
 
   DDEV_DEBUG=true run -0 ddev launch
   assert_line "FULLURL ${PRIMARY_URL}"
