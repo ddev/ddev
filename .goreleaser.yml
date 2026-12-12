@@ -210,12 +210,20 @@ checksum:
   - glob: .gotmp/bin/darwin_universal/DDEV.app.zip
     name_template: "ddev-gui_macos-universal.v{{ .Version }}.zip"
 
+# SPDX SBOMs from syft, which reads the module list Go embeds in each binary.
+# The archives hold the same executables the Windows installers do.
+sboms:
+- artifacts: archive
+
 
 #### RELEASE ####
 release:
   prerelease: auto
-  # Releases are created manually via the GitHub UI before the tag is pushed
-  mode: append
+  # Keep the draft and its uploads reusable until publication succeeds.
+  use_existing_draft: true
+  replace_existing_artifacts: true
+  mode: replace
+  target_commitish: "{{ .FullCommit }}"
   # The signed and notarized DDEV.app, zipped by ditto so it stays signed.
   # .ci-scripts/update-gui-cask.sh points the ddev-gui cask at it.
   extra_files:

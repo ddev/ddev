@@ -99,10 +99,46 @@ The trailing `// <branch>-<hash>` comment on each tag keeps naming the branch ra
 
 ### Actual Release Creation
 
-1. Confirm the `release-prep` pull request above is merged to `main` — the release tag has to be cut from a commit that already has the new tags in `versionconstants.go`, not from a `main` that still points at the previous release's images.
-2. Create a [release](https://github.com/ddev/ddev/releases) for the new version using the GitHub UI. It should be “prerelease” if it’s an edge release.
-3. Make sure you're about to create the right release tag.
-4. Use the “Auto-generate release notes” option to get the commit list, then edit to add all the other necessary info.
+Published releases are [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases).
+GitHub locks their assets and tags, while the title and notes remain editable.
+
+1. Merge the release-prep PR into `main`. Prepare the release notes in the release issue under `## Installation`.
+2. On the [signed build and release workflow](https://github.com/ddev/ddev/actions/workflows/main-build.yml), click **Run workflow**, select `main`, and enter the release tag and notes issue number. Leave the previous tag blank to use the latest published stable release for a stable cut or the latest published release for a prerelease. If several comments contain notes, enter the intended comment ID.
+3. Actions checks the image tags at the run's commit, renders the issue notes and GitHub changelog, and builds and signs the packages. Open the `release-notes` and `release-candidate` artifacts on the run to review the notes, packages, SBOMs, and checksums. The version tag and release draft are still absent from GitHub.
+4. A second maintainer selects **Review deployments** and **Approve and deploy**. If the candidate needs a correction, reject it, fix the notes or code, and start a fresh run.
+5. The publish job creates the tag at the reviewed commit. GoReleaser opens a draft, uploads the reviewed files, and publishes it. The workflow then finishes the downstream publishing and provenance steps.
+
+Verify Homebrew, AUR, and Chocolatey as applicable. Anyone can verify a release and a downloaded asset.
+
+```bash
+gh release verify v1.25.6 --repo ddev/ddev
+gh attestation verify ddev_linux-amd64.v1.25.6.tar.gz --repo ddev/ddev
+```
+
+### If Something Fails
+
+**Before approval.** Fix the cause and start a new run. The approved workflow job is the first job that can create a version tag or draft.
+
+**After approval, before publication.** Rerun failed jobs on the original run. The publish job uses the original candidate, accepts a tag already at the reviewed commit, and can replace assets on its own draft. If the candidate is wrong and the version is already tagged, arrange for a ruleset bypass actor to remove the tag and any draft before starting over.
+
+**Already published.** Finish any work downstream of publication using the published assets.
+
+* **GoReleaser publishers**: check Homebrew formulas, AUR packages, and the Linux packages on Gemfury and Cloudsmith. Push the missing packages from the release assets.
+* **Attest build provenance**: look for a warning in the job log and regenerate the attestations if needed.
+* **Update the ddev-gui Homebrew cask**: run `.ci-scripts/update-gui-cask.sh` with the release tag, the published signed GUI ZIP, and the repository owner.
+* **Chocolatey windows release**: build and push the package as in the release workflow.
+* **Push devcontainer feature**: rerun this job if it failed on its own. If publication succeeded but its publish job failed afterward, publish the feature after completing the other distribution steps.
+
+If a published asset is wrong, explain the issue in the release notes, remove the latest designation, and cut a corrected version.
+
+### Repository Settings for Immutable Releases
+
+Set these up on `ddev/ddev` and `ddev-test/ddev` before dispatching a release.
+
+* Enable release immutability in **Settings → General → Releases**.
+* Create the `production-release` environment with required reviewers, **Prevent self-review**, and admin bypass disabled. Allow deployments from `main` on `ddev/ddev` and the selected trial branch on `ddev-test/ddev`.
+* Install the release GitHub App on `ddev`, `homebrew-ddev`, and `homebrew-ddev-edge` in the relevant organization with Contents write access. Set `RELEASE_APP_ID` and store `RELEASE_APP_PRIVATE_KEY` as a secret scoped to the `production-release` environment.
+* Restrict creation, updates, and deletion of `refs/tags/v*` and give the release App the only bypass. This prevents manual publication when GitHub would need to create a new tag. Users with Write access can still publish from the web UI against an existing tag. Use the Actions candidate artifacts for review and leave release drafts to the publish job.
 
 ## Automatic Image Build and Push
 
@@ -142,11 +178,7 @@ Since a job referencing an environment that doesn't exist yet gets auto-created 
 
 The easiest way to push Docker images is to use the GitHub Actions workflow, especially if the code for the image is already in the [ddev/ddev](https://github.com/ddev/ddev) repository. For a normal container change on a pull request, you shouldn't need this — see [Automatic Image Build and Push](#automatic-image-build-and-push) above.
 
-### Actual release creation
-
-1. Create a [release](https://github.com/ddev/ddev/releases) for the new version using the GitHub UI. It should be “prerelease” if it’s an edge release.
-2. Use the “Auto-generate release notes” option to get the commit list, then edit to add all the other necessary info.
-3. Verify that Homebrew (Linux and macOS) and Chocolatey and AUR are working correctly with the right versions.
+See [Actual Release Creation](#actual-release-creation) for creating the release itself.
 
 You can push all images besides `ddev-dbserver` at <https://github.com/ddev/ddev/actions/workflows/push-tagged-image.yml>
 
@@ -310,5 +342,6 @@ rpm -qlp dist/ddev_*_linux_amd64.rpm
 [ddev-test/ddev](https://github.com/ddev-test/ddev) is now set up for actual release testing. It has all or most of the environment variables set up already. It also acts against `ddev-test/homebrew-ddev` and `ddev-test/homebrew-ddev-edge` so you can test Homebrew publishing.
 
 1. Create a branch on `ddev-test/ddev`.
-2. Using the web UI, create a release using that branch as base. The release tag must start with `v1.`. Where possible, please use a release tag that includes context about the PR you are working against, like `v1.28.8-PR2022FixStuff`, and include in the release notes a link to the issue. The tag must be a valid Semantic Version tag, so don't use underscores, etc.
-3. Test out the resulting artifacts that get published or deployed.
+2. Prepare the version's image tags on that branch and add release notes to an issue on `ddev-test/ddev`. Use a valid v1 prerelease tag so the test stays on the edge distribution channels.
+3. Dispatch the signed build and release workflow on the test branch. Wait for the approval request, inspect the candidate and notes, and confirm the tag and release draft are absent.
+4. Have a second maintainer approve the publish job. Check that the release is immutable, verify its signatures and attestations, and try the published artifacts.
