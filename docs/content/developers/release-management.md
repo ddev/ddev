@@ -125,7 +125,7 @@ gh attestation verify ddev_linux-amd64.v1.25.6.tar.gz --repo ddev/ddev
 
 * **GoReleaser publishers**: check Homebrew formulas, AUR packages, and the Linux packages on Gemfury and Cloudsmith. Push the missing packages from the release assets.
 * **Attest build provenance**: look for a warning in the job log and regenerate the attestations if needed.
-* **Update the ddev-gui Homebrew cask**: run `.ci-scripts/update-gui-cask.sh` with the release tag, the published signed GUI zip, and the repository owner.
+* **Update the ddev-gui Homebrew cask**: run `.ci-scripts/update-gui-cask.sh` with the release tag, the published signed GUI ZIP, and the repository owner.
 * **Chocolatey windows release**: build and push the package as in the release workflow.
 * **Push devcontainer feature**: rerun this job if it failed on its own. If publication succeeded but its publish job failed afterward, publish the feature after completing the other distribution steps.
 
