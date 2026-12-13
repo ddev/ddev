@@ -7,10 +7,10 @@
 source "$(dirname "${BASH_SOURCE[0]}")/lib-diag.sh"
 
 # At or above this percentage used, testbot_maintenance.sh prunes all unused
-# images and the Go build cache instead of only dangling images. It sits below
-# the Icinga disk warning (DISK_WARN_PCT, 80) so that a testbot under heavy
-# testing gets pruned before it crosses the warning, not just after.
-LOW_DISK_PCT=${LOW_DISK_PCT:-75}
+# images and the Go build and Homebrew caches instead of only dangling images.
+# A job can add about 20 points while it runs, so this sits that far below the
+# Icinga disk warning (DISK_WARN_PCT, 90).
+LOW_DISK_PCT=${LOW_DISK_PCT:-70}
 
 # free_gb prints the GB available on the filesystem holding $1, default $HOME.
 function free_gb {

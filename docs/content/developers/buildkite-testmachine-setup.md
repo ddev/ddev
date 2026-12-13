@@ -579,7 +579,7 @@ The scripts report:
 | Service | Problem state |
 | --- | --- |
 | Host check | DOWN after 10 minutes without a result |
-| `disk` | `/System/Volumes/Data` on macOS or `C:` on Windows 80% (WARNING) or 90% (CRITICAL) used |
+| `disk` | `/System/Volumes/Data` on macOS or `C:` on Windows 90% (WARNING) or 95% (CRITICAL) used |
 | `load-average` | macOS only: 15-minute load average 7 (WARNING) or 10 (CRITICAL) |
 | `buildkite-agent` | Not running (CRITICAL), or a job running 4 hours (WARNING) or 8 hours (CRITICAL) |
 | `docker-providers` | A Docker context whose daemon doesn't answer within 20 seconds (CRITICAL); a stopped provider is normal |
@@ -893,14 +893,14 @@ Then start a session with a repository selected, and ask Claude to run `whoami`,
 
 Each provider on a shared macOS testbot keeps its own VM disk, which grows to its high-water mark and keeps every image it has pulled. Two things keep this in check:
 
-* `testbot_maintenance.sh`, run around every job, removes dangling images, returns freed blocks to the host with `fstrim`, deletes orphaned Mutagen caches and old `buildx` refs, and prunes all unused images and the Go build cache when the disk is at least `LOW_DISK_PCT` (75) percent used. That threshold sits below the Icinga `disk` warning at 80%, computed the same way, so a busy testbot is pruned before it crosses the warning rather than after.
-* `testbot_disk_cleanup.sh`, run weekly by the `testbot-disk-cleanup.yml` pipeline, starts each provider in turn, removes everything it holds, and recreates a Podman or Lima VM whose container storage is still more than 70% full. It also prunes Apple Container's own storage with the `container` CLI, returns Kiri's freed space with `kiri storage reclaim`, and empties the Go build cache, the Homebrew download cache and Rancher Desktop's updater cache.
+* `testbot_maintenance.sh`, run around every job, removes dangling images, returns freed blocks to the host with `fstrim`, deletes orphaned Mutagen caches and old `buildx` refs, and prunes all unused images and the Go build and Homebrew caches when the disk is at least `LOW_DISK_PCT` (70) percent used. A job can add about 20 points while it runs, so that threshold sits that far below the Icinga `disk` warning at 90%, computed the same way.
+* `testbot_disk_cleanup.sh`, run nightly by the `testbot-disk-cleanup.yml` pipeline, starts each provider in turn, removes everything it holds, and recreates a Podman or Lima VM whose container storage is still more than 70% full. It also prunes Apple Container's own storage with the `container` CLI, returns Kiri's freed space with `kiri storage reclaim`, and empties the Go build cache, the Homebrew download cache and Rancher Desktop's updater cache.
 
-To target one machine, the scheduled pipeline needs a `testbot=<hostname>` tag on each agent, for example `tags="...,testbot=tb-macos-arm64-5"`. The nightly `perf-*.yml` pipelines use the same tag to run each leg on one machine. `wsl2-test-runner-setup.sh` adds it on WSL2 testbots; add it by hand on macOS and Windows. The Buildkite pipeline `testbot-disk-cleanup` runs `.buildkite/testbot-disk-cleanup.yml` every Sunday at 09:00 UTC. It has no push or pull request trigger.
+To target one machine, the scheduled pipeline needs a `testbot=<hostname>` tag on each agent, for example `tags="...,testbot=tb-macos-arm64-5"`. The nightly `perf-*.yml` pipelines use the same tag to run each leg on one machine. `wsl2-test-runner-setup.sh` adds it on WSL2 testbots; add it by hand on macOS and Windows. The Buildkite pipeline `testbot-disk-cleanup` runs `.buildkite/testbot-disk-cleanup.yml` every day at 09:00 UTC (02:00 MST), when the testbots are usually idle. It has no push or pull request trigger.
 
 ## Windows and WSL2 Disk Space Cleanup
 
-WSL2 distros and Docker Desktop keep their disks in `.vhdx` files on `C:`. A `.vhdx` file grows as data is written and doesn't shrink when data is deleted, so `C:` can fill up while the distros inside have plenty of free space. The Icinga `disk` check of `C:` warns at 80% (see [Icinga2 Monitoring for macOS and Windows Runners](#icinga2-monitoring-for-macos-and-windows-runners)).
+WSL2 distros and Docker Desktop keep their disks in `.vhdx` files on `C:`. A `.vhdx` file grows as data is written and doesn't shrink when data is deleted, so `C:` can fill up while the distros inside have plenty of free space. The Icinga `disk` check of `C:` warns at 90% (see [Icinga2 Monitoring for macOS and Windows Runners](#icinga2-monitoring-for-macos-and-windows-runners)).
 
 To compare each disk file with the space used inside it, in PowerShell:
 
@@ -1023,7 +1023,7 @@ Each pipeline's Buildkite settings decide which pushes and pull requests start i
 | `main`, and pull requests from branches on `ddev/ddev` | `wsl2-docker-desktop`, `wsl2-mirrored`, `ddev-windows-mutagen`, `ddev-windows-installer`, `macos-rancher-desktop` |
 | `main` only | `macos-kiri`, `macos-podman-rootless`, `macos-socktainer` |
 | Nightly at 03:00 UTC, on `main` | The `ddev-perf-*` pipelines |
-| Weekly | `testbot-disk-cleanup` |
+| Nightly at 09:00 UTC, on `main` | `testbot-disk-cleanup` |
 
 ## Running Targeted Builds on Specific Pipelines
 

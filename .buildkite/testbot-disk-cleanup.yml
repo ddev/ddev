@@ -1,8 +1,8 @@
-# Weekly disk cleanup of the shared macOS testbots tb-macos-arm64-5/6/7,
+# Nightly disk cleanup of the shared macOS testbots tb-macos-arm64-5/6/7,
 # running testbot_disk_cleanup.sh once on each machine.
 #
 # Configure this in the Buildkite dashboard as its own pipeline pointed at
-# this file, with a weekly Scheduled Build (not a push/PR trigger). Each agent
+# this file, with a nightly Scheduled Build (not a push/PR trigger). Each agent
 # needs a `testbot=<hostname>` tag so a step lands on one specific machine.
 
   - label: "disk cleanup: tb-macos-arm64-5"
