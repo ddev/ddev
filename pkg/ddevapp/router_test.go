@@ -693,7 +693,7 @@ func TestTraefikMonitorPortAlwaysLocalhost(t *testing.T) {
 	app, err := ddevapp.NewApp(site.Dir, false)
 	require.NoError(t, err)
 
-	err = app.Start()
+	err = startRetryingHostPortRace(t, app)
 	require.NoError(t, err)
 
 	// Read the generated router compose file
