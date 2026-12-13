@@ -20,8 +20,8 @@ function Get-Setting([string]$Name, $Default) {
 }
 
 $ConfigDir = Get-Setting 'DDEV_ICINGA_CONFIG_DIR' (Join-Path $HOME '.config\ddev-icinga')
-$DiskWarnPct = [int](Get-Setting 'DISK_WARN_PCT' 80)
-$DiskCritPct = [int](Get-Setting 'DISK_CRIT_PCT' 90)
+$DiskWarnPct = [int](Get-Setting 'DISK_WARN_PCT' 90)
+$DiskCritPct = [int](Get-Setting 'DISK_CRIT_PCT' 95)
 $JobWarnHours = [int](Get-Setting 'JOB_WARN_HOURS' 4)
 $JobCritHours = [int](Get-Setting 'JOB_CRIT_HOURS' 8)
 $ProbeTimeoutSeconds = [int](Get-Setting 'PROBE_TIMEOUT_SECONDS' 20)
