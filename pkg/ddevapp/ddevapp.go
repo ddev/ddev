@@ -2940,12 +2940,12 @@ func interruptMarker(interruptID string) string {
 	return "ddev-interrupt-" + interruptID
 }
 
-// killInterruptedCmd returns a shell command that sends SIGTERM to the
-// process group of an Exec with interruptID, found by the marker in its
+// killInterruptedCmd returns a shell command that sends sig, such as TERM, to
+// the process group of an Exec with interruptID, found by the marker in its
 // cmdline, which unlike environ any user can read. The [d] keeps grep from
 // matching its own arguments.
-func killInterruptedCmd(interruptID string) string {
-	return fmt.Sprintf(`for f in /proc/[0-9]*/cmdline; do if grep -qzx '[d]dev-interrupt-%s' "$f" 2>/dev/null; then p=${f#/proc/}; kill -TERM -"${p%%/cmdline}" 2>/dev/null; fi; done; true`, interruptID)
+func killInterruptedCmd(interruptID, sig string) string {
+	return fmt.Sprintf(`for f in /proc/[0-9]*/cmdline; do if grep -qzx '[d]dev-interrupt-%s' "$f" 2>/dev/null; then p=${f#/proc/}; kill -%s -"${p%%/cmdline}" 2>/dev/null; fi; done; true`, interruptID, sig)
 }
 
 // Exec executes a given command in the container of given type without allocating a pty
@@ -2988,11 +2988,14 @@ func (app *DdevApp) Exec(opts *ExecOpts) (string, string, error) {
 	// - Quoted to delay pipes and other features to container, like `"ls -l -a | grep junk"`
 	// Note that a set quoted on the host in ddev e will come through as a single arg
 
+	ourContainer := nodeps.ArrayContainsString([]string{"web", "db"}, opts.Service)
+	// A raw command may run in a 3rd-party container without sh.
+	hasSh := len(opts.RawCmd) == 0 || ourContainer
 	if len(opts.RawCmd) == 0 { // Use opts.Cmd and prepend with bash
 		// Use Bash for our containers, sh for 3rd-party containers
 		// that may not have Bash.
 		shell := "bash"
-		if !nodeps.ArrayContainsString([]string{"web", "db"}, opts.Service) {
+		if !ourContainer {
 			shell = "sh"
 		}
 		errcheck := "set -eu"
@@ -3029,13 +3032,25 @@ func (app *DdevApp) Exec(opts *ExecOpts) (string, string, error) {
 	}
 
 	command := opts.RawCmd
-	if opts.InterruptID != "" {
+	markerID := opts.InterruptID
+	// Docker leaves a command that reads the terminal running when the
+	// terminal closes, so send it the SIGHUP it would get outside a container.
+	hangup := markerID == "" && hasSh && opts.Tty && !opts.Detach && isatty.IsTerminal(os.Stdin.Fd())
+	if hangup {
+		markerID = util.RandString(16)
+	}
+	if markerID != "" {
 		// The wrapper shell leads the exec's process group and carries the
 		// marker as its $0; "exit" keeps it from exec'ing the command away.
-		command = append([]string{"sh", "-c", `"$@"; exit $?`, interruptMarker(opts.InterruptID)}, opts.RawCmd...)
+		// The trap keeps Ctrl-C from ending the exec while the command handles it.
+		command = append([]string{"sh", "-c", `trap : INT QUIT; "$@"; exit $?`, interruptMarker(markerID)}, opts.RawCmd...)
 		containerName := GetContainerName(app, opts.Service)
-		unregister := interrupt.OnInterrupt(func(context.Context) {
-			_, _, _ = dockerutil.Exec(containerName, killInterruptedCmd(opts.InterruptID), "")
+		register, sig := interrupt.OnInterrupt, "TERM"
+		if hangup {
+			register, sig = interrupt.OnHangup, "HUP"
+		}
+		unregister := register(func(context.Context) {
+			_, _, _ = dockerutil.Exec(containerName, killInterruptedCmd(markerID, sig), "")
 		})
 		defer unregister()
 	}
@@ -3070,7 +3085,7 @@ func (app *DdevApp) Exec(opts *ExecOpts) (string, string, error) {
 	}
 	if err != nil {
 		// The interrupt cleanup killed it, so leave reporting to the handler.
-		if opts.InterruptID != "" {
+		if markerID != "" {
 			interrupt.WaitIfExiting()
 		}
 		return stdoutResult, stderrResult, err
@@ -3655,7 +3670,7 @@ func (app *DdevApp) Snapshot(snapshotName string, uncompressed bool) (string, er
 	containerSnapshotPath := path.Join(containerSnapshotDir, snapshotFile)
 	interruptID := util.RandString(16)
 	unregister := interrupt.OnInterrupt(func(context.Context) {
-		_, _, _ = dockerutil.Exec(GetContainerName(app, "db"), killInterruptedCmd(interruptID)+"; rm -f "+containerSnapshotPath, "")
+		_, _, _ = dockerutil.Exec(GetContainerName(app, "db"), killInterruptedCmd(interruptID, "TERM")+"; rm -f "+containerSnapshotPath, "")
 		_ = os.RemoveAll(hostTmpDir)
 	})
 	defer func() {

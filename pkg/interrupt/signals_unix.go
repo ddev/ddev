@@ -11,6 +11,8 @@ import (
 
 var handledSignals = []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP}
 
+var hangupSignal os.Signal = syscall.SIGHUP
+
 func cleanupTimeout(_ os.Signal) time.Duration {
 	return 5 * time.Second
 }

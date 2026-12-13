@@ -21,6 +21,7 @@ import (
 var (
 	mu        sync.Mutex
 	cleanups  = map[int]func(context.Context){}
+	hangups   = map[int]func(context.Context){}
 	nextID    int
 	delegates = map[os.Signal]int{}
 	installed bool
@@ -31,15 +32,25 @@ var (
 // called. f runs more than once when a caller has delegated, and should give
 // up when ctx is done.
 func OnInterrupt(f func(context.Context)) (unregister func()) {
+	return register(cleanups, f)
+}
+
+// OnHangup is OnInterrupt for only the signal that a closed terminal sends:
+// SIGHUP, or SIGTERM on Windows.
+func OnHangup(f func(context.Context)) (unregister func()) {
+	return register(hangups, f)
+}
+
+func register(fns map[int]func(context.Context), f func(context.Context)) (unregister func()) {
 	mu.Lock()
 	defer mu.Unlock()
 	id := nextID
 	nextID++
-	cleanups[id] = f
+	fns[id] = f
 	return func() {
 		mu.Lock()
 		defer mu.Unlock()
-		delete(cleanups, id)
+		delete(fns, id)
 	}
 }
 
@@ -89,6 +100,9 @@ func Install() {
 func handle(sig os.Signal, sigs chan os.Signal) {
 	mu.Lock()
 	fns := slices.Collect(maps.Values(cleanups))
+	if sig == hangupSignal {
+		fns = slices.AppendSeq(fns, maps.Values(hangups))
+	}
 	delegated := delegates[sig] > 0
 	mu.Unlock()
 	if !delegated {
@@ -104,13 +118,25 @@ func handle(sig os.Signal, sigs chan os.Signal) {
 		<-done
 		return
 	}
-	// A second signal while cleanup is stuck, for example on a hung Docker
-	// daemon, exits at once.
-	select {
-	case <-done:
-	case <-sigs:
-	}
+	waitForCleanup(done, sigs)
 	exit(sig)
+}
+
+// waitForCleanup returns when done closes, or at once on a second signal
+// while cleanup is stuck, for example on a hung Docker daemon. A repeated
+// hangup waits, because the kernel and the shell that ran ddev both send one
+// when the terminal closes.
+func waitForCleanup(done <-chan struct{}, sigs <-chan os.Signal) {
+	for {
+		select {
+		case <-done:
+			return
+		case sig := <-sigs:
+			if sig != hangupSignal {
+				return
+			}
+		}
+	}
 }
 
 // WaitIfExiting blocks for good once the handler has begun cleaning up before
