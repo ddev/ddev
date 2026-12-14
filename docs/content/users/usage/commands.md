@@ -1966,7 +1966,7 @@ Flags:
 
 Note: Exactly one source flag (`--pr`, `--branch`, `--commit`, `--tag`, `--stable`, or `--head`) is required, and they are mutually exclusive.
 
-Releases and `main` builds are signed; PR and other branch builds are not. No source needs a GitHub token, but a [GitHub token](#add-on) avoids the low anonymous rate limit and downloads CI builds from GitHub directly rather than through nightly.link. If the GitHub API lookup fails, `--pr` falls back to the build links posted on the pull request, and `--head` to nightly.link's latest `main` build, which is sometimes out of date.
+Releases and `main` builds are signed; PR and other branch builds are not. `--pr` and `--head` download from the releases that CI publishes in [ddev/ddev-pr-builds](https://github.com/ddev/ddev-pr-builds/releases) and [ddev/ddev-main-builds](https://github.com/ddev/ddev-main-builds/releases), which needs no GitHub token. `--branch` and `--commit` download GitHub Actions artifacts, which GitHub serves only with a [GitHub token](#add-on). `--pr` and `--head` use artifacts too when their builds repository has no release for them.
 
 Examples:
 

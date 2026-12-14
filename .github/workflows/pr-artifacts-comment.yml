@@ -1,161 +1,129 @@
 name: Add download link to PR
+# Publishes each successful PR build as the pr-<number> release in
+# ddev/ddev-pr-builds, then posts its download links on the PR.
+# `ddev utility download-ddev --pr` downloads from that release without a token.
+#
+# workflow_run runs this file from the default branch, never from the PR, so
+# the PR's code can't change it. It copies the PR's artifacts as opaque files:
+# nothing here extracts or runs them.
 on:
   workflow_run:
     workflows: ['PR Build']
     types: [completed]
 
 permissions:
-  actions: write
-  contents: write
+  actions: read
+  contents: read
   pull-requests: write
+
 jobs:
   pr_comment:
     if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-26.04
+    # The builds-publish environment holds the GitHub App key, and only the
+    # default branch can use it, so pull_request workflows never see it.
+    environment: builds-publish
+    concurrency:
+      group: pr-builds-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
     steps:
-      - uses: actions/github-script@v9
+      # workflow_run.pull_requests is empty for fork PRs, so find the PR by
+      # its head SHA. A match also means the build is of the PR's current head.
+      - name: Find the PR
+        id: pr
+        uses: actions/github-script@v9
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         with:
-          # This snippet is public-domain, combined from
-          # https://github.com/oprypin/nightly.link/blob/master/.github/workflows/pr-comment.yml
-          # https://github.com/AKSW/submission.d2r2.aksw.org/blob/main/.github/workflows/pr-comment.yml
           script: |
-            // Function Definitions
-
-            /**
-             * Fetch PR details for a given commit SHA.
-             * @returns {Object} PR details containing prNumber, prRef, prRepoId.
-             * @throws {Error} If no matching PR is found.
-             */
-            async function fetchPRDetails() {
-              const iterator = github.paginate.iterator(github.rest.pulls.list, {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-              });
-              for await (const { data } of iterator) {
-                for (const pull of data) {
-                  if (pull.head.sha === '${{github.event.workflow_run.head_sha}}') {
-                    return {
-                      prNumber: pull.number,
-                      prRef: pull.head.ref,
-                      prRepoId: pull.head.repo.id
-                    };
-                  }
+            const iterator = github.paginate.iterator(github.rest.pulls.list, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+            });
+            for await (const { data } of iterator) {
+              for (const pull of data) {
+                if (pull.head.sha === process.env.HEAD_SHA) {
+                  core.info(`Found PR #${pull.number}, ref ${pull.head.ref}`);
+                  core.setOutput('number', pull.number);
+                  core.setOutput('ref', pull.head.ref);
+                  core.setOutput('repo_id', pull.head.repo ? pull.head.repo.id : '');
+                  return;
                 }
               }
-              throw new Error("No matching PR found for the commit SHA");
             }
+            core.setFailed(`No open PR has head commit ${process.env.HEAD_SHA}`);
 
-            /**
-             * Fetch all artifacts for a given workflow run.
-             * @returns {Object} All artifacts data.
-             * @throws {Error} If no artifacts are found.
-             */
-            async function fetchAllArtifacts() {
-              const artifactsResponse = await github.rest.actions.listWorkflowRunArtifacts({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                run_id: context.payload.workflow_run.id,
-              });
-              if (!(artifactsResponse.data && artifactsResponse.data.artifacts && artifactsResponse.data.artifacts.length)) {
-                throw new Error("No artifacts found for the workflow run");
-              }
-              return artifactsResponse.data.artifacts;
-            }
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .ci-scripts
 
-            /**
-             * Create or update a comment on the PR.
-             * @param {number} prNumber - The PR number.
-             * @param {string} purpose - The purpose of the comment.
-             * @param {string} body - The comment body.
-             * @throws {Error} If the comment creation or update fails.
-             */
-            async function upsertComment(prNumber, purpose, body) {
-              const { data: comments } = await github.rest.issues.listComments({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: prNumber,
-              });
-              const marker = `<!-- bot: ${purpose} -->`;
-              body = marker + "\n" + body;
+      - name: Get a token for ddev-pr-builds
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.BUILDS_APP_ID }}
+          private-key: ${{ secrets.BUILDS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ddev-pr-builds
 
-              const existing = comments.filter(c => c.body.includes(marker));
-              if (existing.length > 0) {
-                const last = existing[existing.length - 1];
-                core.info(`Updating comment ${last.id}`);
-                await github.rest.issues.updateComment({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  body: body,
-                  comment_id: last.id,
-                });
-              } else {
-                core.info(`Creating a comment in PR #${prNumber}`);
-                await github.rest.issues.createComment({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  body: body,
-                  issue_number: prNumber,
-                });
-              }
-            }
-            
-            /**
-             * Handle and log errors with detailed context and exit the process.
-             * @param {Error} error - The error object.
-             * @param {string} description - Description of the context where the error occurred.
-             */
-            function handleError(error, description, prNumber) {
-              core.error(`Failed to ${description}`);
-              core.error(`Message: ${error.message}`);
-              core.error(`Stack Trace: ${error.stack || 'No stack trace available'}`);
-              if (prNumber) {
-                core.error(`PR Number: ${prNumber}`);
-              }
-              core.error(`PRs: https://api.github.com/repos/${context.repo.owner}/${context.repo.repo}/pulls`);
-              core.error(`SHA: ${{github.event.workflow_run.head_sha}}`);
-              process.exit(1);
-            }
+      - name: Publish the PR build
+        env:
+          SOURCE_GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+        run: >-
+          ./.ci-scripts/publish-build-release.sh
+          "${GITHUB_REPOSITORY}" "${RUN_ID}" "${HEAD_SHA}"
+          "${GITHUB_REPOSITORY_OWNER}/ddev-pr-builds" "pr-${PR_NUMBER}"
+          "Unsigned build of https://github.com/${GITHUB_REPOSITORY}/pull/${PR_NUMBER}. Download it with \`ddev utility download-ddev --pr ${PR_NUMBER}\`."
 
-            // Main Code Execution
+      - name: Comment on the PR
+        uses: actions/github-script@v9
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          PR_REF: ${{ steps.pr.outputs.ref }}
+          PR_REPO_ID: ${{ steps.pr.outputs.repo_id }}
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const prNumber = Number(process.env.PR_NUMBER);
+            const buildsRepo = 'ddev-pr-builds';
+            const tag = `pr-${prNumber}`;
 
-            let prNumber, prRef, prRepoId;
+            const { data: release } = await github.rest.repos.getReleaseByTag({ owner, repo: buildsRepo, tag });
+            const assets = release.assets
+              .filter(a => a.name.endsWith('.zip'))
+              .sort((a, b) => a.name.localeCompare(b.name));
 
-            // Fetch PR details
-            try {
-              ({ prNumber, prRef, prRepoId } = await fetchPRDetails());
-              core.info(`Found PR: #${prNumber}, Ref: ${prRef}, Repo ID: ${prRepoId}`);
-            } catch (error) {
-              handleError(error, 'fetch PR details', undefined);
-            }
-
-            // Fetch all artifacts
-            let allArtifacts;
-            try {
-              allArtifacts = await fetchAllArtifacts();
-              core.info(`Artifacts fetched successfully`);
-            } catch (error) {
-              handleError(error, 'fetch artifacts', prNumber);
-            }
-
-            // Construct the comment body
             let body = `Download this PR's build for your OS and architecture with:\n\n\`\`\`bash\nddev utility download-ddev --pr ${prNumber}\n\`\`\``;
-
-            body += allArtifacts.reduce((acc, item) => {
-              if (item.name === "assets") return acc;
-              acc += `\n* [${item.name}.zip](https://nightly.link/${context.repo.owner}/${context.repo.repo}/actions/artifacts/${item.id}.zip)`;
-              return acc;
-            }, '\n\nOr download the artifact for your OS and architecture directly:\n');
-
+            body += `\n\nOr download the build for your OS and architecture directly from [${owner}/${buildsRepo} ${tag}](${release.html_url}):\n`;
+            for (const a of assets) {
+              body += `\n* [${a.name}](${a.browser_download_url})`;
+            }
             body += `\n\nSee [Testing a PR](https://docs.ddev.com/en/stable/developers/building-contributing/#testing-a-pr).`;
-            const codespacesLink = prRef && prRepoId
-              ? `https://github.com/codespaces/new?ref=${prRef}&repo=${prRepoId}`
-              : `https://github.com/codespaces/new/${context.repo.owner}/${context.repo.repo}`;
+            const codespacesLink = process.env.PR_REF && process.env.PR_REPO_ID
+              ? `https://github.com/codespaces/new?ref=${process.env.PR_REF}&repo=${process.env.PR_REPO_ID}`
+              : `https://github.com/codespaces/new/${owner}/${repo}`;
             body += `\n\n[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](${codespacesLink})`;
 
-            // Upsert the comment on the PR
-            try {
-              await upsertComment(prNumber, "nightly-link", body);
-              core.info("Comment created/updated successfully");
-            } catch (error) {
-              handleError(error, 'create/update comment', prNumber);
+            // The marker keeps its old name so existing PR comments are
+            // updated in place. Only the bot's own comment counts, because
+            // anyone can post a comment containing the marker.
+            const marker = '<!-- bot: nightly-link -->';
+            body = marker + "\n" + body;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: prNumber, per_page: 100,
+            });
+            const existing = comments.filter(c =>
+              c.user && c.user.login === 'github-actions[bot]' && c.body && c.body.includes(marker));
+            if (existing.length > 0) {
+              const last = existing[existing.length - 1];
+              core.info(`Updating comment ${last.id}`);
+              await github.rest.issues.updateComment({ owner, repo, comment_id: last.id, body });
+            } else {
+              core.info(`Creating a comment in PR #${prNumber}`);
+              await github.rest.issues.createComment({ owner, repo, issue_number: prNumber, body });
             }
