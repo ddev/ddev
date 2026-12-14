@@ -463,9 +463,9 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
     }
     ```
 
-    The Docker-in-Docker feature uses Docker CE on Debian 13 with `"moby": false`. The `install-ddev` feature installs stable DDEV. The `forwardPorts` setting forwards the web server, Mailpit and XHGui ports when the codespace starts.
+    The [Docker-in-Docker feature](https://github.com/devcontainers/features/tree/main/src/docker-in-docker) uses Docker CE on Debian 13 with `"moby": false`. The `install-ddev` feature installs stable DDEV. The `forwardPorts` setting forwards the web server, Mailpit and XHGui ports when the codespace starts.
 
-    Use a [DDEV HEAD build](#use-a-ddev-head-build) if the stable release predates devcontainer router support.
+    DDEV v1.25.6 and earlier lack devcontainer router support. If you use one of these releases, install a [DDEV HEAD build](#use-a-ddev-head-build) before starting the project.
 
     Launch your repository in Codespaces:
 
@@ -538,7 +538,7 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     #### postCreateCommand
 
-    To start a configured DDEV project when the codespace is created or rebuilt, add `"postCreateCommand": "bash .devcontainer/setup_project.sh"` to the `devcontainer.json` above. The `install-ddev` feature verifies DDEV before the project hook runs. [Dev Container lifecycle scripts](https://containers.dev/implementors/json_reference/#lifecycle-scripts)
+    To start a configured DDEV project when the codespace is created or rebuilt, set [`postCreateCommand`](https://containers.dev/implementors/json_reference/#lifecycle-scripts) to `"bash .devcontainer/setup_project.sh"` in the `devcontainer.json` above. The `install-ddev` feature verifies DDEV before the project hook runs.
 
     Create `.devcontainer/setup_project.sh`. Wait for Docker before running DDEV, and use `ddev poweroff` to clear any running DDEV containers left over from a rebuild.
 
