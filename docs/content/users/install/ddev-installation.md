@@ -560,15 +560,16 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     #### Use a DDEV HEAD build
 
-    To use the latest published build from `main`, run this inside the devcontainer:
+    To make the latest published build from `main` the default in the devcontainer, install both binaries into `/usr/local/bin`:
 
     ```bash
-    ddev utility download-ddev --head
-    export PATH="$HOME/tmp/ddev-download-ddev/main:$PATH"
-    ddev --version
+    ddev utility download-ddev --head &&
+      sudo install -m 0755 "$HOME/tmp/ddev-download-ddev/main/"{ddev,ddev-hostname} /usr/local/bin/ &&
+      hash -r &&
+      ddev --version
     ```
 
-    The `PATH` setting applies only to the current shell. To use the downloaded build in `setup_project.sh`, add the download and `export` before `ddev poweroff`.
+    The installed build is available in new terminals and scripts and stays installed when you stop and restart the codespace. To reinstall HEAD automatically when the container is rebuilt, add these commands before `ddev poweroff` in `setup_project.sh`.
 
 === "Manual"
 
