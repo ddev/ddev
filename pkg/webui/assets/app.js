@@ -180,7 +180,7 @@ function richText(s) {
 function statusClass(status) {
   if (!status) return '';
   if (status === 'running' || status === 'healthy') return 'running';
-  if (status === 'stopped') return '';
+  if (status === 'stopped' || status === 'unknown') return '';
   if (status === 'paused' || status.startsWith('starting')) return 'paused';
   return 'bad';
 }
@@ -422,12 +422,12 @@ function renderProjects() {
   }));
   // A rebuilt list keeps the keyboard focus on its selected item.
   if (focused) (list.querySelector('li.selected') || list.querySelector('li'))?.focus();
-  // An error such as Docker being unreachable empties the list, and the
-  // banner says why; the chips would only count zeros.
+  // Without Docker the list keeps the registered projects, whose status is
+  // unknown, and the banner says why; the chips would only count zeros.
   $('status-chips').classList.toggle('hidden', !!state.error);
   const empty = $('project-empty');
   empty.textContent = !state.loaded ? 'Loading projects…'
-    : state.error ? (dockerUnreachable() ? 'Projects show once Docker is reachable.' : '')
+    : state.error && !state.projects.length ? (dockerUnreachable() ? 'Projects show once Docker is reachable.' : '')
       : !state.projects.length ? 'No projects yet. Use “Add” to configure one.'
         : shown.length ? ''
           : state.filter ? `No project matches “${state.filter}”.`
@@ -437,6 +437,11 @@ function renderProjects() {
 
 function dockerUnreachable() {
   return state.error.startsWith('Docker is not reachable');
+}
+
+// dockerDown is whether actions that need Docker, such as Start, would fail.
+function dockerDown() {
+  return !!state.error;
 }
 
 // ---------- project detail ----------
@@ -503,7 +508,7 @@ function renderDetail() {
     return;
   }
   if (!p) {
-    // Without Docker the list is empty; the project returns with it.
+    // A project missing from the list returns with it.
     root.replaceChildren(state.projects.length ? h('div', { class: 'placeholder muted' }, 'Select a project.') : homeView());
     return;
   }
@@ -601,7 +606,7 @@ function openURL(url) {
 }
 
 function projectMenu(p, x, y) {
-  const busy = !!runningJobFor(p.name);
+  const busy = !!runningJobFor(p.name) || dockerDown();
   const running = isUp(p.status);
   openMenu({ x, y }, [
     running
@@ -647,7 +652,7 @@ function openSiteButton(url, extraURLs) {
 
 function toolbar(p) {
   const d = state.detail && !state.detail.error ? state.detail.describe : null;
-  const busy = !!runningJobFor(p.name);
+  const busy = !!runningJobFor(p.name) || dockerDown();
   // A project that is starting or unhealthy is up too, and needs Stop.
   const running = isUp(p.status);
   const act = (a, params) => () => projectAction(p, a, params);
@@ -1119,7 +1124,7 @@ function rowActions(p, busy) {
   const act = (a) => () => projectAction(p, a);
   return h('span', { class: 'row-actions' },
     up && p.url ? btn('Open site', 'ext', { href: p.url, target: '_blank', rel: 'noopener noreferrer' }) : null,
-    up ? btn('Stop', 'stop', { type: 'button', disabled: !!busy, onclick: act('stop') })
+    dockerDown() ? null : up ? btn('Stop', 'stop', { type: 'button', disabled: !!busy, onclick: act('stop') })
       : btn('Start', 'play', { type: 'button', disabled: !!busy, onclick: act('start') }));
 }
 
@@ -1127,7 +1132,10 @@ function rowActions(p, busy) {
 function runningSummary() {
   const up = state.projects.filter((p) => isUp(p.status));
   const count = state.projects.length;
-  const head = `${count} ${count === 1 ? 'project' : 'projects'}, ${up.length} running`;
+  const projects = `${count} ${count === 1 ? 'project' : 'projects'}`;
+  // Without Docker, whether any runs is unknown.
+  if (dockerDown()) return projects + '.';
+  const head = `${projects}, ${up.length} running`;
   if (!up.length) return head + '.';
   const max = 6;
   const names = up.slice(0, up.length > max ? max - 1 : max)
@@ -1223,7 +1231,7 @@ function multiView() {
   const ps = state.picked.map((n) => state.projects.find((p) => p.name === n)).filter(Boolean);
   const up = ps.filter((p) => isUp(p.status));
   const down = ps.filter((p) => !isUp(p.status));
-  const busy = state.jobs.some((j) => !j.done && (j.project === '' || state.picked.includes(j.project)));
+  const busy = dockerDown() || state.jobs.some((j) => !j.done && (j.project === '' || state.picked.includes(j.project)));
   const run = (action, list) => runJob('/api/actions/' + action, list.map((p) => ['project', p.name]));
   return h('div', {},
     h('div', { class: 'detail-head' },
