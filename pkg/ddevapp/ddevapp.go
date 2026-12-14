@@ -81,6 +81,13 @@ type WebExposedPort struct {
 	HTTPSPort        int    `yaml:"https_port"`
 }
 
+// WebExtraExposedURL is the URL the router gives a web_extra_exposed_ports entry.
+type WebExtraExposedURL struct {
+	Name          string `json:"name"`
+	URL           string `json:"url"`
+	ContainerPort int    `json:"container_port"`
+}
+
 type WebExtraDaemon struct {
 	Name      string `yaml:"name"`
 	Command   string `yaml:"command"`
@@ -295,6 +302,9 @@ func (app *DdevApp) Describe(short bool) (map[string]any, error) {
 	appDesc["httpURLs"] = httpURLs
 	appDesc["httpsURLs"] = httpsURLs
 	appDesc["urls"] = allURLs
+	if !IsRouterDisabled(app) {
+		appDesc["extra_urls"] = app.GetWebExtraExposedURLs()
+	}
 	if externalURLs := app.GetExternalURLMap(); len(externalURLs) > 0 {
 		appDesc["external_urls"] = externalURLs
 	}
@@ -4022,6 +4032,25 @@ func (app *DdevApp) GetHTTPSURL() string {
 		url = app.GetWebContainerDirectHTTPSURL()
 	}
 	return url
+}
+
+// GetWebExtraExposedURLs returns the router URL of each web_extra_exposed_ports
+// entry, such as a Vite or Astro dev server, preferring an external URL.
+func (app *DdevApp) GetWebExtraExposedURLs() []WebExtraExposedURL {
+	SyncGenericWebserverPortsWithRouterPorts(app)
+	urls := make([]WebExtraExposedURL, 0, len(app.WebExtraExposedPorts))
+	for _, p := range app.WebExtraExposedPorts {
+		scheme, port := "https", p.HTTPSPort
+		if app.CanUseHTTPOnly() {
+			scheme, port = "http", p.HTTPPort
+		}
+		u := netutil.NormalizeURL(fmt.Sprintf("%s://%s:%d", scheme, app.GetHostname(), port))
+		if ext := app.GetExternalURL(strconv.Itoa(p.HTTPPort)); ext != "" {
+			u = ext
+		}
+		urls = append(urls, WebExtraExposedURL{Name: p.Name, URL: u, ContainerPort: p.WebContainerPort})
+	}
+	return urls
 }
 
 // GetAllURLs returns an array of all the URLs for the project

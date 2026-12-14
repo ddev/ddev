@@ -630,6 +630,16 @@ function splitButton(main, label, items) {
   return h('span', { class: 'split' }, main, caret);
 }
 
+// openSiteButton opens the site, with a menu for the other URLs the router
+// serves when there are any.
+function openSiteButton(url, extraURLs) {
+  const main = h('a', { class: 'btn', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Open site', icon('ext', 'ext'));
+  if (!extraURLs.length) return main;
+  return splitButton(main, 'Open another URL', () => extraURLs.map((x) => ({
+    label: x.name, title: x.url, run: () => openURL(x.url),
+  })));
+}
+
 function toolbar(p) {
   const d = state.detail && !state.detail.error ? state.detail.describe : null;
   const busy = !!runningJobFor(p.name);
@@ -639,6 +649,8 @@ function toolbar(p) {
   const open = (t) => () => openIn(p, t);
   const mailpit = d && (d.mailpit_https_url || d.mailpit_url);
   const xhgui = d && d.xhgui_status === 'enabled' && (d.xhgui_https_url || d.xhgui_url);
+  // URLs from web_extra_exposed_ports, such as a Vite or Astro dev server.
+  const extraURLs = (d && d.extra_urls) || [];
   const [editor, editorLabel] = lastEditor();
   const more = h('button', { class: 'btn icon-btn', type: 'button', title: 'More actions', 'aria-label': 'More actions', 'aria-haspopup': 'menu' }, icon('more'));
   const detail = state.detail && !state.detail.error ? state.detail : null;
@@ -648,6 +660,7 @@ function toolbar(p) {
     { label: 'Update add-ons', disabled: busy || !(detail && detail.addons.length), run: () => addonAction(p, 'addon-update') },
     null,
     { label: 'Copy site URL', disabled: !p.url, run: () => copy(p.url) },
+    ...extraURLs.map((x) => ({ label: `Copy ${x.name} URL`, title: x.url, run: () => copy(x.url) })),
     { label: 'Copy path', run: () => copy(p.approot) },
     { label: 'Copy the command that opens a shell', run: () => copy(`ddev ssh ${p.name}`) },
     null,
@@ -658,7 +671,7 @@ function toolbar(p) {
       ? h('button', { class: 'btn', disabled: busy, onclick: act('stop') }, 'Stop')
       : h('button', { class: 'btn primary', disabled: busy, onclick: act('start') }, 'Start'),
     h('button', { class: 'btn', disabled: busy || !running, onclick: act('restart') }, 'Restart')],
-    [p.url && running ? h('a', { class: 'btn', href: p.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open site', icon('ext', 'ext')) : null,
+    [p.url && running ? openSiteButton(p.url, extraURLs) : null,
       mailpit && running ? h('a', { class: 'btn', href: mailpit, target: '_blank', rel: 'noopener noreferrer' }, 'Mailpit', icon('ext', 'ext')) : null,
       xhgui && running ? h('a', { class: 'btn', href: xhgui, target: '_blank', rel: 'noopener noreferrer' }, 'XHGui', icon('ext', 'ext')) : null],
     [h('button', { class: 'btn', type: 'button', onclick: open('folder') }, 'Open folder'),
@@ -705,6 +718,7 @@ function overviewTab(p, d) {
   const running = p.status === 'running';
   const busy = !!runningJobFor(p.name);
   const urls = desc.urls || [];
+  const extraURLs = desc.extra_urls || [];
   const shell = `ddev ssh ${p.name}`;
   const config = h('div', { class: 'card' }, h('h3', {}, 'Configuration', helpLink('users/configuration/config/', 'the project configuration')), kv([
     ['PHP', desc.php_version],
@@ -721,8 +735,10 @@ function overviewTab(p, d) {
     h('p', { class: 'muted' }, 'To open a shell, paste this into a terminal:'),
     copyable(shell));
   const urlCard = running ? h('div', { class: 'card' }, h('h3', {}, 'URLs', helpLink('users/usage/networking/', 'URLs and ports')),
-    urls.length
-      ? h('ul', { class: 'url-list' }, urls.map((u) => h('li', {}, copyable(u, link(u)))))
+    urls.length || extraURLs.length
+      ? h('ul', { class: 'url-list' },
+        extraURLs.map((x) => h('li', {}, h('span', { class: 'url-name' }, x.name), copyable(x.url, link(x.url)))),
+        urls.map((u) => h('li', {}, copyable(u, link(u)))))
       : h('p', { class: 'muted' }, 'No URLs.')) : null;
   const debugging = h('div', { class: 'card' }, h('h3', {}, 'Debugging and profiling'),
     debugSwitch(p, 'xdebug', 'Xdebug', d.xdebug === 'on', running, busy, helpLink('users/debugging-profiling/step-debugging/', 'step debugging')),
@@ -751,6 +767,7 @@ function servicesTab(p, d) {
   const services = Object.entries(d.describe.services || {});
   services.sort(([a], [b]) => (a === 'web' ? -1 : b === 'web' ? 1 : a === 'db' ? -1 : b === 'db' ? 1 : a.localeCompare(b)));
   if (!services.length) return h('p', { class: 'muted' }, 'No services.');
+  const webUp = d.describe.services?.web?.status === 'running';
   return h('div', {}, h('p', { class: 'muted tab-intro' }, 'The containers of this project. ', helpLink('users/usage/architecture/', 'the containers')), h('table', { class: 'grid' },
     h('tr', {}, h('th', {}, 'Service'), h('th', {}, 'Status'), h('th', {}, 'URL'), h('th', {}, 'Ports'), h('th', {}, 'Image')),
     services.map(([name, s]) => {
@@ -759,10 +776,18 @@ function servicesTab(p, d) {
       return h('tr', {},
         h('td', { class: 'lines' }, h('strong', {}, name), s['describe-info'] ? h('div', { class: 'muted' }, s['describe-info']) : null),
         h('td', {}, h('span', { class: 'dot before ' + statusClass(s.status) }), s.status),
-        h('td', {}, url && s.status === 'running' ? copyable(url, link(url), 'url') : ''),
+        h('td', { class: 'lines' }, url && s.status === 'running' ? copyable(url, link(url), 'url') : '',
+          s['describe-url-port'] ? h('div', { class: 'muted' }, s['describe-url-port']) : null),
         h('td', {}, ports),
         h('td', { class: 'muted' }, s.image ? copyable(s.image) : ''));
-    })));
+    }),
+    // The router serves these from ports of the web container.
+    (d.describe.extra_urls || []).map((x) => h('tr', {},
+      h('td', { class: 'lines' }, h('strong', {}, x.name), h('div', { class: 'muted' }, 'served by web')),
+      h('td', {}),
+      h('td', {}, webUp ? copyable(x.url, link(x.url), 'url') : ''),
+      h('td', {}, `web:${x.container_port}`),
+      h('td', {})))));
 }
 
 function databaseTab(p, d) {

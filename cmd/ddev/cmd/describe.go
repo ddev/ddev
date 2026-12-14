@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"os"
@@ -229,19 +228,10 @@ func renderAppDescribe(app *ddevapp.DdevApp, desc map[string]any) (string, error
 		}
 		t.AppendRow("Mailpit", "", link(mailpitURL)+"\nLaunch: ddev mailpit")
 
-		ddevapp.SyncGenericWebserverPortsWithRouterPorts(app)
-
 		//WebExtraExposedPorts stanza
-		for _, extraPort := range app.WebExtraExposedPorts {
-			scheme, port := "https", extraPort.HTTPSPort
-			if app.CanUseHTTPOnly() {
-				scheme, port = "http", extraPort.HTTPPort
-			}
-			url := netutil.NormalizeURL(fmt.Sprintf("%s://%s:%d", scheme, app.GetHostname(), port))
-			if u := app.GetExternalURL(strconv.Itoa(extraPort.HTTPPort)); u != "" {
-				url = u
-			}
-			t.AppendRow(extraPort.Name, "", fmt.Sprintf("%s\n%s web:%d", link(url), styles.Hint().Render("InDocker:"), extraPort.WebContainerPort))
+		extraURLs, _ := desc["extra_urls"].([]ddevapp.WebExtraExposedURL)
+		for _, extra := range extraURLs {
+			t.AppendRow(extra.Name, "", fmt.Sprintf("%s\n%s web:%d", link(extra.URL), styles.Hint().Render("InDocker:"), extra.ContainerPort))
 		}
 
 		// All URLs stanza, one per line so each stays an intact clickable link
