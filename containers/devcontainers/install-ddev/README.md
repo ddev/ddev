@@ -60,9 +60,9 @@ To test local changes to this feature before publishing:
 
 ## Development Builds
 
-To use the latest available CI build from `main`, run `ddev utility download-ddev --head` inside the devcontainer. Prepend `$HOME/tmp/ddev-download-ddev/main` to `PATH` in the shell or project setup script that needs to use it. See [Use a DDEV HEAD build](https://docs.ddev.com/en/latest/users/install/ddev-installation/#use-a-ddev-head-build).
+To download a build from `main`, see [Use a DDEV HEAD build](https://docs.ddev.com/en/latest/users/install/ddev-installation/#use-a-ddev-head-build).
 
-To test with a development build of DDEV (from source) instead of the released apt package:
+To build a local DDEV checkout when the container is created:
 
 1. Add the Go feature and mount your DDEV source:
 
