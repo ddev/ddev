@@ -158,3 +158,29 @@ func TestDevcontainerExternalURLs(t *testing.T) {
 	require.Empty(t, app.GetPrimaryExternalURL())
 	require.NotContains(t, app.GetHostnames(), "localhost")
 }
+
+func TestGetWebExtraExposedURLs(t *testing.T) {
+	setDevcontainerEnv(t, false, false)
+	app := &DdevApp{
+		Name:          "extraurls",
+		WebserverType: nodeps.WebserverNginxFPM,
+		WebExtraExposedPorts: []WebExposedPort{
+			{Name: "astro-dev", WebContainerPort: 4321, HTTPPort: 4320, HTTPSPort: 4321},
+			{Name: "vite", WebContainerPort: 5173, HTTPPort: 5172, HTTPSPort: 5173},
+		},
+	}
+	astro, vite := "https://"+app.GetHostname()+":4321", "https://"+app.GetHostname()+":5173"
+	if app.CanUseHTTPOnly() {
+		astro, vite = "http://"+app.GetHostname()+":4320", "http://"+app.GetHostname()+":5172"
+	}
+	require.Equal(t, []WebExtraExposedURL{
+		{Name: "astro-dev", URL: astro, ContainerPort: 4321},
+		{Name: "vite", URL: vite, ContainerPort: 5173},
+	}, app.GetWebExtraExposedURLs())
+
+	app.ExternalURLTemplate = "https://{{port}}--main--ws--me.example.com"
+	require.Equal(t, "https://4320--main--ws--me.example.com", app.GetWebExtraExposedURLs()[0].URL)
+
+	app.WebExtraExposedPorts = nil
+	require.Empty(t, app.GetWebExtraExposedURLs())
+}

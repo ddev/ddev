@@ -368,6 +368,7 @@ table.grid tr:last-child td { border-bottom: none; }
 .url-list { list-style: none; margin: 0; padding: 0; }
 .url-list li { padding: 2px 0; }
 .url-list .copyable { font-family: inherit; font-size: 14px; }
+.url-list .url-name { display: inline-block; min-width: 6em; margin-right: 8px; color: var(--muted); }
 
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .row input[type=text], .field input, .dropdown {

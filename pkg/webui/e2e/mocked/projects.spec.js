@@ -1,6 +1,6 @@
 'use strict';
 
-const { test, expect, running, stopped, detail } = require('./fixtures');
+const { test, expect, running, stopped, detail, nthPost, reload } = require('./fixtures');
 
 test('lists projects and selects the first', async ({ page }) => {
   const items = page.locator('#project-list li');
@@ -60,6 +60,30 @@ test('shows a running project', async ({ page }) => {
   await expect(detail.locator('table.kv')).toContainText('mariadb 11.8');
   await expect(detail).toContainText('Mutagen');
   await expect(detail.getByText('ddev ssh d11', { exact: true })).toBeVisible();
+});
+
+test('shows the URLs of web_extra_exposed_ports', async ({ page, backend }) => {
+  const toolbar = page.locator('.toolbar');
+  await expect(toolbar.getByRole('button', { name: 'Open another URL' })).toHaveCount(0);
+
+  backend.desktop = true;
+  backend.details.d11.describe.extra_urls = [{ name: 'astro-dev', url: 'https://d11.ddev.site:4321', container_port: 4321 }];
+  await reload(page);
+  await expect(toolbar.getByRole('link', { name: 'Open site' })).toHaveAttribute('href', 'https://d11.ddev.site');
+  await toolbar.getByRole('button', { name: 'Open another URL' }).click();
+  await page.locator('.menu').getByRole('menuitem', { name: 'astro-dev' }).click();
+  expect(await nthPost(backend, 1)).toMatchObject({ path: '/api/open-url', form: { url: 'https://d11.ddev.site:4321' } });
+
+  await toolbar.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.locator('.menu').getByRole('menuitem', { name: 'Copy astro-dev URL' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  const detail = page.locator('#detail');
+  await expect(detail.locator('.url-list li').first()).toHaveText(/astro-dev\s*https:\/\/d11\.ddev\.site:4321/);
+  await page.getByRole('button', { name: 'Services', exact: true }).click();
+  const row = detail.locator('table.grid tr', { hasText: 'astro-dev' });
+  await expect(row.getByRole('link', { name: 'https://d11.ddev.site:4321' })).toBeVisible();
+  await expect(row).toContainText('web:4321');
 });
 
 test('shows a stopped project', async ({ page }) => {
