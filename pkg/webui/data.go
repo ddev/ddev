@@ -97,11 +97,51 @@ func loadStatus() status {
 	return st
 }
 
-// dockerReachable is whether Docker answers now. GetDockerVersion alone
-// keeps its first answer, so a Docker that stopped after it would still
-// count as reachable.
+// dockerTimeout bounds how long a status waits to learn whether Docker
+// answers.
+var dockerTimeout = 5 * time.Second
+
+// dockerCheck is the check that dockerReachable started and is waiting on.
+var dockerCheck struct {
+	sync.Mutex
+	done chan struct{}
+	err  error
+}
+
+// dockerReachable is whether Docker answers within dockerTimeout. A check
+// that takes longer goes on in the background, and the next status waits
+// on it again, so no two checks run at once. It is called with ddevMu held.
 func dockerReachable() error {
-	dockerutil.RetryAfterError()
+	c := &dockerCheck
+	c.Lock()
+	if c.done == nil {
+		dockerutil.RetryAfterError()
+		done := make(chan struct{})
+		c.done = done
+		go func() {
+			err := checkDocker()
+			c.Lock()
+			c.err, c.done = err, nil
+			c.Unlock()
+			close(done)
+		}()
+	}
+	done := c.done
+	c.Unlock()
+	select {
+	case <-done:
+		c.Lock()
+		defer c.Unlock()
+		return c.err
+	case <-time.After(dockerTimeout):
+		return fmt.Errorf("no answer from Docker in %s", dockerTimeout)
+	}
+}
+
+// checkDocker is whether Docker answers now. GetDockerVersion alone keeps
+// its first answer, so a Docker that stopped after it would still count as
+// reachable.
+var checkDocker = func() error {
 	if _, err := dockerutil.GetDockerVersion(); err != nil {
 		return err
 	}
