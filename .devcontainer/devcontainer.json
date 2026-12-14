@@ -3,11 +3,12 @@
 {
     "name": "DDEV Development",
     // Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
-    "image": "mcr.microsoft.com/devcontainers/base:debian-12",
+    "image": "mcr.microsoft.com/devcontainers/base:debian-13",
     // Features to add to the dev container. More info: https://containers.dev/features.
     "features": {
         "ghcr.io/devcontainers/features/docker-in-docker:2": {
-            "version": "latest"
+            "version": "latest",
+            "moby": false
         },
         "ghcr.io/devcontainers/features/go:1": {
             "version": "latest"
