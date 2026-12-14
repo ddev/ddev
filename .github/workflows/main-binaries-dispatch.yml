@@ -1,0 +1,48 @@
+name: Dispatch skipped main builds
+
+# A skipped push never starts main-build. Keep the eligibility check in this
+# workflow so a successful no-op run cannot hide the latest binary artifacts.
+on:
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+  schedule:
+    - cron: '17,37,57 * * * *'
+
+concurrency: main-binaries-dispatch
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dispatch:
+    if: github.event_name == 'schedule' || github.event.pull_request.merged
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const repo = context.repo;
+            const workflow_id = 'main-build.yml';
+            const branch = 'main';
+            const { data: head } = await github.rest.repos.getCommit({ ...repo, ref: branch });
+            if (!head.commit.message.includes('[skip ci]')) return;
+
+            const { data: { workflow_runs } } = await github.rest.actions.listWorkflowRuns({
+              ...repo, workflow_id, branch, head_sha: head.sha, per_page: 2,
+            });
+            const [previous] = workflow_runs;
+            const retry = workflow_runs.length === 1 &&
+              previous.event === 'workflow_dispatch' &&
+              previous.actor?.login === 'github-actions[bot]' &&
+              previous.status === 'completed' &&
+              previous.conclusion === 'failure' &&
+              previous.run_attempt === 1;
+            if (previous && !retry) return;
+
+            // A fresh run gets its own artifacts even if the first run partially published.
+            core.info(`${retry ? 'Retrying' : 'Dispatching'} a build for main (checked ${head.sha})`);
+            await github.rest.actions.createWorkflowDispatch({
+              ...repo, workflow_id, ref: branch,
+            });
