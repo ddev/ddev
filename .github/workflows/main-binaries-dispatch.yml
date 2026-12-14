@@ -1,0 +1,42 @@
+name: Dispatch skipped main binary builds
+
+# A skipped push never starts main-build. Keep the eligibility check in this
+# workflow so a successful no-op run cannot hide the latest binary artifacts.
+on:
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+  schedule:
+    - cron: '17,37,57 * * * *'
+
+concurrency: main-binaries-dispatch
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dispatch:
+    if: github.event_name == 'schedule' || github.event.pull_request.merged
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const repo = context.repo;
+            const workflow_id = 'main-build.yml';
+            const branch = 'main';
+            const { data: head } = await github.rest.repos.getCommit({ ...repo, ref: branch });
+            if (!head.commit.message.includes('[skip ci]')) return;
+
+            const { data: runs } = await github.rest.actions.listWorkflowRuns({
+              ...repo, workflow_id, branch, head_sha: head.sha, per_page: 1,
+            });
+            // A failed build can be rerun in Actions without dispatching every 20 minutes.
+            if (runs.workflow_runs.length > 0) return;
+
+            // Dispatch the branch so Actions records the actual built SHA on main.
+            core.info(`Dispatching a binary build for main (checked ${head.sha})`);
+            await github.rest.actions.createWorkflowDispatch({
+              ...repo, workflow_id, ref: branch, inputs: { binaries_only: 'true' },
+            });
