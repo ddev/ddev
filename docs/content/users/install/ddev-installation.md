@@ -505,7 +505,7 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     ### Docker integration
 
-    Add the [Docker-in-Docker feature](https://github.com/devcontainers/features/tree/main/src/docker-in-docker) to `features` when using the Debian 13 base image. Set `"moby": false` so the feature installs Docker CE. [The feature's Microsoft Moby packages are unavailable for Debian 13](https://github.com/devcontainers/features/blob/main/src/docker-in-docker/NOTES.md#os-support).
+    Add the [Docker-in-Docker feature](https://github.com/devcontainers/features/tree/main/src/docker-in-docker) to `features` when using the Debian 13 base image. Set `"moby": false` so the feature installs Docker CE.
 
     ### URLs and the router
 
