@@ -13,8 +13,7 @@ if [ -n "${DDEV_BUILD_FROM_SOURCE:-}" ] && [ -d "${DDEV_BUILD_FROM_SOURCE}" ]; t
     cd "${DDEV_BUILD_FROM_SOURCE}"
     ARCH=$(dpkg --print-architecture)
     make
-    sudo cp ".gotmp/bin/linux_${ARCH}/ddev" /usr/local/bin/ddev
-    sudo chmod +x /usr/local/bin/ddev
+    sudo install -m 0755 ".gotmp/bin/linux_${ARCH}/"{ddev,ddev-hostname} /usr/local/bin/
     echo "Development build installed for linux_${ARCH}"
 fi
 

@@ -446,10 +446,11 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     ```json
     {
-        "image": "mcr.microsoft.com/devcontainers/base:debian-12",
+        "image": "mcr.microsoft.com/devcontainers/base:debian-13",
         "features": {
             "ghcr.io/devcontainers/features/docker-in-docker:2": {
-                "version": "latest"
+                "version": "latest",
+                "moby": false
             },
             "ghcr.io/ddev/ddev/install-ddev:latest": {}
         },
@@ -462,7 +463,9 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
     }
     ```
 
-    The `install-ddev` feature automatically configures the environment and sets up DDEV for use in Codespaces. `forwardPorts` lists the router ports of the project's web server, Mailpit and XHGui, so Codespaces forwards them even when DDEV starts before the editor connects.
+    The [Docker-in-Docker feature](https://github.com/devcontainers/features/tree/main/src/docker-in-docker) uses Docker CE on Debian 13 with `"moby": false`. The `install-ddev` feature installs stable DDEV. The `forwardPorts` setting forwards the web server, Mailpit and XHGui ports when the codespace starts.
+
+    DDEV v1.25.6 and earlier lack devcontainer router support. If you use one of these releases, install a [DDEV HEAD build](#use-a-ddev-head-build) before starting the project.
 
     Launch your repository in Codespaces:
 
@@ -495,20 +498,16 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     If you need DDEV-specific assistance or have further questions, see [support](./../support.md).
 
-    Your updated `devcontainer.json` file may differ depending on your project, but you should have `install-ddev` in the `features` section.
-
     !!!note "Normal Linux installation also works"
         You can also install DDEV as if it were on any normal [Linux installation](#linux).
-
-    ### Docker integration
-
-    DDEV in Codespaces relies on [`docker-in-docker`](https://github.com/devcontainers/features), which must be added manually to the features when using `"mcr.microsoft.com/devcontainers/base:debian-12"`. See [`devcontainers/features`](https://github.com/devcontainers/features) for general support and issues regarding Docker-support.
 
     ### URLs and the router
 
     Codespaces forwards each port under its own URL, like `https://<codespace-name>-8080.app.github.dev`. DDEV shows these URLs in `ddev start`, `ddev describe`, `ddev list` and `ddev launch`, and `DDEV_PRIMARY_URL` inside the containers is the codespace URL of the project.
 
     The DDEV router works as usual, except that its default ports in a devcontainer are 8080 for HTTP and 8443 for HTTPS. The project is at router port 8080, Mailpit at 8025, XHGui at 8143, and add-ons and [`web_extra_exposed_ports`](./../configuration/config.md#web_extra_exposed_ports) at their own router HTTP ports. Add any of those ports you use to `forwardPorts`, or forward them in the **Ports** panel. The router HTTPS ports aren't used, since Codespaces provides HTTPS.
+
+    To name an add-on port in the **Ports** panel, add a `portsAttributes` entry for its router port. For [phpMyAdmin](https://github.com/ddev/ddev-phpmyadmin), add `"8036": { "label": "phpMyAdmin" }` to `portsAttributes` and add `8036` to `forwardPorts` to always forward it. Use the devcontainer port (`8036`), even if VS Code assigns a different local port.
 
     On upgrade, DDEV treats the old global router ports 80 and 443 as defaults and uses 8080 and 8443. Set the router ports in the project's `.ddev/config.yaml` if it needs 80 or 443. If you omit `ddev-router`, keep forwarding the project's direct web port, which defaults to 80.
 
@@ -537,76 +536,40 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     ### Advanced usage via devcontainer.json
 
-    A lot more customization is possible via the [`devcontainer.json`-configuration](https://containers.dev/implementors/json_reference/). You can install Visual Studio Code extensions by default or run commands automatically.
-
     #### postCreateCommand
 
-    The [`postCreateCommand`](https://containers.dev/implementors/json_reference/) lets you run commands automatically when a new codespace is launched. DDEV commands are available here.
+    To start a configured DDEV project when the codespace is created or rebuilt, set [`postCreateCommand`](https://containers.dev/implementors/json_reference/#lifecycle-scripts) to `"bash .devcontainer/setup_project.sh"` in the `devcontainer.json` above. The `install-ddev` feature verifies DDEV before the project hook runs.
 
-    The event is triggered on: fresh creation, rebuilds and full rebuilds. `ddev poweroff` is used in this example to avoid errors on rebuilds since some Docker containers are kept.
-
-    You usually want to use a separate bash script to do this, as docker [might not yet be available when the command starts to run](https://github.com/devcontainers/features/issues/780).
-
-    ```json
-    {
-        "image": "mcr.microsoft.com/devcontainers/base:debian-12",
-        "features": {
-            "ghcr.io/devcontainers/features/docker-in-docker:2": {
-                "version": "latest"
-            },
-            "ghcr.io/ddev/ddev/install-ddev:latest": {}
-        },
-        "forwardPorts": [8080, 8025, 8143],
-        "portsAttributes": {
-            "8080": { "label": "web" },
-            "3306": { "label": "database" },
-            "8025": { "label": "Mailpit" },
-            "8143": { "label": "XHGui" }
-        },
-        "postCreateCommand": "bash .devcontainer/setup_project.sh"
-    }
-    ```
-
-    The `install-ddev` feature provides its own `postCreateCommand` to verify DDEV installation. User-provided commands run after the feature's commands.
+    Create `.devcontainer/setup_project.sh`. Wait for Docker before running DDEV, and use `ddev poweroff` to clear any running DDEV containers left over from a rebuild.
 
     ```bash
     #!/usr/bin/env bash
-    set -ex
+    set -e
 
-    wait_for_docker() {
-      while true; do
-        docker ps > /dev/null 2>&1 && break
-        sleep 1
-      done
-      echo "Docker is ready."
-    }
+    until docker info >/dev/null 2>&1; do
+      sleep 1
+    done
 
-    wait_for_docker
-
-    # download images beforehand, optional
-    ddev utility download-images
-
-    # avoid errors on rebuilds
     ddev poweroff
-
-    # start ddev project automatically
     ddev start -y
-
-    # further automated install / setup steps, e.g.
-    ddev composer install
     ```
 
-    To check for errors during the `postCreateCommand` action, use the command
-
-    - "Codespaces: View creation log”
-
-    via the [Visual Studio Code Command Palette](https://docs.github.com/en/enterprise-cloud@latest/codespaces/codespaces-reference/using-the-vs-code-command-palette-in-codespaces):
-
-    - <kbd>⌘</kbd> + <kbd>SHIFT</kbd> + <kbd>P</kbd> on a Mac
-    - <kbd>CTRL</kbd> + <kbd>SHIFT</kbd> + <kbd>P</kbd> on Windows/Linux
-    - from the Application Menu, click View > Command Palette (Firefox)
+    If setup fails, run **Codespaces: View creation log** from the VS Code Command Palette.
 
     ![Codespaces creation log](../../images/codespaces-creation-log.png){ style="display: block; margin-inline: auto;" }
+
+    #### Use a DDEV HEAD build
+
+    To make the latest published build from `main` the default in the devcontainer, install both binaries into `/usr/local/bin`:
+
+    ```bash
+    ddev utility download-ddev --head &&
+      sudo install -m 0755 "$HOME/tmp/ddev-download-ddev/main/"{ddev,ddev-hostname} /usr/local/bin/ &&
+      hash -r &&
+      ddev --version
+    ```
+
+    The installed build is available in new terminals and scripts and stays installed when you stop and restart the codespace. To reinstall HEAD automatically when the container is rebuilt, add these commands before `ddev poweroff` in `setup_project.sh`.
 
 === "Manual"
 
