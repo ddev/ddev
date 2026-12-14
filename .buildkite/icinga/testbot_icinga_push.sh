@@ -138,8 +138,6 @@ function check_buildkite_agent {
 # check_docker_providers probes each Docker context whose daemon socket exists.
 # A refused connection means the provider is stopped, which is normal since jobs
 # start providers on demand; a probe that times out means a hung daemon.
-# Contexts that are up are left in UP_CONTEXTS for check_leftover_containers.
-UP_CONTEXTS=""
 function check_docker_providers {
   local ctx endpoint sock rc up="" stopped="" hung="" status=${OK}
   if [ -z "${TIMEOUT}" ]; then
@@ -175,32 +173,9 @@ function check_docker_providers {
       stopped="${stopped} ${ctx}"
     fi
   done
-  UP_CONTEXTS=${up}
   push "docker-providers" "${status}" \
     "hung:${hung:- none}; up:${up:- none}; stopped:${stopped:- none}" \
     "up=$(echo "${up}" | wc -w | tr -d ' ')" "hung=$(echo "${hung}" | wc -w | tr -d ' ');;1"
-}
-
-# check_leftover_containers reports containers left in any running provider
-# while no job runs; they can hold ports a later job needs.
-function check_leftover_containers {
-  local ctx count total=0 detail=""
-  if pgrep -qf "buildkite-agent bootstrap"; then
-    push "leftover-containers" "${OK}" "Job running, not checked"
-    return
-  fi
-  for ctx in ${UP_CONTEXTS}; do
-    count=$("${TIMEOUT}" "${PROBE_TIMEOUT}" docker --context "${ctx}" ps -aq 2>/dev/null </dev/null | wc -l | tr -d ' ')
-    if [ "${count:-0}" -gt 0 ]; then
-      total=$((total + count))
-      detail="${detail} ${ctx}=${count}"
-    fi
-  done
-  if [ "${total}" -gt 0 ]; then
-    push "leftover-containers" "${WARNING}" "${total} container(s) with no job running:${detail}" "containers=${total}"
-  else
-    push "leftover-containers" "${OK}" "No containers with no job running" "containers=0"
-  fi
 }
 
 if [ "${DRY_RUN}" != "true" ]; then
@@ -217,4 +192,3 @@ check_disk
 check_load
 check_buildkite_agent
 check_docker_providers
-check_leftover_containers
