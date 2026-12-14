@@ -466,13 +466,13 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     Launch your repository in Codespaces:
 
-    <div style="text-align:center;"><img style="max-width:400px;" src="./../../../images/codespaces-launch.png" alt="Screenshot of codespace create dialog in a repository on GitHub"></div>
+    ![Create a codespace from a GitHub repository](../../images/codespaces-launch.png){ style="display: block; margin-inline: auto; max-width: min(100%, 400px);" }
 
-    <div style="text-align:center;"><img style="max-width:400px;" src="./../../../images/codespaces-setting-up.png" alt="Screenshot of codespace create dialog in a repository on GitHub"></div>
+    ![GitHub Codespaces setting up the new codespace](../../images/codespaces-setting-up.png){ style="display: block; margin-inline: auto; max-width: min(100%, 400px);" }
 
     DDEV is now available within your new codespace instance:
 
-    <div style="text-align:center;"><img src="./../../../images/codespaces-hello-screen.png" alt=""></div>
+    ![Terminal in the new codespace with DDEV available](../../images/codespaces-hello-screen.png){ style="display: block; margin-inline: auto;" }
 
     Run `ddev config` to [start a new blank project](./../project.md) - or [install a CMS](./../quickstart.md).
 
@@ -606,7 +606,7 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
     - <kbd>CTRL</kbd> + <kbd>SHIFT</kbd> + <kbd>P</kbd> on Windows/Linux
     - from the Application Menu, click View > Command Palette (Firefox)
 
-    <div style="text-align:center;"><img src="./../../../images/codespaces-creation-log.png" alt=""></div>
+    ![Codespaces creation log](../../images/codespaces-creation-log.png){ style="display: block; margin-inline: auto;" }
 
 === "Manual"
 
