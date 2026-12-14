@@ -583,7 +583,6 @@ The scripts report:
 | `load-average` | macOS only: 15-minute load average 7 (WARNING) or 10 (CRITICAL) |
 | `buildkite-agent` | Not running (CRITICAL), or a job running 4 hours (WARNING) or 8 hours (CRITICAL) |
 | `docker-providers` | A Docker context whose daemon doesn't answer within 20 seconds (CRITICAL); a stopped provider is normal |
-| `leftover-containers` | Containers in any running provider while no job runs (WARNING) |
 
 ### Icinga Configuration on `monitor.ddev.com`
 

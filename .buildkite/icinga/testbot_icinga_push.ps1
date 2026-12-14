@@ -146,8 +146,7 @@ function Test-BuildkiteAgent {
 
 # Test-DockerProviders probes each Docker context whose named pipe exists. A
 # missing pipe means the provider is stopped; a probe that times out means a
-# hung daemon. Contexts that are up are kept for Test-LeftoverContainers.
-$UpContexts = @()
+# hung daemon.
 function Test-DockerProviders {
   if (-not $script:Docker) {
     Send-Result 'docker-providers' $UNKNOWN 'docker.exe not found'
@@ -170,29 +169,9 @@ function Test-DockerProviders {
     elseif ($probe.Code -eq 124) { $hung += $ctx; $status = $CRITICAL }
     else { $stopped += $ctx }
   }
-  $script:UpContexts = $up
   $fmt = { param($a) if ($a.Count) { $a -join ' ' } else { 'none' } }
   Send-Result 'docker-providers' $status ('hung: {0}; up: {1}; stopped: {2}' -f (& $fmt $hung), (& $fmt $up), (& $fmt $stopped)) `
     @("up=$($up.Count)", "hung=$($hung.Count);;1")
-}
-
-# Test-LeftoverContainers reports containers left in any running provider while
-# no job runs; they can hold ports a later job needs.
-function Test-LeftoverContainers {
-  if (@(Get-JobProcesses).Count -gt 0) {
-    Send-Result 'leftover-containers' $OK 'Job running, not checked'
-    return
-  }
-  $total = 0; $detail = ''
-  foreach ($ctx in $script:UpContexts) {
-    $count = @((Invoke-Docker "--context $ctx ps -aq").Out -split "`r?`n" | Where-Object { $_ }).Count
-    if ($count -gt 0) { $total += $count; $detail += " $ctx=$count" }
-  }
-  if ($total -gt 0) {
-    Send-Result 'leftover-containers' $WARNING ('{0} container(s) with no job running:{1}' -f $total, $detail) @("containers=$total")
-  } else {
-    Send-Result 'leftover-containers' $OK 'No containers with no job running' @('containers=0')
-  }
 }
 
 if (-not $DryRun) {
@@ -215,7 +194,7 @@ if (-not $Docker) {
 
 $Checks = [ordered]@{
   'host' = 'Test-Host'; 'disk' = 'Test-Disk'; 'buildkite-agent' = 'Test-BuildkiteAgent'
-  'docker-providers' = 'Test-DockerProviders'; 'leftover-containers' = 'Test-LeftoverContainers'
+  'docker-providers' = 'Test-DockerProviders'
 }
 $Enabled = if ($Config['ICINGA_CHECKS']) { @($Config['ICINGA_CHECKS'] -split '[,\s]+' | Where-Object { $_ }) } else { @($Checks.Keys) }
 foreach ($name in $Enabled) {
