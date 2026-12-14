@@ -59,9 +59,9 @@ jobs:
 
       - name: Get a token for ddev-pr-builds
         id: app-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.BUILDS_APP_ID }}
+          client-id: ${{ vars.BUILDS_APP_CLIENT_ID }}
           private-key: ${{ secrets.BUILDS_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ddev-pr-builds
