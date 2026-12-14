@@ -1,4 +1,4 @@
-name: Dispatch skipped main binary builds
+name: Dispatch skipped main builds
 
 # A skipped push never starts main-build. Keep the eligibility check in this
 # workflow so a successful no-op run cannot hide the latest binary artifacts.
@@ -29,14 +29,20 @@ jobs:
             const { data: head } = await github.rest.repos.getCommit({ ...repo, ref: branch });
             if (!head.commit.message.includes('[skip ci]')) return;
 
-            const { data: runs } = await github.rest.actions.listWorkflowRuns({
-              ...repo, workflow_id, branch, head_sha: head.sha, per_page: 1,
+            const { data: { workflow_runs } } = await github.rest.actions.listWorkflowRuns({
+              ...repo, workflow_id, branch, head_sha: head.sha, per_page: 2,
             });
-            // A failed build can be rerun in Actions without dispatching every 20 minutes.
-            if (runs.workflow_runs.length > 0) return;
+            const [previous] = workflow_runs;
+            const retry = workflow_runs.length === 1 &&
+              previous.event === 'workflow_dispatch' &&
+              previous.actor?.login === 'github-actions[bot]' &&
+              previous.status === 'completed' &&
+              previous.conclusion === 'failure' &&
+              previous.run_attempt === 1;
+            if (previous && !retry) return;
 
-            // Dispatch the branch so Actions records the actual built SHA on main.
-            core.info(`Dispatching a binary build for main (checked ${head.sha})`);
+            // A fresh run gets its own artifacts even if the first run partially published.
+            core.info(`${retry ? 'Retrying' : 'Dispatching'} a build for main (checked ${head.sha})`);
             await github.rest.actions.createWorkflowDispatch({
-              ...repo, workflow_id, ref: branch, inputs: { binaries_only: 'true' },
+              ...repo, workflow_id, ref: branch,
             });
