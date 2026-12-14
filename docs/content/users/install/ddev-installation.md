@@ -446,10 +446,11 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     ```json
     {
-        "image": "mcr.microsoft.com/devcontainers/base:debian-12",
+        "image": "mcr.microsoft.com/devcontainers/base:debian-13",
         "features": {
             "ghcr.io/devcontainers/features/docker-in-docker:2": {
-                "version": "latest"
+                "version": "latest",
+                "moby": false
             },
             "ghcr.io/ddev/ddev/install-ddev:latest": {}
         },
@@ -463,6 +464,8 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
     ```
 
     The `install-ddev` feature automatically configures the environment and sets up DDEV for use in Codespaces. `forwardPorts` lists the router ports of the project's web server, Mailpit and XHGui, so Codespaces forwards them even when DDEV starts before the editor connects.
+
+    If the apt package predates [devcontainer router support](https://github.com/ddev/ddev/pull/9327), use a HEAD build before starting the project. [Use a DDEV HEAD build](#use-a-ddev-head-build)
 
     Launch your repository in Codespaces:
 
@@ -502,13 +505,15 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     ### Docker integration
 
-    DDEV in Codespaces relies on [`docker-in-docker`](https://github.com/devcontainers/features), which must be added manually to the features when using `"mcr.microsoft.com/devcontainers/base:debian-12"`. See [`devcontainers/features`](https://github.com/devcontainers/features) for general support and issues regarding Docker-support.
+    Add the [Docker-in-Docker feature](https://github.com/devcontainers/features/tree/main/src/docker-in-docker) to `features` when using the Debian 13 base image. Set `"moby": false` so the feature installs Docker CE. [The feature's Microsoft Moby packages are unavailable for Debian 13](https://github.com/devcontainers/features/blob/main/src/docker-in-docker/NOTES.md#os-support).
 
     ### URLs and the router
 
     Codespaces forwards each port under its own URL, like `https://<codespace-name>-8080.app.github.dev`. DDEV shows these URLs in `ddev start`, `ddev describe`, `ddev list` and `ddev launch`, and `DDEV_PRIMARY_URL` inside the containers is the codespace URL of the project.
 
     The DDEV router works as usual, except that its default ports in a devcontainer are 8080 for HTTP and 8443 for HTTPS. The project is at router port 8080, Mailpit at 8025, XHGui at 8143, and add-ons and [`web_extra_exposed_ports`](./../configuration/config.md#web_extra_exposed_ports) at their own router HTTP ports. Add any of those ports you use to `forwardPorts`, or forward them in the **Ports** panel. The router HTTPS ports aren't used, since Codespaces provides HTTPS.
+
+    To name an add-on port in the **Ports** panel, add a `portsAttributes` entry for its router port. For [phpMyAdmin](https://github.com/ddev/ddev-phpmyadmin), add `"8036": { "label": "phpMyAdmin" }` to `portsAttributes` and add `8036` to `forwardPorts` to always forward it. Use the devcontainer port (`8036`), even if VS Code assigns a different local port.
 
     On upgrade, DDEV treats the old global router ports 80 and 443 as defaults and uses 8080 and 8443. Set the router ports in the project's `.ddev/config.yaml` if it needs 80 or 443. If you omit `ddev-router`, keep forwarding the project's direct web port, which defaults to 80.
 
@@ -549,10 +554,11 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     ```json
     {
-        "image": "mcr.microsoft.com/devcontainers/base:debian-12",
+        "image": "mcr.microsoft.com/devcontainers/base:debian-13",
         "features": {
             "ghcr.io/devcontainers/features/docker-in-docker:2": {
-                "version": "latest"
+                "version": "latest",
+                "moby": false
             },
             "ghcr.io/ddev/ddev/install-ddev:latest": {}
         },
@@ -607,6 +613,18 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
     - from the Application Menu, click View > Command Palette (Firefox)
 
     ![Codespaces creation log](../../images/codespaces-creation-log.png){ style="display: block; margin-inline: auto;" }
+
+    #### Use a DDEV HEAD build
+
+    The `install-ddev` feature installs the stable apt package. To try the latest available CI build from `main`, run these commands inside the devcontainer:
+
+    ```bash
+    ddev utility download-ddev --head
+    export PATH="$HOME/tmp/ddev-download-ddev/main:$PATH"
+    ddev --version
+    ```
+
+    To use HEAD for automated project setup, put the download and `PATH` commands before the first DDEV command in `.devcontainer/setup_project.sh`. The `PATH` change applies to that script and its child processes. In a separate terminal, run the `export` again to use the downloaded build.
 
 === "Manual"
 

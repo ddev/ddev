@@ -8,10 +8,11 @@ Add the feature to your `.devcontainer/devcontainer.json`:
 
 ```json
 {
-  "image": "mcr.microsoft.com/devcontainers/base:debian-12",
+  "image": "mcr.microsoft.com/devcontainers/base:debian-13",
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:2": {
-      "version": "latest"
+      "version": "latest",
+      "moby": false
     },
     "ghcr.io/ddev/ddev/install-ddev:latest": {}
   },
@@ -42,10 +43,11 @@ To test local changes to this feature before publishing:
 
     ```json
     {
-      "image": "mcr.microsoft.com/devcontainers/base:debian-12",
+      "image": "mcr.microsoft.com/devcontainers/base:debian-13",
       "features": {
         "ghcr.io/devcontainers/features/docker-in-docker:2": {
-          "version": "latest"
+          "version": "latest",
+          "moby": false
         },
         "./path/to/install-ddev": {}
       }
@@ -58,16 +60,19 @@ To test local changes to this feature before publishing:
 
 ## Development Builds
 
+To use the latest available CI build from `main`, run `ddev utility download-ddev --head` inside the devcontainer. Prepend `$HOME/tmp/ddev-download-ddev/main` to `PATH` in the shell or project setup script that needs to use it. See [Use a DDEV HEAD build](https://docs.ddev.com/en/latest/users/install/ddev-installation/#use-a-ddev-head-build).
+
 To test with a development build of DDEV (from source) instead of the released apt package:
 
 1. Add the Go feature and mount your DDEV source:
 
     ```json
     {
-      "image": "mcr.microsoft.com/devcontainers/base:debian-12",
+      "image": "mcr.microsoft.com/devcontainers/base:debian-13",
       "features": {
         "ghcr.io/devcontainers/features/docker-in-docker:2": {
-          "version": "latest"
+          "version": "latest",
+          "moby": false
         },
         "ghcr.io/devcontainers/features/go:1": {
           "version": "latest"
@@ -85,13 +90,14 @@ To test with a development build of DDEV (from source) instead of the released a
 
 2. When `DDEV_BUILD_FROM_SOURCE` is set and points to a valid DDEV source directory:
    - The stable DDEV is installed from apt during build (fast)
-   - During post-create, DDEV is built from source and replaces the apt version
+   - During post-create, the mounted checkout is built and its `ddev` and `ddev-hostname` binaries take precedence over the apt binaries
    - Architecture is automatically detected (`amd64`, `arm64`, etc.)
 
 3. To rebuild DDEV manually after making changes:
 
     ```bash
-    cd /workspaces/ddev && make && sudo cp .gotmp/bin/linux_$(dpkg --print-architecture)/ddev /usr/local/bin/ddev
+    cd /workspaces/ddev && make &&
+      sudo install -m 0755 .gotmp/bin/linux_"$(dpkg --print-architecture)"/{ddev,ddev-hostname} /usr/local/bin/
     ```
 
 ## Files
