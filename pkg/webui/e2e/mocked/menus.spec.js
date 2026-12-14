@@ -406,6 +406,7 @@ test('About shows the versions and the license', async ({ page, backend }) => {
   await expect(dlg).not.toContainText('null');
   // A browser has no GUI app to name.
   await expect(dlg).not.toContainText('GUI app');
+  await expect(dlg.locator('.about-note')).toHaveCount(0);
   await expect(dlg.getByRole('button', { name: 'Cancel' })).toBeHidden();
   await dlg.getByRole('button', { name: 'Close' }).click();
   await expect(dlg).toBeHidden();
@@ -416,6 +417,13 @@ test('About shows the versions and the license', async ({ page, backend }) => {
   backend.show('about');
   await expect(dlg).toContainText('GUI app');
   await expect(dlg).toContainText('v1.0.0');
+  await expect(dlg.locator('table.kv tr', { hasText: 'DDEV.app' })).toContainText('/Applications/DDEV.app');
+  await expect(dlg.locator('.about-note')).toContainText('different versions');
+  await dlg.getByRole('button', { name: 'Close' }).click();
+  backend.appVersion = 'v1.25.6';
+  backend.show('about');
+  await expect(dlg).toContainText('/Applications/DDEV.app');
+  await expect(dlg.locator('.about-note')).toHaveCount(0);
   await dlg.getByRole('button', { name: 'Close' }).click();
   await page.evaluate(() => { location.hash = 'about'; });
   await expect(dlg).toBeVisible();

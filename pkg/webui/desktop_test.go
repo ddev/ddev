@@ -24,7 +24,7 @@ func TestOpenURLOnlyDesktop(t *testing.T) {
 	require.Equal(t, http.StatusMethodNotAllowed, rec.Code, "a browser opens links itself, so no POST route exists")
 
 	d := newTestServer(t)
-	d.SetDesktop("v1.2.3")
+	d.SetDesktop("v1.2.3", "/Applications/DDEV.app")
 	for _, u := range []string{"", "file:///etc/passwd", "javascript:alert(1)", "vscode://file/tmp", "https://"} {
 		rec = postForm(d, "/api/open-url", url.Values{"url": {u}})
 		require.Equal(t, http.StatusBadRequest, rec.Code, u)
@@ -39,7 +39,7 @@ func TestShow(t *testing.T) {
 	require.Equal(t, http.StatusMethodNotAllowed, rec.Code, "a browser has no tray")
 
 	d := newTestServer(t)
-	d.SetDesktop("v1.2.3")
+	d.SetDesktop("v1.2.3", "/Applications/DDEV.app")
 	shown := d.showCh()
 	rec = postForm(d, "/api/show", url.Values{"target": {"project=d11"}})
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
@@ -62,7 +62,7 @@ func TestShow(t *testing.T) {
 // TestVersion checks what the About dialog reads.
 func TestVersion(t *testing.T) {
 	d := newTestServer(t)
-	d.SetDesktop("v1.2.3")
+	d.SetDesktop("v1.2.3", "/Applications/DDEV.app")
 	rec := request(d, "GET", "/api/version", func(r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+d.token)
 	})
@@ -70,6 +70,7 @@ func TestVersion(t *testing.T) {
 	var got about
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 	require.Equal(t, "v1.2.3", got.App)
+	require.Equal(t, "/Applications/DDEV.app", got.AppPath)
 	require.Equal(t, d.ddevBinary, got.Binary)
 	require.Equal(t, versionconstants.DdevVersion, got.Version["DDEV version"])
 }

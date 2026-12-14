@@ -507,6 +507,7 @@ dialog {
 dialog.info { width: min(680px, 92vw); }
 .about-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .about-logo { width: 40px; height: 40px; }
+.about-note { margin: 8px 0 0; }
 .section-head { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 6px; }
 .section-head h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .about-version summary { cursor: pointer; color: var(--accent); width: max-content; }

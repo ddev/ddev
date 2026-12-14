@@ -191,7 +191,7 @@ class MockBackend {
     } else if (p === '/api/messages') {
       json(res, 200, this.messages);
     } else if (p === '/api/version') {
-      json(res, 200, { app: this.desktop ? 'v1.0.0' : undefined, binary: '/usr/local/bin/ddev', version: { 'DDEV version': 'v1.25.6', docker: '28.0.1', os: 'linux' } });
+      json(res, 200, { app: this.desktop ? (this.appVersion ?? 'v1.0.0') : undefined, app_path: this.desktop ? '/Applications/DDEV.app' : undefined, binary: '/usr/local/bin/ddev', version: { 'DDEV version': 'v1.25.6', docker: '28.0.1', os: 'linux' } });
     } else if (p === '/api/addons/registry') {
       json(res, 200, this.registry);
     } else {

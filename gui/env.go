@@ -74,6 +74,29 @@ func siblingDdev() string {
 	return ddevBeside(filepath.Dir(exe))
 }
 
+// appLocation is where this app is, as About shows it: DDEV.app on macOS,
+// else its executable.
+func appLocation() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = r
+	}
+	return bundleOf(exe)
+}
+
+// bundleOf returns the .app that holds exe, or exe outside one.
+func bundleOf(exe string) string {
+	if macOS := filepath.Dir(exe); filepath.Base(macOS) == "MacOS" {
+		if bundle := filepath.Dir(filepath.Dir(macOS)); strings.HasSuffix(bundle, ".app") {
+			return bundle
+		}
+	}
+	return exe
+}
+
 func ddevBeside(exeDir string) string {
 	dirs := []string{exeDir}
 	if filepath.Base(exeDir) == "MacOS" && strings.HasSuffix(filepath.Dir(filepath.Dir(exeDir)), ".app") {

@@ -343,8 +343,10 @@ func streamLines(ctx context.Context, sse *sse, pr io.ReadCloser, wait func() er
 
 // about is what the About dialog shows.
 type about struct {
-	// App is the GUI app's version, empty in a browser.
-	App string `json:"app,omitempty"`
+	// App is the GUI app's version, and AppPath where it is, both empty in
+	// a browser.
+	App     string `json:"app,omitempty"`
+	AppPath string `json:"app_path,omitempty"`
 	// Binary is the ddev that serves the page.
 	Binary string `json:"binary"`
 	// Version is `ddev version -j`'s raw output, and Error why part of it
@@ -355,7 +357,7 @@ type about struct {
 
 func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 	info, err := version.GetVersionInfo()
-	a := about{App: s.appVersion, Binary: s.ddevBinary, Version: info}
+	a := about{App: s.appVersion, AppPath: s.appPath, Binary: s.ddevBinary, Version: info}
 	if err != nil {
 		a.Error = err.Error()
 	}

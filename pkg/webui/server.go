@@ -60,8 +60,10 @@ type Server struct {
 	ddevBinary string
 	// desktop is set when a desktop window, not a browser, shows the page.
 	desktop bool
-	// appVersion is the GUI app's version, when it shows the page.
+	// appVersion is the GUI app's version, and appPath where it is, when
+	// it shows the page.
 	appVersion string
+	appPath    string
 
 	// changed is closed and replaced whenever a job starts or ends, so the
 	// status streams reload at once instead of on their next tick.
@@ -116,11 +118,11 @@ func New(port int) (*Server, error) {
 
 // SetDesktop prepares the server for the GUI app's window, which opens
 // no new windows: the page asks the server to open links instead. The
-// About dialog shows appVersion, the app's own version. Call it before
-// Serve.
-func (s *Server) SetDesktop(appVersion string) {
+// About dialog shows the app's version and path. Call it before Serve.
+func (s *Server) SetDesktop(appVersion, appPath string) {
 	s.desktop = true
 	s.appVersion = appVersion
+	s.appPath = appPath
 }
 
 // StopWithStdin shuts the server down when standard input closes. The
