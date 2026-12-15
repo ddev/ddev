@@ -13,6 +13,7 @@ import (
 
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/dockerutil"
+	"github.com/ddev/ddev/pkg/exec"
 	"github.com/ddev/ddev/pkg/fileutil"
 	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/netutil"
@@ -665,6 +666,22 @@ func TestProcessExposePorts(t *testing.T) {
 	}
 }
 
+// logPortHolders logs what holds the host port named in a Docker bind error.
+// On Linux it also tries non-interactive sudo, as CI runners allow, to show
+// the processes behind root-owned sockets such as docker-proxy.
+func logPortHolders(t *testing.T, err error) {
+	t.Helper()
+	port, ok := netutil.BindErrorPort(err)
+	if !ok {
+		return
+	}
+	t.Logf("Sockets on host port %s:\n%s", port, netutil.DescribePortHolders(port))
+	if nodeps.IsLinux() {
+		out, sudoErr := exec.HostCommand("sudo", "-n", "ss", "-tanp", "sport = :"+port).CombinedOutput()
+		t.Logf("sudo -n ss -tanp 'sport = :%s' (err=%v):\n%s", port, sudoErr, out)
+	}
+}
+
 // TestTraefikMonitorPortAlwaysLocalhost verifies that the Traefik monitor port
 // is always bound to localhost, even when router_bind_all_interfaces=true
 func TestTraefikMonitorPortAlwaysLocalhost(t *testing.T) {
@@ -694,6 +711,7 @@ func TestTraefikMonitorPortAlwaysLocalhost(t *testing.T) {
 	require.NoError(t, err)
 
 	err = app.Start()
+	logPortHolders(t, err)
 	require.NoError(t, err)
 
 	// Read the generated router compose file

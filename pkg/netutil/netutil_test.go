@@ -1,6 +1,7 @@
 package netutil_test
 
 import (
+	"errors"
 	"net"
 	"strconv"
 	"testing"
@@ -99,4 +100,53 @@ func TestAllocateHostPort(t *testing.T) {
 
 	// 192.0.2.1 is reserved for documentation, so it is never a local address.
 	require.Equal(t, "", netutil.AllocateHostPort("192.0.2.1", start, start+2, nil))
+}
+
+func TestIsHostPortInUse(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = l.Close() })
+	port := l.Addr().(*net.TCPAddr).Port
+
+	inUse, checked := netutil.IsHostPortInUse("127.0.0.1", port)
+	require.True(t, checked)
+	require.True(t, inUse)
+
+	require.NoError(t, l.Close())
+	inUse, checked = netutil.IsHostPortInUse("127.0.0.1", port)
+	require.True(t, checked)
+	require.False(t, inUse)
+
+	// 192.0.2.1 is TEST-NET-1, never assigned locally, so the bind fails with EADDRNOTAVAIL.
+	inUse, checked = netutil.IsHostPortInUse("192.0.2.1", port)
+	require.False(t, checked)
+	require.False(t, inUse)
+}
+
+func TestBindErrorPort(t *testing.T) {
+	for msg, want := range map[string]string{
+		"failed to bind host port 0.0.0.0:443/tcp: address already in use":      "443",
+		"failed to bind host port [::]:8443/tcp: address already in use":        "8443",
+		"Bind for 127.0.0.1:80 failed: port is already allocated":               "80",
+		"Error response from daemon: Bind for 0.0.0.0:33000 failed: port is...": "33000",
+	} {
+		port, ok := netutil.BindErrorPort(errors.New(msg))
+		require.True(t, ok, msg)
+		require.Equal(t, want, port, msg)
+	}
+	_, ok := netutil.BindErrorPort(errors.New("no such container"))
+	require.False(t, ok)
+	_, ok = netutil.BindErrorPort(nil)
+	require.False(t, ok)
+}
+
+func TestDescribePortHolders(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = l.Close() })
+	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+
+	out := netutil.DescribePortHolders(port)
+	t.Log(out)
+	require.Contains(t, out, port)
 }

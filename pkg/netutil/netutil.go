@@ -1,12 +1,14 @@
 package netutil
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
 	"net"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ddev/ddev/pkg/dockerutil"
+	"github.com/ddev/ddev/pkg/exec"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/util"
 )
@@ -204,6 +207,87 @@ func IsHostPortFree(ip string, port int) bool {
 	}
 	_ = l.Close()
 	return true
+}
+
+// IsHostPortInUse binds ip:port and reports whether it failed because another
+// socket holds the address. checked is false when the bind failed for another
+// reason, such as a non-root user binding a privileged port on Linux, which
+// says nothing about whether the port is taken.
+func IsHostPortInUse(ip string, port int) (inUse bool, checked bool) {
+	l, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(port)))
+	if err == nil {
+		_ = l.Close()
+		return false, true
+	}
+	if isAddrInUse(err) {
+		return true, true
+	}
+	util.Debug("IsHostPortInUse: unable to check %s:%d: %v", ip, port, err)
+	return false, false
+}
+
+// isAddrInUse reports whether err is an address-in-use error.
+func isAddrInUse(err error) bool {
+	// Windows reports WSAEADDRINUSE (10048) rather than EADDRINUSE.
+	return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.Errno(10048))
+}
+
+// IsListening reports whether something accepts TCP connections on ip:port.
+func IsListening(ip string, port int) bool {
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort(ip, strconv.Itoa(port)), time.Second)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
+var bindErrorPortRegex = regexp.MustCompile(`(?:bind host port|Bind for) \S*:(\d+)`)
+
+// BindErrorPort returns the host port in a Docker port-binding error, such as
+// "failed to bind host port 0.0.0.0:443/tcp: address already in use" or
+// "Bind for 127.0.0.1:443 failed: port is already allocated".
+func BindErrorPort(err error) (string, bool) {
+	if err == nil {
+		return "", false
+	}
+	m := bindErrorPortRegex.FindStringSubmatch(err.Error())
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+// DescribePortHolders lists the host's TCP sockets on port, in any state, with
+// their processes where the user may see them. It is for diagnostics only and
+// returns an explanation when no tool is available.
+func DescribePortHolders(port string) string {
+	var out []byte
+	var err error
+	switch {
+	case nodeps.IsWindows():
+		out, err = exec.HostCommand("netstat", "-ano", "-p", "TCP").CombinedOutput()
+		if err == nil {
+			var lines []string
+			for line := range strings.Lines(string(out)) {
+				if strings.Contains(line, ":"+port+" ") {
+					lines = append(lines, strings.TrimRight(line, "\r\n"))
+				}
+			}
+			out = []byte(strings.Join(lines, "\n"))
+		}
+	case nodeps.IsLinux():
+		out, err = exec.HostCommand("ss", "-tanp", "sport = :"+port).CombinedOutput()
+	default:
+		out, err = exec.HostCommand("lsof", "-nP", "-iTCP:"+port).CombinedOutput()
+	}
+	if err != nil && len(out) == 0 {
+		return fmt.Sprintf("unable to list sockets on port %s: %v", port, err)
+	}
+	if len(bytes.TrimSpace(out)) == 0 {
+		return fmt.Sprintf("no sockets found on port %s", port)
+	}
+	return strings.TrimRight(string(out), "\r\n")
 }
 
 // AllocateHostPort returns a port in [minPort, maxPort] that is free on ip and
