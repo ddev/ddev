@@ -123,22 +123,23 @@ func TestNetworkAmbiguity(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// With the improved two-network handling, the simple service names
-	// are no longer ambiguous. We'll see one entry for web and one for db
-	// very ambiguous, but one on web, because it has 'links'
-	expectations := map[string]int{"web": 1, "db": 1}
+	// While both projects run, a short service name must resolve to the
+	// project's own container on its own network, never to the other
+	// project's through ddev_default, so users don't need ddev-<project>-db.
+	lookups := []struct{ from, name string }{{"web", "test"}, {"db", "test"}, {"web", "db"}}
 	for projName := range projects {
 		app, err := ddevapp.GetActiveApp(projName)
 		require.NoError(t, err)
-		for c, expectation := range expectations {
+		for _, l := range lookups {
+			want := projectNetworkIP(t, ddevapp.GetContainerName(app, l.name))
 			out, _, err := app.Exec(&ddevapp.ExecOpts{
-				Service: c,
-				Cmd:     "getent hosts test",
+				Service: l.from,
+				Cmd:     "getent hosts " + l.name,
 			})
 			require.NoError(t, err)
-			out = strings.Trim(out, "\r\n ")
-			ips := strings.Split(out, "\n")
-			require.Len(t, ips, expectation)
+			lines := strings.Split(strings.TrimRight(out, "\r\n "), "\n")
+			require.Len(t, lines, 1, "%s in %s: getent hosts %s output=%q", l.from, projName, l.name, out)
+			require.Equal(t, want, strings.Fields(lines[0])[0], "%s in %s resolved %s to another container, output=%q", l.from, projName, l.name, out)
 		}
 	}
 
@@ -157,6 +158,23 @@ func TestNetworkAmbiguity(t *testing.T) {
 	var statusErr cli.StatusError
 	require.ErrorAs(t, err, &statusErr, "getent stderr: %s", stderr)
 	require.Equal(t, 2, statusErr.StatusCode, "getent stderr: %s", stderr)
+}
+
+// projectNetworkIP returns the container's address on its project network,
+// the one network that isn't ddev_default.
+func projectNetworkIP(t *testing.T, containerName string) string {
+	t.Helper()
+	c, err := dockerutil.InspectContainer(containerName)
+	require.NoError(t, err)
+	require.NotEmpty(t, c.ID, "container %s not found", containerName)
+	require.NotNil(t, c.NetworkSettings, "container %s has no network settings", containerName)
+	for name, endpoint := range c.NetworkSettings.Networks {
+		if name != dockerutil.NetName && endpoint != nil && endpoint.IPAddress.IsValid() {
+			return endpoint.IPAddress.String()
+		}
+	}
+	require.Fail(t, "no project network address", "container %s networks: %v", containerName, c.NetworkSettings.Networks)
+	return ""
 }
 
 // TestNetworkAliases tests inter-project connectivity using ddev_default network aliases
