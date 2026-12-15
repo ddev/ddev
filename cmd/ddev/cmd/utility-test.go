@@ -41,7 +41,7 @@ var UtilityTestCmd = &cobra.Command{
 
 		// A fixed name in the global DDEV directory, so support can always
 		// ask for the same file.
-		outputFilename := filepath.Join(globalconfig.GetGlobalDdevDir(), "ddev-debug-test.txt")
+		outputFilename := filepath.Join(globalconfig.GetGlobalDdevDir(), "ddev-utility-test.txt")
 		f, err := os.OpenFile(outputFilename, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
 		if err != nil {
 			util.Failed("Failed to create output file: %v", err)
