@@ -148,6 +148,7 @@ button.pill:hover { border-color: var(--accent); }
 .linkish { background: none; border: none; color: inherit; font: inherit; cursor: pointer; padding: 0; font-weight: 600; }
 
 .banner { padding: 8px 16px; background: #c42f2f; color: #fff; }
+.banner.warn { background: var(--panel); color: var(--text); border-left: 4px solid var(--warn); border-bottom: 1px solid var(--border); }
 .notice { display: flex; align-items: flex-start; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--panel); }
 .notice > div { flex: 1; }
 .notice.warn { border-left: 4px solid var(--warn); }
@@ -508,6 +509,7 @@ dialog {
 dialog.info { width: min(680px, 92vw); }
 .about-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .about-logo { width: 40px; height: 40px; }
+.about-note { margin: 8px 0 0; }
 .section-head { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 6px; }
 .section-head h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .about-version summary { cursor: pointer; color: var(--accent); width: max-content; }

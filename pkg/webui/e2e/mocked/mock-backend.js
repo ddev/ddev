@@ -26,6 +26,8 @@ class MockBackend {
     this.router = 'healthy';
     this.sshAgent = 'healthy';
     this.error = '';
+    // warning is the status stream's warning, such as a replaced ddev.
+    this.warning = '';
     // desktop marks the status as shown in the GUI app's webview.
     this.desktop = false;
     this.jobs = [];
@@ -89,7 +91,7 @@ class MockBackend {
   }
 
   pushStatus() {
-    const status = { projects: this.projects, router: this.router, ssh_agent: this.sshAgent, jobs: this.jobs.map(summary), error: this.error || undefined, desktop: this.desktop || undefined };
+    const status = { projects: this.projects, router: this.router, ssh_agent: this.sshAgent, jobs: this.jobs.map(summary), error: this.error || undefined, warning: this.warning || undefined, desktop: this.desktop || undefined };
     for (const res of this.statusClients) send(res, 'status', status);
   }
 
@@ -191,7 +193,7 @@ class MockBackend {
     } else if (p === '/api/messages') {
       json(res, 200, this.messages);
     } else if (p === '/api/version') {
-      json(res, 200, { app: this.desktop ? 'v1.0.0' : undefined, binary: '/usr/local/bin/ddev', version: { 'DDEV version': 'v1.25.6', docker: '28.0.1', os: 'linux' } });
+      json(res, 200, { app: this.desktop ? (this.appVersion ?? 'v1.0.0') : undefined, app_path: this.desktop ? '/Applications/DDEV.app' : undefined, binary: '/usr/local/bin/ddev', version: { 'DDEV version': 'v1.25.6', docker: '28.0.1', os: 'linux' } });
     } else if (p === '/api/addons/registry') {
       json(res, 200, this.registry);
     } else {

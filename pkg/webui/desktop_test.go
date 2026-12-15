@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ func TestOpenURLOnlyDesktop(t *testing.T) {
 	require.Equal(t, http.StatusMethodNotAllowed, rec.Code, "a browser opens links itself, so no POST route exists")
 
 	d := newTestServer(t)
-	d.SetDesktop("v1.2.3")
+	d.SetDesktop("v1.2.3", "/Applications/DDEV.app")
 	for _, u := range []string{"", "file:///etc/passwd", "javascript:alert(1)", "vscode://file/tmp", "https://"} {
 		rec = postForm(d, "/api/open-url", url.Values{"url": {u}})
 		require.Equal(t, http.StatusBadRequest, rec.Code, u)
@@ -39,7 +40,7 @@ func TestShow(t *testing.T) {
 	require.Equal(t, http.StatusMethodNotAllowed, rec.Code, "a browser has no tray")
 
 	d := newTestServer(t)
-	d.SetDesktop("v1.2.3")
+	d.SetDesktop("v1.2.3", "/Applications/DDEV.app")
 	shown := d.showCh()
 	rec = postForm(d, "/api/show", url.Values{"target": {"project=d11"}})
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
@@ -62,7 +63,7 @@ func TestShow(t *testing.T) {
 // TestVersion checks what the About dialog reads.
 func TestVersion(t *testing.T) {
 	d := newTestServer(t)
-	d.SetDesktop("v1.2.3")
+	d.SetDesktop("v1.2.3", "/Applications/DDEV.app")
 	rec := request(d, "GET", "/api/version", func(r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+d.token)
 	})
@@ -70,6 +71,7 @@ func TestVersion(t *testing.T) {
 	var got about
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 	require.Equal(t, "v1.2.3", got.App)
+	require.Equal(t, "/Applications/DDEV.app", got.AppPath)
 	require.Equal(t, d.ddevBinary, got.Binary)
 	require.Equal(t, versionconstants.DdevVersion, got.Version["DDEV version"])
 }
@@ -124,4 +126,32 @@ func TestStopWithStdin(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the server did not stop when stdin closed")
 	}
+}
+
+// TestBinaryWarning checks the banner for a ddev upgraded or rebuilt in
+// place while the server runs.
+func TestBinaryWarning(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "ddev")
+	require.NoError(t, os.WriteFile(bin, []byte("old"), 0o755))
+	s := newTestServer(t)
+	s.ddevBinary, s.binaryInfo = bin, statOrNil(bin)
+	require.Empty(t, s.binaryWarning())
+
+	// An upgrade puts a new file in place.
+	next := bin + ".new"
+	require.NoError(t, os.WriteFile(next, []byte("new"), 0o755))
+	require.NoError(t, os.Rename(next, bin))
+	require.Contains(t, s.binaryWarning(), "Stop 'ddev gui' and run it again")
+	s.SetDesktop("v1.2.3", "")
+	require.Contains(t, s.binaryWarning(), "Quit the DDEV app")
+
+	// A copy over the file keeps it, but not its time.
+	s.binaryInfo = statOrNil(bin)
+	require.Empty(t, s.binaryWarning())
+	later := time.Now().Add(time.Minute)
+	require.NoError(t, os.Chtimes(bin, later, later))
+	require.Contains(t, s.binaryWarning(), "was replaced")
+
+	require.NoError(t, os.Remove(bin))
+	require.Contains(t, s.binaryWarning(), "was replaced")
 }

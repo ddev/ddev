@@ -159,12 +159,13 @@ var serveURL = regexp.MustCompile(`http://127\.0\.0\.1:\d+/\?token=[0-9a-f]+`)
 // startServe starts `ddev gui --desktop` and waits for the URL it prints.
 func startServe(t target) (*serveClient, error) {
 	args := []string{"gui", "--desktop"}
-	// The About dialog shows the app's version.
+	// The About dialog shows the app's version and location.
+	where := appLocation()
 	cmd := exec.Command(t.ddev, args...)
-	cmd.Env = append(os.Environ(), "DDEV_GUI_APP_VERSION="+version)
+	cmd.Env = append(os.Environ(), "DDEV_GUI_APP_VERSION="+version, "DDEV_GUI_APP_PATH="+where)
 	if t.wsl {
 		// WSL passes no Windows variables to the distro, so it goes in the script.
-		script := "DDEV_GUI_APP_VERSION=" + shellQuote(version) + " ddev " + strings.Join(args, " ")
+		script := "DDEV_GUI_APP_VERSION=" + shellQuote(version) + " DDEV_GUI_APP_PATH=" + shellQuote(where) + " ddev " + strings.Join(args, " ")
 		cmd = exec.Command("wsl.exe", wslArgs(t.distro, script)...)
 	}
 	// ddev gui --desktop stops when its stdin closes, so it does not

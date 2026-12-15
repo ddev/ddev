@@ -46,7 +46,7 @@ The app contains no DDEV code. It runs `ddev gui --desktop` from the `ddev` you 
 
 Run `ddev gui` in a terminal, or start the app as you start any other: from the Applications folder, the Start Menu (**DDEV** → **DDEV GUI (experimental)**), or your desktop's launcher.
 
-`ddev gui` selects the project in the current directory, and `ddev gui my-project` selects `my-project`. If the app is already running, its window comes forward with that project selected. In WSL2, `ddev gui` opens the Windows app with the projects of that distro. If `ddev gui` cannot find the app, or runs in an SSH session or a Linux session without a display, it opens the interface in your browser and says why.
+`ddev gui` selects the project in the current directory, and `ddev gui my-project` selects `my-project`; either way, it says which app shows the window. If the app is already running, its window comes forward with that project selected. The running app keeps the `ddev` it started with, so after you upgrade or rebuild `ddev`, the window shows a warning, and `ddev gui` warns when the running app still uses another `ddev`. Quit the app and run `ddev gui` again to use the new `ddev`. In WSL2, `ddev gui` opens the Windows app with the projects of that distro. If `ddev gui` cannot find the app, or runs in an SSH session or a Linux session without a display, it opens the interface in your browser and says why.
 
 `ddev gui` looks for the app next to `ddev`, then in `/Applications` and `~/Applications` on macOS, or on `PATH` on Linux and Windows. To use a copy elsewhere, set `DDEV_GUI_APP` to its path:
 
@@ -139,7 +139,7 @@ Run `wsl --list` to see your distros' names.
 
 ## Which `ddev` the App Uses
 
-**About DDEV**, in the tray menu or the **⋯** menu at the top of the window, shows the versions of the app and of DDEV, the `ddev` the app runs, and the output of `ddev version`, which you can copy for a bug report. When `ddev gui` starts the app outside WSL2, the app runs that same `ddev`. Otherwise, outside WSL2, the app looks for `ddev` in this order:
+**About DDEV**, in the tray menu or the **⋯** menu at the top of the window, shows the versions of the app and of DDEV, where the app is, the `ddev` it runs, and the output of `ddev version`, which you can copy for a bug report. When `ddev gui` starts the app outside WSL2, the app runs that same `ddev`. Otherwise, outside WSL2, the app looks for `ddev` in this order:
 
 1. The `DDEV_BINARY` environment variable, when it is set.
 2. On Windows, the `ddev.exe` next to the app, or `ddev` in WSL2, as described in [Using DDEV in WSL2](#using-ddev-in-wsl2).

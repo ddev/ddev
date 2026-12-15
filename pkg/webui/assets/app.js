@@ -216,6 +216,11 @@ function connectEvents() {
     const banner = $('error-banner');
     banner.textContent = st.error || '';
     banner.classList.toggle('hidden', !st.error);
+    // A warning, such as a ddev replaced since the server started, leaves
+    // the actions alone, unlike an error.
+    const warning = $('warning-banner');
+    warning.textContent = st.warning || '';
+    warning.classList.toggle('hidden', !st.warning);
     renderStatus();
     renderProjects();
     renderJobs();
@@ -1732,15 +1737,19 @@ async function showAbout() {
     const a = await res.json();
     const v = a.version || {};
     const json = JSON.stringify(v, null, 2);
+    // The app only shows what this ddev serves, so differing versions
+    // are allowed, but they explain an app that looks out of date.
+    const mismatch = a.app && v['DDEV version'] && a.app !== v['DDEV version'];
     details.replaceChildren(...[
       kv([
-        ['GUI app', a.app],
+        ['GUI app', a.app && a.app_path ? h('span', {}, a.app, h('span', { class: 'muted' }, ' at '), copyable(a.app_path)) : a.app],
         ['DDEV', v['DDEV version']],
         ['ddev', a.binary && copyable(a.binary)],
         ['License', link('https://github.com/ddev/ddev/blob/main/LICENSE', 'Apache License 2.0')],
         ['Website', link('https://ddev.com', 'ddev.com')],
         ['Sponsor', link(SPONSOR, 'ddev.com/sponsor')],
       ]),
+      mismatch ? h('p', { class: 'muted about-note' }, `The GUI app and ddev are different versions. The window shows what ddev ${v['DDEV version']} serves, so this is usually fine; install both from the same release to match them.`) : null,
       h('div', { class: 'section-head' }, h('h3', {}, 'ddev version'),
         h('button', {
           class: 'btn small',

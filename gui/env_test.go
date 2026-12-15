@@ -58,6 +58,13 @@ func TestDdevBeside(t *testing.T) {
 	require.Equal(t, inside, ddevBeside(macos))
 }
 
+func TestBundleOf(t *testing.T) {
+	app := filepath.Join("Applications", "DDEV.app")
+	require.Equal(t, app, bundleOf(filepath.Join(app, "Contents", "MacOS", "ddev-gui")))
+	exe := filepath.Join("usr", "bin", "ddev-gui")
+	require.Equal(t, exe, bundleOf(exe))
+}
+
 func TestUseLoginShellPath(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("a Windows app gets the user's PATH, so it reads no login shell")

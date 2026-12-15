@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -18,6 +20,7 @@ import (
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/output"
 	"github.com/ddev/ddev/pkg/util"
+	"github.com/ddev/ddev/pkg/versionconstants"
 	"github.com/ddev/ddev/pkg/webui"
 	"github.com/spf13/cobra"
 )
@@ -71,9 +74,21 @@ ddev gui --browser --port 8765 --no-open`,
 		if !browser {
 			exe, reason := findGUIApp()
 			if exe != "" {
+				// A running app takes over the launch and keeps the ddev
+				// it started with, so it is the app that shows the window.
+				where, stale := guiAppLocation(exe), ""
+				if rec, ok := liveDesktopGUI(); ok {
+					if rec.App != "" {
+						where = rec.App
+					}
+					stale = staleGUIReason(rec, selfBinary(), versionconstants.DdevVersion, selfModTime())
+				}
 				err := launchGUIApp(exe, project)
 				if err == nil {
-					output.UserOut.Printf("Opened the DDEV app (experimental). Use 'ddev gui --browser' for the web UI.")
+					output.UserOut.Printf("Opened the DDEV app (experimental) at %s. Use 'ddev gui --browser' for the web UI.", where)
+					if stale != "" {
+						util.Warning("%s", stale)
+					}
 					return
 				}
 				reason = fmt.Sprintf("The DDEV app %s did not start: %v", exe, err)
@@ -95,9 +110,10 @@ func serveGUI(port int, noOpen bool, desktop bool, project string) {
 		util.Failed("Unable to start the DDEV web UI: %v", err)
 	}
 	if desktop {
-		// The app passes its version, which the About dialog shows.
-		srv.SetDesktop(os.Getenv("DDEV_GUI_APP_VERSION"))
+		// The app passes its version and location, which About shows.
+		srv.SetDesktop(os.Getenv("DDEV_GUI_APP_VERSION"), os.Getenv("DDEV_GUI_APP_PATH"))
 		srv.StopWithStdin()
+		defer recordDesktopGUI(srv.Port(), os.Getenv("DDEV_GUI_APP_PATH"))()
 	}
 	unregister := interrupt.OnInterrupt(func(ctx context.Context) {
 		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -143,8 +159,9 @@ func newGUIServer(port int, desktop bool) (*webui.Server, error) {
 		name = ".gui-port-desktop"
 	}
 	file := filepath.Join(globalconfig.GetGlobalDdevDir(), name)
+	last := 0
 	if b, err := os.ReadFile(file); err == nil {
-		if last, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && last > 0 {
+		if last, err = strconv.Atoi(strings.TrimSpace(string(b))); err == nil && last > 0 {
 			if srv, err := webui.New(last); err == nil {
 				return srv, nil
 			}
@@ -154,10 +171,118 @@ func newGUIServer(port int, desktop bool) (*webui.Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A second launch of the app runs a server of its own until it hands
+	// off to the running app, which keeps the port.
+	if desktop && last > 0 {
+		if rec, ok := liveDesktopGUI(); ok && rec.Port == last {
+			return srv, nil
+		}
+	}
 	if err := os.WriteFile(file, []byte(strconv.Itoa(srv.Port())), 0o644); err != nil {
 		util.Debug("Unable to keep the web UI's port: %v", err)
 	}
 	return srv, nil
+}
+
+// desktopGUIRecord describes the running `ddev gui --desktop`, so that
+// `ddev gui` can tell when the running app serves a different ddev.
+type desktopGUIRecord struct {
+	Port    int       `json:"port"`
+	Binary  string    `json:"binary"`
+	Version string    `json:"version"`
+	Started time.Time `json:"started"`
+	// App is the DDEV app that started the server.
+	App string `json:"app,omitempty"`
+}
+
+func desktopGUIRecordFile() string {
+	return filepath.Join(globalconfig.GetGlobalDdevDir(), ".gui-desktop.json")
+}
+
+// selfBinary is this ddev, with symlinks resolved.
+func selfBinary() string {
+	self, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(self); err == nil {
+		self = resolved
+	}
+	return self
+}
+
+// selfModTime is when this ddev was last built or installed.
+func selfModTime() time.Time {
+	if fi, err := os.Stat(selfBinary()); err == nil {
+		return fi.ModTime()
+	}
+	return time.Time{}
+}
+
+// liveDesktopGUI returns the record of the running `ddev gui --desktop`.
+// A record left by a server that crashed answers on no port.
+func liveDesktopGUI() (desktopGUIRecord, bool) {
+	var rec desktopGUIRecord
+	b, err := os.ReadFile(desktopGUIRecordFile())
+	if err != nil || json.Unmarshal(b, &rec) != nil || rec.Port == 0 {
+		return rec, false
+	}
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(rec.Port)), 500*time.Millisecond)
+	if err != nil {
+		return rec, false
+	}
+	_ = conn.Close()
+	return rec, true
+}
+
+// recordDesktopGUI writes the record for the server on port, started by
+// the app at appPath, and returns the func that removes it. A second launch
+// of the app runs a server only until it hands off to the running app, so
+// a record whose server still answers stays.
+func recordDesktopGUI(port int, appPath string) func() {
+	if rec, ok := liveDesktopGUI(); ok && rec.Port != port {
+		return func() {}
+	}
+	rec := desktopGUIRecord{Port: port, Binary: selfBinary(), Version: versionconstants.DdevVersion, Started: time.Now(), App: appPath}
+	b, _ := json.Marshal(rec)
+	file := desktopGUIRecordFile()
+	if err := os.WriteFile(file, b, 0o644); err != nil {
+		util.Debug("Unable to record the desktop web UI: %v", err)
+		return func() {}
+	}
+	return func() {
+		if cur, err := os.ReadFile(file); err == nil && string(cur) == string(b) {
+			_ = os.Remove(file)
+		}
+	}
+}
+
+// staleGUIReason compares the running server's record with this ddev, at
+// binary with version, last built or installed at modTime, and returns a
+// warning when they differ, or "".
+func staleGUIReason(rec desktopGUIRecord, binary, version string, modTime time.Time) string {
+	var why string
+	switch {
+	case rec.Binary != binary:
+		why = fmt.Sprintf("ddev %s from %s", rec.Version, rec.Binary)
+	case rec.Version != version:
+		why = "ddev " + rec.Version
+	case modTime.After(rec.Started):
+		why = fmt.Sprintf("the copy of %s from before it was replaced at %s", binary, modTime.Format(time.DateTime))
+	default:
+		return ""
+	}
+	return fmt.Sprintf("The DDEV app was already running, and it still uses %s. To use ddev %s from %s, quit the DDEV app from its tray or its More actions menu, and run 'ddev gui' again.", why, version, binary)
+}
+
+// guiAppLocation is the app as a person sees it: DDEV.app on macOS.
+func guiAppLocation(exe string) string {
+	if macOS := filepath.Dir(exe); filepath.Base(macOS) == "MacOS" {
+		if bundle := filepath.Dir(filepath.Dir(macOS)); filepath.Ext(bundle) == ".app" {
+			return bundle
+		}
+	}
+	return exe
 }
 
 // findGUIApp returns the DDEV app's executable, or why there is none.
