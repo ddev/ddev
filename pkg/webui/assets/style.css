@@ -148,6 +148,7 @@ button.pill:hover { border-color: var(--accent); }
 .linkish { background: none; border: none; color: inherit; font: inherit; cursor: pointer; padding: 0; font-weight: 600; }
 
 .banner { padding: 8px 16px; background: #c42f2f; color: #fff; }
+.banner.warn { background: var(--panel); color: var(--text); border-left: 4px solid var(--warn); border-bottom: 1px solid var(--border); }
 .notice { display: flex; align-items: flex-start; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--panel); }
 .notice > div { flex: 1; }
 .notice.warn { border-left: 4px solid var(--warn); }

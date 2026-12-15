@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"net"
 	"os"
 	"path/filepath"
@@ -8,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/versionconstants"
+	"github.com/ddev/ddev/pkg/webui"
 	"github.com/stretchr/testify/require"
 )
 
@@ -56,32 +59,81 @@ func TestStaleGUIReason(t *testing.T) {
 	require.Contains(t, staleGUIReason(rec, rec.Binary, rec.Version, started.Add(time.Minute)), "from before it was replaced")
 }
 
-// A record counts only while its server answers on the port.
-func TestStaleRunningGUI(t *testing.T) {
+// A record counts only while its server answers on the port, and a
+// second server leaves it alone while it does.
+func TestLiveDesktopGUI(t *testing.T) {
 	t.Setenv("DDEV_XDG_CONFIG_HOME", t.TempDir())
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	port := ln.Addr().(*net.TCPAddr).Port
-
-	remove := recordDesktopGUI(port)
+	listen := func() (net.Listener, int) {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		return ln, ln.Addr().(*net.TCPAddr).Port
+	}
+	ln, port := listen()
+	remove := recordDesktopGUI(port, "/Applications/DDEV.app")
 	require.FileExists(t, desktopGUIRecordFile())
-	require.Empty(t, staleRunningGUI(), "the same ddev")
+	rec, ok := liveDesktopGUI()
+	require.True(t, ok)
+	require.Equal(t, port, rec.Port)
+	require.Equal(t, "/Applications/DDEV.app", rec.App)
+	require.Empty(t, staleGUIReason(rec, selfBinary(), versionconstants.DdevVersion, selfModTime()), "the same ddev")
+
+	// The short-lived server of a second launch.
+	ln2, port2 := listen()
+	removeSecond := recordDesktopGUI(port2, "/elsewhere/DDEV.app")
+	rec, ok = liveDesktopGUI()
+	require.True(t, ok)
+	require.Equal(t, port, rec.Port, "the running server keeps its record")
+	removeSecond()
+	require.FileExists(t, desktopGUIRecordFile())
+	require.NoError(t, ln2.Close())
 
 	b, err := os.ReadFile(desktopGUIRecordFile())
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(desktopGUIRecordFile(), []byte(`{"port":`+strconv.Itoa(port)+`,"binary":"/elsewhere/ddev","version":"v0.0.1","started":"2026-12-14T10:00:00Z"}`), 0o644))
-	require.Contains(t, staleRunningGUI(), "still uses ddev v0.0.1 from /elsewhere/ddev. To use ddev "+versionconstants.DdevVersion)
+	rec, ok = liveDesktopGUI()
+	require.True(t, ok)
+	require.Contains(t, staleGUIReason(rec, selfBinary(), versionconstants.DdevVersion, selfModTime()), "still uses ddev v0.0.1 from /elsewhere/ddev. To use ddev "+versionconstants.DdevVersion)
 	remove()
 	require.FileExists(t, desktopGUIRecordFile(), "a record the server did not write stays")
 
 	require.NoError(t, ln.Close())
-	require.Empty(t, staleRunningGUI(), "nothing answers on the port")
+	_, ok = liveDesktopGUI()
+	require.False(t, ok, "nothing answers on the port")
 	require.NoError(t, os.WriteFile(desktopGUIRecordFile(), b, 0o644))
 	remove()
 	require.NoFileExists(t, desktopGUIRecordFile())
 }
 
+// A second launch of the app gets a port of its own without taking over
+// the one the running app's window uses.
+func TestNewGUIServerKeepsRunningPort(t *testing.T) {
+	t.Setenv("DDEV_XDG_CONFIG_HOME", t.TempDir())
+	first, err := newGUIServer(0, true)
+	require.NoError(t, err)
+	serve(t, first)
+	portFile := filepath.Join(globalconfig.GetGlobalDdevDir(), ".gui-port-desktop")
+	b, err := os.ReadFile(portFile)
+	require.NoError(t, err)
+	require.Equal(t, strconv.Itoa(first.Port()), string(b))
+	remove := recordDesktopGUI(first.Port(), "")
+	t.Cleanup(remove)
+
+	second, err := newGUIServer(0, true)
+	require.NoError(t, err)
+	serve(t, second)
+	require.NotEqual(t, first.Port(), second.Port())
+	b, err = os.ReadFile(portFile)
+	require.NoError(t, err)
+	require.Equal(t, strconv.Itoa(first.Port()), string(b))
+}
+
 func TestGUIAppLocation(t *testing.T) {
 	require.Equal(t, "/Applications/DDEV.app", guiAppLocation("/Applications/DDEV.app/Contents/MacOS/ddev-gui"))
 	require.Equal(t, "/usr/bin/ddev-gui", guiAppLocation("/usr/bin/ddev-gui"))
+}
+
+// serve serves srv until the test ends, which closes its port.
+func serve(t *testing.T, srv *webui.Server) {
+	go func() { _ = srv.Serve() }()
+	t.Cleanup(func() { _ = srv.Shutdown(context.Background()) })
 }

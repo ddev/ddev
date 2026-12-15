@@ -75,11 +75,17 @@ ddev gui --browser --port 8765 --no-open`,
 			exe, reason := findGUIApp()
 			if exe != "" {
 				// A running app takes over the launch and keeps the ddev
-				// it started with.
-				stale := staleRunningGUI()
+				// it started with, so it is the app that shows the window.
+				where, stale := guiAppLocation(exe), ""
+				if rec, ok := liveDesktopGUI(); ok {
+					if rec.App != "" {
+						where = rec.App
+					}
+					stale = staleGUIReason(rec, selfBinary(), versionconstants.DdevVersion, selfModTime())
+				}
 				err := launchGUIApp(exe, project)
 				if err == nil {
-					output.UserOut.Printf("Opened the DDEV app (experimental) at %s. Use 'ddev gui --browser' for the web UI.", guiAppLocation(exe))
+					output.UserOut.Printf("Opened the DDEV app (experimental) at %s. Use 'ddev gui --browser' for the web UI.", where)
 					if stale != "" {
 						util.Warning("%s", stale)
 					}
@@ -107,7 +113,7 @@ func serveGUI(port int, noOpen bool, desktop bool, project string) {
 		// The app passes its version and location, which About shows.
 		srv.SetDesktop(os.Getenv("DDEV_GUI_APP_VERSION"), os.Getenv("DDEV_GUI_APP_PATH"))
 		srv.StopWithStdin()
-		defer recordDesktopGUI(srv.Port())()
+		defer recordDesktopGUI(srv.Port(), os.Getenv("DDEV_GUI_APP_PATH"))()
 	}
 	unregister := interrupt.OnInterrupt(func(ctx context.Context) {
 		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -153,8 +159,9 @@ func newGUIServer(port int, desktop bool) (*webui.Server, error) {
 		name = ".gui-port-desktop"
 	}
 	file := filepath.Join(globalconfig.GetGlobalDdevDir(), name)
+	last := 0
 	if b, err := os.ReadFile(file); err == nil {
-		if last, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && last > 0 {
+		if last, err = strconv.Atoi(strings.TrimSpace(string(b))); err == nil && last > 0 {
 			if srv, err := webui.New(last); err == nil {
 				return srv, nil
 			}
@@ -163,6 +170,13 @@ func newGUIServer(port int, desktop bool) (*webui.Server, error) {
 	srv, err := webui.New(0)
 	if err != nil {
 		return nil, err
+	}
+	// A second launch of the app runs a server of its own until it hands
+	// off to the running app, which keeps the port.
+	if desktop && last > 0 {
+		if rec, ok := liveDesktopGUI(); ok && rec.Port == last {
+			return srv, nil
+		}
 	}
 	if err := os.WriteFile(file, []byte(strconv.Itoa(srv.Port())), 0o644); err != nil {
 		util.Debug("Unable to keep the web UI's port: %v", err)
@@ -177,6 +191,8 @@ type desktopGUIRecord struct {
 	Binary  string    `json:"binary"`
 	Version string    `json:"version"`
 	Started time.Time `json:"started"`
+	// App is the DDEV app that started the server.
+	App string `json:"app,omitempty"`
 }
 
 func desktopGUIRecordFile() string {
@@ -195,10 +211,39 @@ func selfBinary() string {
 	return self
 }
 
-// recordDesktopGUI writes the record, and returns the func that removes
-// it, unless a newer server has replaced it.
-func recordDesktopGUI(port int) func() {
-	rec := desktopGUIRecord{Port: port, Binary: selfBinary(), Version: versionconstants.DdevVersion, Started: time.Now()}
+// selfModTime is when this ddev was last built or installed.
+func selfModTime() time.Time {
+	if fi, err := os.Stat(selfBinary()); err == nil {
+		return fi.ModTime()
+	}
+	return time.Time{}
+}
+
+// liveDesktopGUI returns the record of the running `ddev gui --desktop`.
+// A record left by a server that crashed answers on no port.
+func liveDesktopGUI() (desktopGUIRecord, bool) {
+	var rec desktopGUIRecord
+	b, err := os.ReadFile(desktopGUIRecordFile())
+	if err != nil || json.Unmarshal(b, &rec) != nil || rec.Port == 0 {
+		return rec, false
+	}
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(rec.Port)), 500*time.Millisecond)
+	if err != nil {
+		return rec, false
+	}
+	_ = conn.Close()
+	return rec, true
+}
+
+// recordDesktopGUI writes the record for the server on port, started by
+// the app at appPath, and returns the func that removes it. A second launch
+// of the app runs a server only until it hands off to the running app, so
+// a record whose server still answers stays.
+func recordDesktopGUI(port int, appPath string) func() {
+	if rec, ok := liveDesktopGUI(); ok && rec.Port != port {
+		return func() {}
+	}
+	rec := desktopGUIRecord{Port: port, Binary: selfBinary(), Version: versionconstants.DdevVersion, Started: time.Now(), App: appPath}
 	b, _ := json.Marshal(rec)
 	file := desktopGUIRecordFile()
 	if err := os.WriteFile(file, b, 0o644); err != nil {
@@ -212,33 +257,9 @@ func recordDesktopGUI(port int) func() {
 	}
 }
 
-// staleRunningGUI returns a warning when a running DDEV app serves a ddev
-// other than this one, or "".
-func staleRunningGUI() string {
-	b, err := os.ReadFile(desktopGUIRecordFile())
-	if err != nil {
-		return ""
-	}
-	var rec desktopGUIRecord
-	if json.Unmarshal(b, &rec) != nil || rec.Port == 0 {
-		return ""
-	}
-	// A record left by a server that crashed answers on no port.
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(rec.Port)), 500*time.Millisecond)
-	if err != nil {
-		return ""
-	}
-	_ = conn.Close()
-	self := selfBinary()
-	var modTime time.Time
-	if fi, err := os.Stat(self); err == nil {
-		modTime = fi.ModTime()
-	}
-	return staleGUIReason(rec, self, versionconstants.DdevVersion, modTime)
-}
-
 // staleGUIReason compares the running server's record with this ddev, at
-// binary with version, last built or installed at modTime.
+// binary with version, last built or installed at modTime, and returns a
+// warning when they differ, or "".
 func staleGUIReason(rec desktopGUIRecord, binary, version string, modTime time.Time) string {
 	var why string
 	switch {

@@ -47,6 +47,8 @@ type status struct {
 	Jobs     []jobSummary     `json:"jobs"`
 	// Error is set when Docker cannot be reached or the list cannot be read.
 	Error string `json:"error,omitempty"`
+	// Warning is set when ddev was replaced since the server started.
+	Warning string `json:"warning,omitempty"`
 	// Desktop is set when a desktop window, not a browser, shows the page.
 	Desktop bool `json:"desktop,omitempty"`
 	// Version is the version of this ddev, which the GUI app shows.

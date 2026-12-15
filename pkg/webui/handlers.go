@@ -38,6 +38,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		st.Jobs = s.jobs.summaries()
 		st.Desktop = s.desktop
 		st.Version = versionconstants.DdevVersion
+		st.Warning = s.binaryWarning()
 		sse.send("status", st)
 		refresh := time.After(refreshInterval)
 	wait:

@@ -417,7 +417,7 @@ test('About shows the versions and the license', async ({ page, backend }) => {
   backend.show('about');
   await expect(dlg).toContainText('GUI app');
   await expect(dlg).toContainText('v1.0.0');
-  await expect(dlg.locator('table.kv tr', { hasText: 'DDEV.app' })).toContainText('/Applications/DDEV.app');
+  await expect(dlg.locator('table.kv tr', { hasText: 'GUI app' })).toContainText('v1.0.0 at /Applications/DDEV.app');
   await expect(dlg.locator('.about-note')).toContainText('different versions');
   await dlg.getByRole('button', { name: 'Close' }).click();
   backend.appVersion = 'v1.25.6';

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -125,4 +126,32 @@ func TestStopWithStdin(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the server did not stop when stdin closed")
 	}
+}
+
+// TestBinaryWarning checks the banner for a ddev upgraded or rebuilt in
+// place while the server runs.
+func TestBinaryWarning(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "ddev")
+	require.NoError(t, os.WriteFile(bin, []byte("old"), 0o755))
+	s := newTestServer(t)
+	s.ddevBinary, s.binaryInfo = bin, statOrNil(bin)
+	require.Empty(t, s.binaryWarning())
+
+	// An upgrade puts a new file in place.
+	next := bin + ".new"
+	require.NoError(t, os.WriteFile(next, []byte("new"), 0o755))
+	require.NoError(t, os.Rename(next, bin))
+	require.Contains(t, s.binaryWarning(), "Stop 'ddev gui' and run it again")
+	s.SetDesktop("v1.2.3", "")
+	require.Contains(t, s.binaryWarning(), "Quit the DDEV app")
+
+	// A copy over the file keeps it, but not its time.
+	s.binaryInfo = statOrNil(bin)
+	require.Empty(t, s.binaryWarning())
+	later := time.Now().Add(time.Minute)
+	require.NoError(t, os.Chtimes(bin, later, later))
+	require.Contains(t, s.binaryWarning(), "was replaced")
+
+	require.NoError(t, os.Remove(bin))
+	require.Contains(t, s.binaryWarning(), "was replaced")
 }

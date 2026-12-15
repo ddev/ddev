@@ -26,6 +26,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/ddev/ddev/pkg/versionconstants"
 )
 
 //go:embed assets
@@ -58,6 +60,8 @@ type Server struct {
 	baseEnv []string
 	// ddevBinary is the ddev binary subcommands run with.
 	ddevBinary string
+	// binaryInfo is ddevBinary as it was when the server started.
+	binaryInfo os.FileInfo
 	// desktop is set when a desktop window, not a browser, shows the page.
 	desktop bool
 	// appVersion is the GUI app's version, and appPath where it is, when
@@ -98,6 +102,7 @@ func New(port int) (*Server, error) {
 		listener:   l,
 		baseEnv:    os.Environ(),
 		ddevBinary: bin,
+		binaryInfo: statOrNil(bin),
 		changed:    make(chan struct{}),
 		shown:      make(chan struct{}),
 	}
@@ -114,6 +119,28 @@ func New(port int) (*Server, error) {
 	s.endRequests = cancel
 	s.http = &http.Server{ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return base }}
 	return s, nil
+}
+
+func statOrNil(file string) os.FileInfo {
+	fi, _ := os.Stat(file)
+	return fi
+}
+
+// binaryWarning says when ddevBinary was replaced, as an upgrade or a
+// rebuild does, since the server started, or returns "".
+func (s *Server) binaryWarning() string {
+	if s.binaryInfo == nil {
+		return ""
+	}
+	fi, err := os.Stat(s.ddevBinary)
+	if err == nil && os.SameFile(fi, s.binaryInfo) && fi.ModTime().Equal(s.binaryInfo.ModTime()) {
+		return ""
+	}
+	restart := "Stop 'ddev gui' and run it again"
+	if s.desktop {
+		restart = "Quit the DDEV app from its tray or the More actions menu, and open it again"
+	}
+	return fmt.Sprintf("The ddev at %s was replaced after this page's server started, so the page still shows ddev %s. %s to use the new ddev.", s.ddevBinary, versionconstants.DdevVersion, restart)
 }
 
 // SetDesktop prepares the server for the GUI app's window, which opens

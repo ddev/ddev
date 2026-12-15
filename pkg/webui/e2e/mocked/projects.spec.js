@@ -135,6 +135,19 @@ test('shows an error banner while Docker is unreachable', async ({ page, backend
   await expect(page.locator('#status-text')).toHaveText('All services running');
 });
 
+test('shows a warning banner that leaves the actions alone', async ({ page, backend }) => {
+  const banner = page.locator('#warning-banner');
+  await expect(banner).toBeHidden();
+  backend.warning = 'The ddev at /usr/local/bin/ddev was replaced after this page\'s server started.';
+  backend.pushStatus();
+  await expect(banner).toHaveText(backend.warning);
+  await expect(page.locator('#error-banner')).toBeHidden();
+  await expect(page.locator('#btn-start-all')).toBeEnabled();
+  backend.warning = '';
+  backend.pushStatus();
+  await expect(banner).toBeHidden();
+});
+
 test('shows the empty state', async ({ page, backend }) => {
   backend.setProjects([]);
   await expect(page.locator('#project-empty')).toBeVisible();

@@ -26,6 +26,8 @@ class MockBackend {
     this.router = 'healthy';
     this.sshAgent = 'healthy';
     this.error = '';
+    // warning is the status stream's warning, such as a replaced ddev.
+    this.warning = '';
     // desktop marks the status as shown in the GUI app's webview.
     this.desktop = false;
     this.jobs = [];
@@ -89,7 +91,7 @@ class MockBackend {
   }
 
   pushStatus() {
-    const status = { projects: this.projects, router: this.router, ssh_agent: this.sshAgent, jobs: this.jobs.map(summary), error: this.error || undefined, desktop: this.desktop || undefined };
+    const status = { projects: this.projects, router: this.router, ssh_agent: this.sshAgent, jobs: this.jobs.map(summary), error: this.error || undefined, warning: this.warning || undefined, desktop: this.desktop || undefined };
     for (const res of this.statusClients) send(res, 'status', status);
   }
 
