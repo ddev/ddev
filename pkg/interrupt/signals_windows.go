@@ -11,6 +11,8 @@ import (
 // seconds later, so that cleanup has to finish sooner.
 var handledSignals = []os.Signal{os.Interrupt, syscall.SIGTERM}
 
+var hangupSignal os.Signal = syscall.SIGTERM
+
 func cleanupTimeout(sig os.Signal) time.Duration {
 	if sig == syscall.SIGTERM {
 		return 3 * time.Second
