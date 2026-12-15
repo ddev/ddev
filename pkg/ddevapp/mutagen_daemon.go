@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	osexec "os/exec"
 	"path/filepath"
 	"strings"
@@ -154,7 +155,7 @@ func otherMutagenDaemon(app *DdevApp) (mutagenDaemon, bool, error) {
 	if recorded := readMutagenDaemonRecord(app); recorded != nil {
 		d = *recorded
 	}
-	if d.isCurrent() || !fileutil.IsDirectory(d.DataDirectory) {
+	if d.isCurrent() || !d.hasSessions() {
 		return d, false, nil
 	}
 	if !fileutil.FileExists(d.MutagenPath) {
@@ -163,6 +164,13 @@ func otherMutagenDaemon(app *DdevApp) (mutagenDaemon, bool, error) {
 		}
 	}
 	return d, true, nil
+}
+
+// hasSessions reports whether the daemon's data directory holds any sync session,
+// without starting the daemon.
+func (d mutagenDaemon) hasSessions() bool {
+	entries, err := os.ReadDir(filepath.Join(d.DataDirectory, "sessions"))
+	return err == nil && len(entries) > 0
 }
 
 // isRunning reports whether the daemon runs, without starting it.
@@ -212,7 +220,8 @@ func recordMutagenDaemon(app *DdevApp, web *container.Summary) error {
 // session there, so that two daemons never sync the same project.
 func prepareMutagenHandoff(app *DdevApp) (*mutagenDaemon, error) {
 	if MutagenSyncExists(app) {
-		return nil, nil
+		// An older DDEV may have started the project again in the legacy daemon.
+		return nil, endLegacyMutagenSession(app)
 	}
 	other, ok, err := otherMutagenDaemon(app)
 	if err != nil || !ok {
@@ -230,19 +239,49 @@ func prepareMutagenHandoff(app *DdevApp) (*mutagenDaemon, error) {
 	}
 	if reason := mutagenHandoffBlocker(app, other, session); reason != "" {
 		util.Debug("Ending Mutagen sync session '%s' in %s: %s", syncName, other.DataDirectory, reason)
-		if paused, _ := session["paused"].(bool); !paused {
-			if web, _ := GetContainer(app, "web"); web != nil && web.State == "running" {
-				if err := other.flush(syncName); err != nil {
-					util.Debug("Unable to flush Mutagen sync session '%s' in %s: %v", syncName, other.DataDirectory, err)
-				}
-			}
-		}
-		if _, err := other.run("sync", "terminate", syncName); err != nil {
-			return nil, fmt.Errorf("unable to end Mutagen sync session '%s' in %s: %w", syncName, other.DataDirectory, err)
-		}
-		return nil, nil
+		return nil, other.endSession(app, syncName, session)
 	}
 	return &other, nil
+}
+
+// endLegacyMutagenSession ends the project's session in the legacy daemon while
+// this daemon has one too, as after an older DDEV started the project again.
+func endLegacyMutagenSession(app *DdevApp) error {
+	legacy := legacyMutagenDaemon()
+	if legacy.isCurrent() || !legacy.hasSessions() {
+		return nil
+	}
+	if !fileutil.FileExists(legacy.MutagenPath) {
+		return nil
+	}
+	syncName := MutagenSyncName(app.Name)
+	wasRunning := legacy.isRunning()
+	defer legacy.release(wasRunning)
+	session, err := legacy.syncSession(syncName)
+	if err != nil {
+		return fmt.Errorf("unable to check for Mutagen sync session '%s' in %s: %w", syncName, legacy.DataDirectory, err)
+	}
+	if session == nil {
+		return nil
+	}
+	util.Debug("Ending Mutagen sync session '%s' in %s, because %s has one too", syncName, legacy.DataDirectory, globalconfig.GetMutagenDataDirectory())
+	return legacy.endSession(app, syncName, session)
+}
+
+// endSession terminates the daemon's session, after bringing it up to date
+// while the web container runs.
+func (d *mutagenDaemon) endSession(app *DdevApp, syncName string, session map[string]any) error {
+	if paused, _ := session["paused"].(bool); !paused {
+		if web, _ := GetContainer(app, "web"); web != nil && web.State == "running" {
+			if err := d.flush(syncName); err != nil {
+				util.Debug("Unable to flush Mutagen sync session '%s' in %s: %v", syncName, d.DataDirectory, err)
+			}
+		}
+	}
+	if _, err := d.run("sync", "terminate", syncName); err != nil {
+		return fmt.Errorf("unable to end Mutagen sync session '%s' in %s: %w", syncName, d.DataDirectory, err)
+	}
+	return nil
 }
 
 // mutagenHandoffBlocker returns why another daemon's session can't be moved

@@ -686,4 +686,18 @@ func TestMutagenLegacyHandoff(t *testing.T) {
 	requireMutagenStatus(t, app, "ok")
 	_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "test ! -e deleted.txt && test -f added.txt"})
 	require.NoError(t, err)
+
+	// When an earlier DDEV starts the project again in the legacy daemon, both daemons hold a session,
+	// and the next start ends the legacy one.
+	require.NoError(t, app.Stop(false, false))
+	ddevapp.StopMutagenDaemon("")
+	require.NoError(t, os.RemoveAll(legacyDataDir))
+	require.NoError(t, fileutil.CopyDir(currentDataDir, legacyDataDir))
+	out, err = mutagenIn(legacyDataDir, "sync", "list", syncName)
+	require.NoError(t, err, out)
+	require.NoError(t, app.Start())
+	out, err = mutagenIn(legacyDataDir, "sync", "list", syncName)
+	require.Error(t, err, out)
+	require.Contains(t, out, "did not match any sessions")
+	requireMutagenStatus(t, app, "ok")
 }
