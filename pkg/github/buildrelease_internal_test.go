@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/google/go-github/v93/github"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,28 +36,55 @@ func TestFindBuildAsset(t *testing.T) {
 }
 
 func TestFindBuildReleaseAsset(t *testing.T) {
+	const base = "/ddev/ddev-pr-builds/releases/download/pr-123/"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/ddev/ddev-pr-builds/releases/download/pr-123/checksums.txt" {
+		switch r.URL.Path {
+		case base + "checksums.txt", base + "checksums-abc1234.txt":
+			_, _ = w.Write([]byte(testChecksums))
+		default:
 			http.NotFound(w, r)
-			return
 		}
-		_, _ = w.Write([]byte(testChecksums))
 	}))
 	t.Cleanup(server.Close)
 	orig := buildReleaseBaseURL
 	buildReleaseBaseURL = server.URL
 	t.Cleanup(func() { buildReleaseBaseURL = orig })
 
-	asset, err := FindBuildReleaseAsset("ddev", "ddev-pr-builds", "pr-123", "ddev-linux-amd64")
+	asset, err := FindBuildReleaseAsset("ddev", "ddev-pr-builds", "pr-123", "ddev-linux-amd64", "")
 	require.NoError(t, err)
-	require.Equal(t, server.URL+"/ddev/ddev-pr-builds/releases/download/pr-123/ddev-linux-amd64-abc1234.zip", asset.URL)
-	require.Equal(t, server.URL+"/ddev/ddev-pr-builds/releases/download/pr-123/checksums.txt", asset.ChecksumsURL)
+	require.Equal(t, server.URL+base+"ddev-linux-amd64-abc1234.zip", asset.URL)
+	require.Equal(t, server.URL+base+"checksums.txt", asset.ChecksumsURL)
 	require.Equal(t, server.URL+"/ddev/ddev-pr-builds/releases/tag/pr-123", asset.ReleaseURL)
 	require.Equal(t, "abc1234", asset.ShortSHA)
 
-	_, err = FindBuildReleaseAsset("ddev", "ddev-pr-builds", "pr-123", "ddev-macos-arm64")
+	asset, err = FindBuildReleaseAsset("ddev", "ddev-pr-builds", "pr-123", "ddev-linux-amd64", "abc1234def5678abc1234def5678abc1234def56")
+	require.NoError(t, err)
+	require.Equal(t, server.URL+base+"checksums-abc1234.txt", asset.ChecksumsURL)
+
+	_, err = FindBuildReleaseAsset("ddev", "ddev-pr-builds", "pr-123", "ddev-linux-amd64", "fffffff")
+	require.True(t, errors.Is(err, ErrNoBuildRelease))
+	require.ErrorContains(t, err, "commit fffffff")
+
+	_, err = FindBuildReleaseAsset("ddev", "ddev-pr-builds", "pr-123", "ddev-macos-arm64", "")
 	require.ErrorContains(t, err, "has no ddev-macos-arm64 build")
 
-	_, err = FindBuildReleaseAsset("ddev", "ddev-pr-builds", "pr-999", "ddev-linux-amd64")
+	_, err = FindBuildReleaseAsset("ddev", "ddev-pr-builds", "pr-999", "ddev-linux-amd64", "")
 	require.True(t, errors.Is(err, ErrNoBuildRelease))
+}
+
+func TestNewestPullRequestForBranch(t *testing.T) {
+	pr := func(number int, ref string, age time.Duration) *github.PullRequest {
+		return &github.PullRequest{
+			Number:    new(number),
+			Head:      &github.PullRequestBranch{Ref: new(ref)},
+			UpdatedAt: &github.Timestamp{Time: time.Now().Add(-age)},
+		}
+	}
+	prs := []*github.PullRequest{
+		pr(1, "feature", 3*time.Hour),
+		pr(2, "other", 0),
+		pr(3, "feature", time.Hour),
+	}
+	require.Equal(t, 3, newestPullRequestForBranch(prs, "feature").GetNumber())
+	require.Nil(t, newestPullRequestForBranch(prs, "missing"))
 }

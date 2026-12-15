@@ -2,9 +2,13 @@
 # Publishes the ddev-* artifacts of a workflow run as the assets of one release
 # in a builds repository, such as ddev/ddev-pr-builds, for
 # `ddev utility download-ddev` and scripts/install_ddev_head.sh.
-# Each asset name carries the short commit SHA, and checksums.txt lists the
-# current set. Clients read checksums.txt first, and the old assets go only
-# after it is replaced, so a client never sees a half-replaced build.
+#
+# Each asset name carries the short commit SHA. checksums-<sha>.txt lists one
+# commit's assets, and checksums.txt is a copy for the newest commit. The
+# release keeps the builds of its KEEP_COMMITS newest commits, default 20, so
+# `download-ddev --commit` can find recent ones. Clients read a checksums file
+# first, and old assets go only after checksums.txt is replaced, so a client
+# never sees a half-replaced build.
 # The artifacts are copied as opaque files; nothing in them is extracted or run.
 #
 # Usage: publish-build-release.sh <source-repo> <run-id> <sha> <builds-repo> <tag> <notes>
@@ -19,10 +23,12 @@ sha=$3
 builds=$4
 tag=$5
 notes=$6
+keep=${KEEP_COMMITS:-20}
 
 [[ "${run_id}" =~ ^[0-9]+$ ]] || { echo "invalid run ID '${run_id}'" >&2; exit 1; }
 [[ "${sha}" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid commit SHA '${sha}'" >&2; exit 1; }
 [[ "${tag}" =~ ^(main|pr-[0-9]+)$ ]] || { echo "invalid tag '${tag}'" >&2; exit 1; }
+[[ "${keep}" =~ ^[1-9][0-9]*$ ]] || { echo "invalid KEEP_COMMITS '${keep}'" >&2; exit 1; }
 short=${sha:0:7}
 
 src_gh() {
@@ -36,14 +42,18 @@ src_gh() {
 work=$(mktemp -d)
 trap 'rm -rf "${work}"' EXIT
 
-# A build that finishes late must not replace a newer commit's build.
+# A build that finishes late is still published for --commit, but it must not
+# replace a newer commit's build as the release's latest.
+newest=true
+latest_sha=${sha}
 if gh release view "${tag}" -R "${builds}" --json body --jq .body >"${work}/body" 2>/dev/null; then
   old=$(sed -n 's/^Commit: \([0-9a-f]\{40\}\).*$/\1/p' "${work}/body" | head -n 1)
   if [ -n "${old}" ] && [ "${old}" != "${sha}" ]; then
     status=$(src_gh api "repos/${src}/compare/${old}...${sha}" --jq .status || echo unknown)
     if [ "${status}" = "behind" ]; then
-      echo "${builds} ${tag} already has newer commit ${old}; not publishing ${sha}"
-      exit 0
+      echo "${builds} ${tag} already has newer commit ${old}; publishing ${short} only for --commit"
+      newest=false
+      latest_sha=${old}
     fi
   fi
 else
@@ -64,19 +74,31 @@ while read -r id name; do
   echo "Downloading ${name} (artifact ${id})"
   src_gh api "repos/${src}/actions/artifacts/${id}/zip" >"${work}/assets/${name}-${short}.zip"
 done <"${work}/artifacts"
-(cd "${work}/assets" && sha256sum -- *.zip) >"${work}/checksums.txt"
-cat "${work}/checksums.txt"
+(cd "${work}/assets" && sha256sum -- *.zip) >"${work}/checksums-${short}.txt"
+cat "${work}/checksums-${short}.txt"
 
 gh release upload "${tag}" -R "${builds}" --clobber "${work}"/assets/*.zip
-gh release upload "${tag}" -R "${builds}" --clobber "${work}/checksums.txt"
-gh release edit "${tag}" -R "${builds}" --notes "${notes}
+gh release upload "${tag}" -R "${builds}" --clobber "${work}/checksums-${short}.txt"
+if [ "${newest}" = "true" ]; then
+  cp "${work}/checksums-${short}.txt" "${work}/checksums.txt"
+  gh release upload "${tag}" -R "${builds}" --clobber "${work}/checksums.txt"
+  gh release edit "${tag}" -R "${builds}" --notes "${notes}
 
 Commit: ${sha}
 Run: https://github.com/${src}/actions/runs/${run_id}"
+fi
 
-gh api "repos/${builds}/releases/tags/${tag}" --jq '.assets[] | "\(.id) \(.name)"' >"${work}/assets.txt"
+# Keep the newest commits' builds, by upload time, and always the latest one.
+gh api "repos/${builds}/releases/tags/${tag}" >"${work}/release.json"
+jq -r --argjson keep "${keep}" --arg latest "${latest_sha:0:7}" '
+  [.assets[] | select(.name | test("^checksums-[0-9a-f]{7}\\.txt$"))]
+  | sort_by(.created_at) | reverse | .[:$keep]
+  | map(.name | capture("^checksums-(?<s>[0-9a-f]{7})").s) + [$latest]
+  | unique | .[]' "${work}/release.json" >"${work}/keep.txt"
+jq -r '.assets[] | select(.name | test("-[0-9a-f]{7}\\.(zip|txt)$")) | "\(.id) \(.name)"' "${work}/release.json" >"${work}/assets.txt"
 while read -r id name; do
-  if [ "${name}" != "checksums.txt" ] && [ ! -f "${work}/assets/${name}" ]; then
+  asset_sha=$(sed -E 's/^.*-([0-9a-f]{7})\.(zip|txt)$/\1/' <<<"${name}")
+  if ! grep -qx "${asset_sha}" "${work}/keep.txt"; then
     echo "Deleting old asset ${name}"
     gh api -X DELETE "repos/${builds}/releases/assets/${id}"
   fi

@@ -26,12 +26,20 @@ type BuildReleaseAsset struct {
 // buildReleaseBaseURL is a variable so tests can point it at a local server.
 var buildReleaseBaseURL = "https://github.com"
 
-// FindBuildReleaseAsset reads the checksums.txt asset of the tag's release in
-// owner/repo and returns the asset built for artifactName. Release downloads
-// need no token and don't count against the GitHub API rate limit.
-func FindBuildReleaseAsset(owner, repo, tag, artifactName string) (BuildReleaseAsset, error) {
+// FindBuildReleaseAsset reads a checksums file of the tag's release in
+// owner/repo and returns the asset built for artifactName: from checksums.txt
+// for the newest build when commit is "", or from checksums-<short SHA>.txt
+// for that commit. Release downloads need no token and don't count against
+// the GitHub API rate limit.
+func FindBuildReleaseAsset(owner, repo, tag, artifactName, commit string) (BuildReleaseAsset, error) {
 	base := fmt.Sprintf("%s/%s/%s/releases/download/%s", buildReleaseBaseURL, owner, repo, tag)
 	checksumsURL := base + "/checksums.txt"
+	if commit != "" {
+		if len(commit) < 7 {
+			return BuildReleaseAsset{}, fmt.Errorf("commit SHA %q is too short", commit)
+		}
+		checksumsURL = fmt.Sprintf("%s/checksums-%s.txt", base, commit[:7])
+	}
 	req, err := http.NewRequest(http.MethodGet, checksumsURL, nil)
 	if err != nil {
 		return BuildReleaseAsset{}, err
@@ -43,6 +51,9 @@ func FindBuildReleaseAsset(owner, repo, tag, artifactName string) (BuildReleaseA
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound {
+		if commit != "" {
+			return BuildReleaseAsset{}, fmt.Errorf("%w for commit %s in %s of %s/%s", ErrNoBuildRelease, commit[:7], tag, owner, repo)
+		}
 		return BuildReleaseAsset{}, fmt.Errorf("%w for %s in %s/%s", ErrNoBuildRelease, tag, owner, repo)
 	}
 	if resp.StatusCode != http.StatusOK {
