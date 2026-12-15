@@ -3,7 +3,6 @@ package cmd
 import (
 	"github.com/ddev/ddev/pkg/versionconstants"
 	"os"
-	"path"
 
 	"github.com/ddev/ddev/pkg/exec"
 	"github.com/ddev/ddev/pkg/fileutil"
@@ -35,24 +34,17 @@ DDEV_DIAGNOSE_FULL=true ddev utility diagnose  # Include test project creation`,
 		}
 
 		bashPath := util.FindBashPath()
-		tmpDir := os.TempDir()
+		if nodeps.IsWindows() && !fileutil.FileExists(bashPath) {
+			util.Failed("%s does not exist, please install git-bash to use 'ddev utility diagnose'", bashPath)
+		}
 
-		// Copy embedded script to temp directory
-		err := fileutil.CopyEmbedAssets(bundledAssets, "scripts", tmpDir, nil)
+		// Run the embedded script directly; there is no copy on disk to manage.
+		script, err := bundledAssets.ReadFile("scripts/diagnose_ddev.sh")
 		if err != nil {
-			util.Failed("Failed to copy diagnose_ddev.sh to %s: %v", tmpDir, err)
+			util.Failed("Failed to read embedded diagnose_ddev.sh: %v", err)
 		}
-
-		scriptPath := tmpDir
-		if nodeps.IsWindows() {
-			if !fileutil.FileExists(bashPath) {
-				util.Failed("%s does not exist, please install git-bash to use 'ddev utility diagnose'", bashPath)
-			}
-			scriptPath = util.WindowsPathToCygwinPath(tmpDir)
-		}
-
-		c := []string{"-c", path.Join(scriptPath, "diagnose_ddev.sh")}
-		util.Debug("Running %s %v", bashPath, c)
+		c := []string{"-c", string(script), "diagnose_ddev.sh"}
+		util.Debug("Running embedded diagnose_ddev.sh with %s", bashPath)
 
 		// Show introductory message
 		output.UserOut.Println("Running DDEV diagnostics...")
