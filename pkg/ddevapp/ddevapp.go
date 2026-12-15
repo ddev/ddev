@@ -2202,6 +2202,8 @@ func (app *DdevApp) start(o StartOptions) error {
 	}
 
 	// At this point we should have all files synced inside the container
+	// If web was already running, start.sh restarts its supervisord.
+	oldSupervisordPIDs := app.webSupervisordPIDs()
 	util.Verbose("Running /start.sh in ddev-webserver")
 	stdout, stderr, err := app.Exec(&ExecOpts{
 		// Write to PID 1's stdout so the output reaches docker logs.
@@ -2247,6 +2249,9 @@ func (app *DdevApp) start(o StartOptions) error {
 	}
 	wait = output.StartWait(fmt.Sprintf("Waiting for containers to become ready: %v", dependers))
 	waitErr := app.Wait(dependers)
+	if waitErr == nil && len(oldSupervisordPIDs) > 0 {
+		waitErr = app.waitForWebRestart(oldSupervisordPIDs)
+	}
 	wait.Complete(waitErr)
 	app.DefaultContainerTimeout = origDefaultContainerTimeout
 
@@ -3543,6 +3548,44 @@ func (app *DdevApp) WaitForServices() error {
 	elapsed := wait.Complete(err)
 	if err != nil {
 		return fmt.Errorf("timed out waiting for containers (%v) to start after %.1fs: err=%v", requiredContainers, elapsed.Seconds(), err)
+	}
+	return nil
+}
+
+// webSupervisordPIDs returns the PIDs of supervisord in the web container,
+// none if it isn't running there yet.
+func (app *DdevApp) webSupervisordPIDs() []string {
+	stdout, _, err := app.Exec(&ExecOpts{Cmd: "pgrep supervisord || true", SkipHooks: true})
+	if err != nil {
+		return nil
+	}
+	return strings.Fields(stdout)
+}
+
+// waitForWebRestart waits until a supervisord other than oldPIDs runs in web
+// and /healthcheck.sh passes. Docker health can't show this: its retries keep it
+// healthy through dozens of failed checks, and while healthy /healthcheck.sh sleeps 59s
+// before checking. Removing /tmp/healthy skips that sleep, and a passing check
+// creates it again, so Docker's own checks go back to sleeping.
+func (app *DdevApp) waitForWebRestart(oldPIDs []string) error {
+	waitTime := app.GetMaxContainerWaitTime()
+	script := fmt.Sprintf(`old=" %s "
+for _ in $(seq %d); do
+  for pid in $(pgrep supervisord); do
+    case "$old" in *" $pid "*) continue ;; esac
+    rm -f /tmp/healthy
+    if /healthcheck.sh >/dev/null 2>&1; then exit 0; fi
+  done
+  sleep 1
+done
+exit 1`, strings.Join(oldPIDs, " "), waitTime)
+	_, stderr, err := app.Exec(&ExecOpts{Cmd: script, SkipHooks: true})
+	if err != nil {
+		// If web exited, report that the way ddev restart does
+		if waitErr := app.Wait([]string{"web"}); waitErr != nil {
+			return waitErr
+		}
+		return fmt.Errorf("the web container did not become ready after /start.sh restarted it within %d seconds: %v %s", waitTime, err, stderr)
 	}
 	return nil
 }

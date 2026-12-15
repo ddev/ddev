@@ -5506,3 +5506,69 @@ func constructContainerName(containerType string, app *ddevapp.DdevApp) (string,
 	name := dockerutil.ContainerName(c)
 	return name, nil
 }
+
+// TestStartRunningProjectWebReady checks that a start of a running project,
+// which restarts supervisord in web, returns only once web serves again.
+func TestStartRunningProjectWebReady(t *testing.T) {
+	origDir, _ := os.Getwd()
+	site := TestSites[0]
+	testcommon.ClearDockerEnv()
+	app, err := ddevapp.NewApp(site.Dir, true)
+	require.NoError(t, err)
+	origWebserverType := app.WebserverType
+	origWebExtraDaemons := app.WebExtraDaemons
+	t.Cleanup(func() {
+		_ = os.Chdir(origDir)
+		require.NoError(t, app.Stop(true, false))
+		app.WebserverType = origWebserverType
+		app.WebExtraDaemons = origWebExtraDaemons
+		require.NoError(t, app.WriteConfig())
+	})
+
+	supervisordPIDs := func() string {
+		out, _, err := app.Exec(&ddevapp.ExecOpts{Cmd: "pgrep supervisord"})
+		require.NoError(t, err, out)
+		return strings.TrimSpace(out)
+	}
+	requireServing := func(webserverType string, when string) {
+		cmds := []string{"curl -sSf -o /dev/null http://127.0.0.1:8025"}
+		if webserverType != nodeps.WebserverGeneric {
+			cmds = append(cmds,
+				"curl -sSf -o /dev/null http://127.0.0.1/phpstatus",
+				"curl -sSk -o /dev/null https://127.0.0.1/",
+			)
+		}
+		for _, cmd := range cmds {
+			out, stderr, err := app.Exec(&ddevapp.ExecOpts{Cmd: cmd})
+			require.NoError(t, err, "%s failed %s with webserver_type=%s: %s %s", cmd, when, webserverType, out, stderr)
+		}
+		out, stderr, err := app.Exec(&ddevapp.ExecOpts{Cmd: "supervisorctl status webextradaemons:sleeper"})
+		require.NoError(t, err, "web_extra_daemons should run %s with webserver_type=%s: %s %s", when, webserverType, out, stderr)
+		require.Contains(t, out, "RUNNING", "web_extra_daemons should run %s with webserver_type=%s", when, webserverType)
+	}
+
+	app.WebExtraDaemons = []ddevapp.WebExtraDaemon{
+		{Name: "sleeper", Command: "sleep infinity", Directory: "/var/www/html"},
+	}
+
+	for _, webserverType := range []string{nodeps.WebserverNginxFPM, nodeps.WebserverApacheFPM, nodeps.WebserverGeneric} {
+		app.WebserverType = webserverType
+		require.NoError(t, app.WriteConfig())
+		// A start that switches to generic can leave config the next start changes
+		require.NoError(t, app.Stop(false, false))
+		require.NoError(t, app.Start())
+		oldWeb, err := dockerutil.InspectContainer(ddevapp.GetContainerName(app, "web"))
+		require.NoError(t, err)
+		oldPIDs := supervisordPIDs()
+
+		require.NoError(t, app.Start())
+		requireServing(webserverType, "right after a second start")
+		newWeb, err := dockerutil.InspectContainer(ddevapp.GetContainerName(app, "web"))
+		require.NoError(t, err)
+		require.Equal(t, oldWeb.ID, newWeb.ID, "a second start should keep the web container with webserver_type=%s", webserverType)
+		require.NotEqual(t, oldPIDs, supervisordPIDs(), "a second start should restart supervisord with webserver_type=%s", webserverType)
+
+		require.NoError(t, app.Restart())
+		requireServing(webserverType, "right after a restart")
+	}
+}
