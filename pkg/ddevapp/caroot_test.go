@@ -103,8 +103,6 @@ func TestServicesTrustDdevCA(t *testing.T) {
 `), 0644))
 	require.NoError(t, app.Stop(true, false))
 	require.NoError(t, app.Start())
-	// A second start reuses the containers, which must not get a second copy.
-	require.NoError(t, app.Start())
 
 	run := func(service string, cmd string) (string, error) {
 		out, stderr, err := app.Exec(&ddevapp.ExecOpts{Service: service, Cmd: cmd})
@@ -115,9 +113,18 @@ func TestServicesTrustDdevCA(t *testing.T) {
 	// same CA. The project URL goes through the router, which a container on
 	// socktainer 1.6.1 can't reach when the router was already running,
 	// https://github.com/socktainer/socktainer/issues/505
+	// Curl before the second start, which reruns /start.sh in web and returns
+	// before the webserver listens again.
 	curl := "curl -sS -o /dev/null https://" + ddevapp.GetContainerName(app, "web")
 	out, err := run("trusting", curl)
 	require.NoError(t, err, out)
+	// curl exits 60 when it can't verify the certificate, unlike a refused connection.
+	out, err = run("untrusting", curl)
+	require.Error(t, err, out)
+	require.Contains(t, out, "curl: (60)")
+
+	// A second start reuses the containers, which must not get a second copy.
+	require.NoError(t, app.Start())
 	out, err = run("trusting", "grep -c 'BEGIN DDEV mkcert root CA' /etc/ssl/certs/ca-certificates.crt")
 	require.NoError(t, err, out)
 	require.Equal(t, "1", out)
@@ -132,8 +139,6 @@ func TestServicesTrustDdevCA(t *testing.T) {
 	require.NoError(t, err, out)
 	require.Equal(t, "rootCA.pem", out, "only web gets the key")
 
-	out, err = run("untrusting", curl)
-	require.Error(t, err, out)
 	out, err = run("untrusting", `echo "${NODE_EXTRA_CA_CERTS:-unset}"`)
 	require.NoError(t, err, out)
 	require.Equal(t, "unset", out)
