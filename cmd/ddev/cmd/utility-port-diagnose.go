@@ -63,7 +63,7 @@ ddev ut port-diagnose`,
 
 func registerUtilityPortDiagnoseCmd() {
 	PortDiagnoseCmd.Flags().BoolVar(&portDiagnoseAllowSudo, "allow-sudo", false, "permit sudo use for elevated port detection without interactive prompt")
-	DebugCmd.AddCommand(PortDiagnoseCmd)
+	UtilityCmd.AddCommand(PortDiagnoseCmd)
 }
 
 // namedPort pairs a port number with a human-readable label.

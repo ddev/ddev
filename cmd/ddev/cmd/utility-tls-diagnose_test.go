@@ -154,16 +154,16 @@ func TestTLSDiagnoseOutputSections(t *testing.T) {
 }
 
 // TestTLSDiagnoseCommandRegistered verifies that tls-diagnose is registered as
-// a subcommand of the utility/debug command.
+// a subcommand of the utility command.
 func TestTLSDiagnoseCommandRegistered(t *testing.T) {
 	found := false
-	for _, sub := range DebugCmd.Commands() {
+	for _, sub := range UtilityCmd.Commands() {
 		if sub.Name() == "tls-diagnose" {
 			found = true
 			break
 		}
 	}
-	require.True(t, found, "tls-diagnose must be registered as a subcommand of DebugCmd")
+	require.True(t, found, "tls-diagnose must be registered as a subcommand of UtilityCmd")
 }
 
 // ---------------------------------------------------------------------------

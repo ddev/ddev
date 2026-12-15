@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestUtilityCheckCustomConfigCmd tests ddev debug check-custom-config
+// TestUtilityCheckCustomConfigCmd tests ddev utility check-custom-config
 func TestUtilityCheckCustomConfigCmd(t *testing.T) {
 	// Create isolated global DDEV directory for testing
 	origDir, _ := os.Getwd()

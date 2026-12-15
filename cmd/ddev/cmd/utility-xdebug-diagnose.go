@@ -64,7 +64,7 @@ ddev ut xdebug-diagnose -i`,
 }
 
 func registerUtilityXdebugDiagnoseCmd() {
-	DebugCmd.AddCommand(XdebugDiagnoseCmd)
+	UtilityCmd.AddCommand(XdebugDiagnoseCmd)
 	XdebugDiagnoseCmd.Flags().BoolVarP(&interactiveFlag, "interactive", "i", false,
 		"Run interactive guided diagnostics with step-by-step prompts")
 }

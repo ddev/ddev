@@ -16,8 +16,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// DebugDockercheckCmd implements the ddev utility dockercheck command
-var DebugDockercheckCmd = &cobra.Command{
+// UtilityDockercheckCmd implements the ddev utility dockercheck command
+var UtilityDockercheckCmd = &cobra.Command{
 	Use:         "dockercheck",
 	Annotations: map[string]string{NoDockerCommand: "true"},
 	Short:       "Diagnose DDEV Docker provider setup",
@@ -252,5 +252,5 @@ func printDockerEndpoint() {
 }
 
 func registerUtilityDockercheckCmd() {
-	DebugCmd.AddCommand(DebugDockercheckCmd)
+	UtilityCmd.AddCommand(UtilityDockercheckCmd)
 }

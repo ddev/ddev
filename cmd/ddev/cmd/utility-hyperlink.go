@@ -50,5 +50,5 @@ var UtilityHyperlinkCmd = &cobra.Command{
 }
 
 func registerUtilityHyperlinkCmd() {
-	DebugCmd.AddCommand(UtilityHyperlinkCmd)
+	UtilityCmd.AddCommand(UtilityHyperlinkCmd)
 }

@@ -59,7 +59,7 @@ ddev ut tls-diagnose`,
 }
 
 func registerUtilityTLSDiagnoseCmd() {
-	DebugCmd.AddCommand(TLSDiagnoseCmd)
+	UtilityCmd.AddCommand(TLSDiagnoseCmd)
 }
 
 // runTLSDiagnose performs all TLS diagnostic checks.
