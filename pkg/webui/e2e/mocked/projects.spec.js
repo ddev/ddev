@@ -187,6 +187,27 @@ test('says why the list is empty while Docker is unreachable', async ({ page, ba
   await expect(page.locator('#project-empty')).toHaveText('No projects yet. Use “Add” to configure one.');
 });
 
+test('lists registered projects while Docker is unreachable', async ({ page, backend }) => {
+  const unknown = (p) => ({ name: p.name, status: 'unknown', type: p.type, approot: p.approot });
+  backend.error = 'Docker is not reachable: connection refused';
+  backend.setProjects([unknown(running), unknown(stopped)]);
+  const items = page.locator('#project-list li');
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(1)).toContainText('unknown');
+  await expect(items.nth(1).locator('.dot')).not.toHaveClass(/bad/);
+  await expect(page.locator('#project-empty')).toBeHidden();
+  await expect(page.locator('#status-chips')).toBeHidden();
+  await expect(items.nth(1).getByRole('button', { name: 'Start wp' })).toHaveCount(0);
+  await items.nth(1).click();
+  // Opening the folder needs no Docker; starting the project does.
+  await expect(page.locator('#detail .toolbar').getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Open folder' })).toBeEnabled();
+  backend.error = '';
+  backend.setProjects([running, stopped]);
+  await expect(page.locator('#detail .toolbar').getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
+  await expect(items.nth(1).getByRole('button', { name: 'Start wp' })).toHaveCount(1);
+});
+
 test('shows the start page until Docker brings back the selected project', async ({ page, backend }) => {
   backend.error = 'Docker is not reachable: connection refused';
   backend.setProjects([]);

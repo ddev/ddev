@@ -67,6 +67,7 @@ func loadStatus() status {
 	}
 	if err := dockerReachable(); err != nil {
 		st.Error = "Docker is not reachable: " + err.Error()
+		st.Projects = registeredProjects()
 		return st
 	}
 	defer dockerutil.CacheContainers()()
@@ -97,6 +98,25 @@ func loadStatus() status {
 		st.SSHAgent, _ = ddevapp.GetSSHAuthStatus()
 	}
 	return st
+}
+
+// statusUnknown is the status of a project while Docker cannot be reached.
+const statusUnknown = "unknown"
+
+// registeredProjects lists the registered projects without Docker, as
+// `ddev list` does, so that they still show while Docker is down. Unlike
+// GetProjects, it leaves a project whose directory is gone registered.
+func registeredProjects() []projectSummary {
+	out := []projectSummary{}
+	for name, info := range globalconfig.GetGlobalProjectList() {
+		p := projectSummary{Name: name, Status: statusUnknown, AppRoot: info.AppRoot}
+		if app, err := ddevapp.NewApp(info.AppRoot, true); err == nil {
+			p.Type = app.GetType()
+		}
+		out = append(out, p)
+	}
+	slices.SortFunc(out, func(a, b projectSummary) int { return strings.Compare(a.Name, b.Name) })
+	return out
 }
 
 // dockerTimeout bounds how long a status waits to learn whether Docker
