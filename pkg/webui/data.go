@@ -101,6 +101,10 @@ func loadStatus() status {
 // answers.
 var dockerTimeout = 5 * time.Second
 
+// dockerTimer starts dockerReachable's wait, after it has the check to wait
+// on. Tests replace it to learn when that is.
+var dockerTimer = time.After
+
 // dockerCheck is the check that dockerReachable started and is waiting on.
 var dockerCheck struct {
 	sync.Mutex
@@ -133,7 +137,7 @@ func dockerReachable() error {
 		c.Lock()
 		defer c.Unlock()
 		return c.err
-	case <-time.After(dockerTimeout):
+	case <-dockerTimer(dockerTimeout):
 		return fmt.Errorf("no answer from Docker in %s", dockerTimeout)
 	}
 }

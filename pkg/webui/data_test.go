@@ -12,7 +12,7 @@ import (
 func TestDockerReachableTimesOut(t *testing.T) {
 	var checks atomic.Int32
 	release := make(chan struct{})
-	origCheck, origTimeout := checkDocker, dockerTimeout
+	origCheck, origTimeout, origTimer := checkDocker, dockerTimeout, dockerTimer
 	checkDocker = func() error {
 		checks.Add(1)
 		<-release
@@ -20,7 +20,7 @@ func TestDockerReachableTimesOut(t *testing.T) {
 	}
 	dockerTimeout = 100 * time.Millisecond
 	t.Cleanup(func() {
-		checkDocker, dockerTimeout = origCheck, origTimeout
+		checkDocker, dockerTimeout, dockerTimer = origCheck, origTimeout, origTimer
 	})
 
 	start := time.Now()
@@ -29,8 +29,20 @@ func TestDockerReachableTimesOut(t *testing.T) {
 	require.ErrorContains(t, dockerReachable(), "no answer from Docker")
 	require.EqualValues(t, 1, checks.Load(), "a check still running is waited on, not repeated")
 
+	// Release the check only once the next call is waiting on it, or the
+	// check could finish first and that call would start another.
+	waiting := make(chan struct{})
+	dockerTimer = func(d time.Duration) <-chan time.Time {
+		close(waiting)
+		return time.After(d)
+	}
+	dockerTimeout = time.Minute
+	result := make(chan error, 1)
+	go func() { result <- dockerReachable() }()
+	<-waiting
+	dockerTimer = time.After
 	close(release)
-	require.EqualError(t, dockerReachable(), "no engine")
+	require.EqualError(t, <-result, "no engine")
 	require.EqualValues(t, 1, checks.Load())
 	require.EqualError(t, dockerReachable(), "no engine")
 	require.EqualValues(t, 2, checks.Load(), "a finished check is not reused")
