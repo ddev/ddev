@@ -111,7 +111,11 @@ func TestServicesTrustDdevCA(t *testing.T) {
 		return strings.TrimSpace(out + stderr), err
 	}
 
-	curl := "curl -sS -o /dev/null " + app.GetPrimaryURL()
+	// Reach web directly by container name, whose certificate is signed by the
+	// same CA. The project URL goes through the router, which a container on
+	// socktainer 1.6.1 can't reach when the router was already running,
+	// https://github.com/socktainer/socktainer/issues/505
+	curl := "curl -sS -o /dev/null https://" + ddevapp.GetContainerName(app, "web")
 	out, err := run("trusting", curl)
 	require.NoError(t, err, out)
 	out, err = run("trusting", "grep -c 'BEGIN DDEV mkcert root CA' /etc/ssl/certs/ca-certificates.crt")

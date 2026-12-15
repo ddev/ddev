@@ -144,6 +144,9 @@ func TestNetworkAmbiguity(t *testing.T) {
 
 	// With a project's own "test" stopped, "test" must not resolve to the other
 	// project's container through ddev_default (#8390).
+	if dockerutil.IsAppleContainer() {
+		t.Skip("Skipping the stopped-service check: socktainer registers every Compose service name on all of a container's networks, ignoring use_service_name_alias: false")
+	}
 	stoppedName := t.Name() + "-app2"
 	_, err := exec.RunCommand("docker", []string{"stop", "ddev-" + stoppedName + "-test"})
 	require.NoError(t, err)
