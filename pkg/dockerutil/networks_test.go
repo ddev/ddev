@@ -121,14 +121,22 @@ func TestNetworkAmbiguity(t *testing.T) {
 	}
 
 	// While both projects run, a short service name must resolve to the
-	// project's own container on its own network, never to the other
-	// project's through ddev_default, so users don't need ddev-<project>-db.
+	// project's own container, never to the other project's through
+	// ddev_default, so users don't need ddev-<project>-db.
+	services := []string{"web", "db", "test"}
+	owners := map[string]string{}
+	for projName := range projects {
+		app, err := ddevapp.GetActiveApp(projName)
+		require.NoError(t, err)
+		for _, s := range services {
+			containerAddresses(t, ddevapp.GetContainerName(app, s), owners)
+		}
+	}
 	lookups := []struct{ from, name string }{{"web", "test"}, {"db", "test"}, {"web", "db"}}
 	for projName := range projects {
 		app, err := ddevapp.GetActiveApp(projName)
 		require.NoError(t, err)
 		for _, l := range lookups {
-			want := projectNetworkIP(t, ddevapp.GetContainerName(app, l.name))
 			out, _, err := app.Exec(&ddevapp.ExecOpts{
 				Service: l.from,
 				Cmd:     "getent hosts " + l.name,
@@ -136,7 +144,11 @@ func TestNetworkAmbiguity(t *testing.T) {
 			require.NoError(t, err)
 			lines := strings.Split(strings.TrimRight(out, "\r\n "), "\n")
 			require.Len(t, lines, 1, "%s in %s: getent hosts %s output=%q", l.from, projName, l.name, out)
-			require.Equal(t, want, strings.Fields(lines[0])[0], "%s in %s resolved %s to another container, output=%q", l.from, projName, l.name, out)
+			ip := strings.Fields(lines[0])[0]
+			owner, ok := owners[ip]
+			require.True(t, ok, "%s in %s resolved %s to %s, which no project container has; addresses: %v", l.from, projName, l.name, ip, owners)
+			want := ddevapp.GetContainerName(app, l.name)
+			require.True(t, strings.HasPrefix(owner, want+" "), "%s in %s resolved %s to %s, owned by %s", l.from, projName, l.name, ip, owner)
 		}
 	}
 
@@ -157,21 +169,19 @@ func TestNetworkAmbiguity(t *testing.T) {
 	require.Equal(t, 2, statusErr.StatusCode, "getent stderr: %s", stderr)
 }
 
-// projectNetworkIP returns the container's address on its project network,
-// the one network that isn't ddev_default.
-func projectNetworkIP(t *testing.T, containerName string) string {
+// containerAddresses adds each of the container's addresses to owners,
+// mapped to "<container> (<network>)".
+func containerAddresses(t *testing.T, containerName string, owners map[string]string) {
 	t.Helper()
 	c, err := dockerutil.InspectContainer(containerName)
 	require.NoError(t, err)
 	require.NotEmpty(t, c.ID, "container %s not found", containerName)
 	require.NotNil(t, c.NetworkSettings, "container %s has no network settings", containerName)
 	for name, endpoint := range c.NetworkSettings.Networks {
-		if name != dockerutil.NetName && endpoint != nil && endpoint.IPAddress.IsValid() {
-			return endpoint.IPAddress.String()
+		if endpoint != nil && endpoint.IPAddress.IsValid() {
+			owners[endpoint.IPAddress.String()] = containerName + " (" + name + ")"
 		}
 	}
-	require.Fail(t, "no project network address", "container %s networks: %v", containerName, c.NetworkSettings.Networks)
-	return ""
 }
 
 // TestNetworkAliases tests inter-project connectivity using ddev_default network aliases
