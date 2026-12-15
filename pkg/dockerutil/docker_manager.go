@@ -41,8 +41,10 @@ type dockerManager struct {
 	hostIPErr                  error                      // Error from Docker host IP lookup, if any
 	info                       system.Info                // Docker system information from daemon (version, OS, etc.)
 	serverVersion              client.ServerVersionResult // Docker server version information
-	cliPlugins                 []manager.Plugin           // Lazily discovered CLI plugins
+	cliPluginsMu               sync.Mutex                 // Guards cliPlugins, cliPluginsErr and cliPluginsListed
+	cliPlugins                 []manager.Plugin           // CLI plugins, listed on first use
 	cliPluginsErr              error                      // Error from CLI plugin discovery, if any
+	cliPluginsListed           bool                       // Whether cliPlugins has been listed
 	cliPluginsExtraDirsDefault []string                   // Extra directories to search for CLI plugins
 }
 
@@ -70,7 +72,6 @@ func getDockerManagerInstance() (*dockerManager, error) {
 		sDockerManager.cliPluginsExtraDirsDefault = sDockerManager.cli.ConfigFile().CLIPluginsExtraDirs
 		// Must be done after Initialize(), which reloads configFile from disk.
 		sDockerManager.updateCLIPluginsExtraDirs()
-		sDockerManager.cliPlugins, sDockerManager.cliPluginsErr = manager.ListPlugins(sDockerManager.cli, &cobra.Command{})
 		sDockerManager.dockerContextName = sDockerManager.cli.CurrentContext()
 		sDockerManager.host = sDockerManager.cli.DockerEndpoint().Host
 		util.Verbose("getDockerManagerInstance(): dockerContextName=%s, host=%s", sDockerManager.dockerContextName, sDockerManager.host)
@@ -269,9 +270,25 @@ func ResetCLIPlugins() error {
 	if err != nil {
 		return err
 	}
+	dm.cliPluginsMu.Lock()
 	dm.updateCLIPluginsExtraDirs()
-	dm.cliPlugins, dm.cliPluginsErr = manager.ListPlugins(dm.cli, &cobra.Command{})
-	return dm.cliPluginsErr
+	dm.cliPluginsListed = false
+	dm.cliPluginsMu.Unlock()
+	_, err = dm.listCLIPlugins()
+	return err
+}
+
+// listCLIPlugins lists the CLI plugins once. Listing runs every plugin,
+// which can take seconds the first time each runs, for example on Windows,
+// so it is left out of connecting to Docker.
+func (dm *dockerManager) listCLIPlugins() ([]manager.Plugin, error) {
+	dm.cliPluginsMu.Lock()
+	defer dm.cliPluginsMu.Unlock()
+	if !dm.cliPluginsListed && dm.cli != nil {
+		dm.cliPlugins, dm.cliPluginsErr = manager.ListPlugins(dm.cli, &cobra.Command{})
+		dm.cliPluginsListed = true
+	}
+	return dm.cliPlugins, dm.cliPluginsErr
 }
 
 // GetServerVersion gets the cached versions of Docker provider engine
@@ -304,14 +321,15 @@ func GetDockerAPIVersion() (string, error) {
 }
 
 // GetCLIPlugins returns the list of Docker CLI plugins installed on the system.
-// Results are cached after the first call. They are listed before connecting,
+// Results are cached after the first call. Listing them needs no daemon,
 // so they are returned even when the Docker daemon can't be reached.
 func GetCLIPlugins() ([]manager.Plugin, error) {
 	dm, err := getDockerManagerInstance()
-	if dm.cliPlugins == nil {
-		return nil, cmp.Or(dm.cliPluginsErr, err)
+	plugins, pluginsErr := dm.listCLIPlugins()
+	if plugins == nil {
+		return nil, cmp.Or(pluginsErr, err)
 	}
-	return dm.cliPlugins, dm.cliPluginsErr
+	return plugins, pluginsErr
 }
 
 // GetCLIPlugin returns the specified Docker CLI plugin by name, or an error if not found or if the plugin has an error.
