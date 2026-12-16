@@ -22,7 +22,7 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     ### Install Script
 
-    The [install script](https://github.com/ddev/ddev/blob/main/scripts/install_ddev.sh) is another option. It downloads, verifies, and sets up the `ddev` executable:
+    The [install script](https://github.com/ddev/ddev/blob/main/scripts/install_ddev.sh) is another option. It downloads, verifies, and sets up the `ddev` executable and the experimental [DDEV GUI app](../usage/gui.md):
 
     ```bash
     # Download and run the install script
@@ -102,7 +102,7 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
         If you previously used DDEV’s [install script](#install-script), you can remove that version:
 
         ```
-        sudo rm -f /usr/local/bin/ddev /usr/local/bin/mkcert
+        sudo rm -f /usr/local/bin/ddev /usr/local/bin/ddev-hostname /usr/local/bin/ddev-gui /usr/local/bin/mkcert ~/.local/share/applications/com.ddev.gui.desktop
         ```
 
         If you previously [installed DDEV with Homebrew](#homebrew), you can run `brew unlink ddev` to get rid of the Homebrew version.
@@ -221,7 +221,7 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
     <!-- we’re using HTML here to customize the #install-script-linux anchor -->
     <h3 id="install-script-linux">Install Script<a class="headerlink" href="#install-script-linux" title="Permanent link">¶</a></h3>
 
-    The [install script](https://github.com/ddev/ddev/blob/main/scripts/install_ddev.sh) is another option. It downloads, verifies, and sets up the `ddev` executable:
+    The [install script](https://github.com/ddev/ddev/blob/main/scripts/install_ddev.sh) is another option. It downloads, verifies, and sets up the `ddev` executable and the experimental [DDEV GUI app](../usage/gui.md):
 
     ```bash
     # Download and run the install script

@@ -1,0 +1,73 @@
+name: Test install_ddev.sh
+defaults:
+  run:
+    shell: bash
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "scripts/install_ddev.sh"
+      - ".github/workflows/install-script.yml"
+  pull_request:
+    paths:
+      - "scripts/install_ddev.sh"
+      - ".github/workflows/install-script.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  shellcheck:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck -S error scripts/install_ddev.sh
+
+  install:
+    name: install (${{ matrix.os }}, ${{ matrix.owner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-26.04, ubuntu-26.04-arm, macos-latest ]
+        # ddev-test holds maintainers' test releases, which already have the
+        # GUI app; ddev's latest release may not.
+        owner: [ ddev, ddev-test ]
+    runs-on: ${{ matrix.os }}
+    env:
+      DDEV_GITHUB_OWNER: ${{ matrix.owner }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run install_ddev.sh
+        run: bash scripts/install_ddev.sh
+
+      - name: Check what was installed
+        run: |
+          set -x
+          version=$(gh release view -R "${DDEV_GITHUB_OWNER}/ddev" --json tagName --jq .tagName)
+          /usr/local/bin/ddev --version | grep -F "${version}"
+          test -x /usr/local/bin/ddev-hostname
+          test -x /usr/local/bin/mkcert
+          if ! gh release view "${version}" -R "${DDEV_GITHUB_OWNER}/ddev" --json assets --jq '.assets[].name' | grep -q '^ddev-gui_macos-universal'; then
+            echo "${version} has no GUI app"
+            exit 0
+          fi
+          if [ "$(uname)" = "Darwin" ]; then
+            codesign --verify --deep --strict /Applications/DDEV.app
+            test -x /Applications/DDEV.app/Contents/MacOS/ddev-gui
+          else
+            test -x /usr/local/bin/ddev-gui
+            grep -qx 'Exec=/usr/local/bin/ddev-gui' ~/.local/share/applications/com.ddev.gui.desktop
+            test -f ~/.local/share/icons/hicolor/scalable/apps/com.ddev.gui.svg
+            if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = "1" ]; then
+              sudo aa-status | grep -q ddev-gui-usr-local
+            fi
+          fi
+          test ! -e /tmp/com.ddev.gui.desktop

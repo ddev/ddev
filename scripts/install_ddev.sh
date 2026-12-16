@@ -11,7 +11,7 @@ set -o nounset
 if [ ! -d /usr/local/bin ]; then echo 'using sudo to mkdir missing /usr/local/bin' && sudo mkdir -p /usr/local/bin; fi
 
 DDEV_GITHUB_OWNER=${DDEV_GITHUB_OWNER:-ddev}
-ARTIFACTS="ddev ddev-hostname mkcert"
+ARTIFACTS="ddev ddev-hostname mkcert ddev-gui"
 
 TMPDIR=/tmp
 
@@ -132,7 +132,16 @@ fi
 curl -fsSL "$RELEASE_BASE_URL/$TARBALL" -o "${TMPDIR}/${TARBALL}" || (printf "${RED}Failed downloading $RELEASE_BASE_URL/$TARBALL${RESET}\n" && exit 108)
 curl -fsSL "$RELEASE_BASE_URL/$SHAFILE" -o "${TMPDIR}/${SHAFILE}" || (printf "${RED}Failed downloading $RELEASE_BASE_URL/$SHAFILE${RESET}\n" && exit 109)
 
+# On macOS the GUI app, DDEV.app, is a separate zip. Releases before the GUI
+# have none, and checksums.txt lists it only when the release has it.
+GUI_ZIP=""
+if [[ "$OS" == "Darwin" ]] && grep -q " ddev-gui_macos-universal.${VERSION}.zip\$" "${TMPDIR}/${SHAFILE}"; then
+  GUI_ZIP="ddev-gui_macos-universal.${VERSION}.zip"
+  curl -fsSL "$RELEASE_BASE_URL/$GUI_ZIP" -o "${TMPDIR}/${GUI_ZIP}" || (printf "${RED}Failed downloading $RELEASE_BASE_URL/$GUI_ZIP${RESET}\n" && exit 110)
+fi
+
 cd $TMPDIR
+rm -f ddev-gui com.ddev.gui.desktop com.ddev.gui.svg
 $SHACMD -c "$SHAFILE"
 tar -xzf $TARBALL
 
@@ -162,6 +171,52 @@ for item in ${ARTIFACTS}; do
   fi
 done
 
+# The experimental GUI app. `ddev gui` looks for DDEV.app in /Applications,
+# and for ddev-gui next to ddev.
+if [ -n "${GUI_ZIP}" ]; then
+  if command -v brew >/dev/null && brew list --cask ddev-gui >/dev/null 2>&1; then
+    printf "${YELLOW}DDEV.app is installed by the Homebrew cask ddev-gui, so it was not replaced. Use 'brew upgrade --cask ddev-gui' to update it.${RESET}\n"
+  else
+    APPS_SUDO=""
+    if [ ! -w /Applications ]; then
+      APPS_SUDO=sudo
+      printf "${YELLOW}Running \"sudo ditto\" to install DDEV.app in /Applications. Please enter your password if prompted.${RESET}\n"
+    fi
+    ${APPS_SUDO} rm -rf /Applications/DDEV.app
+    # ditto keeps the app's code signature, which unzip can break.
+    ${APPS_SUDO} ditto -x -k "${GUI_ZIP}" /Applications
+    printf "${GREEN}Installed the experimental DDEV GUI app in /Applications/DDEV.app. Run \"ddev gui\" to open it.${RESET}\n"
+  fi
+  rm -f "${GUI_ZIP}"
+elif [ -f /usr/local/bin/ddev-gui ] && [ -f com.ddev.gui.desktop ]; then
+  apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  icons_dir="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+  mkdir -p "${apps_dir}" "${icons_dir}"
+  sed 's|^Exec=ddev-gui$|Exec=/usr/local/bin/ddev-gui|' com.ddev.gui.desktop >"${apps_dir}/com.ddev.gui.desktop"
+  cp com.ddev.gui.svg "${icons_dir}/com.ddev.gui.svg"
+  if command -v update-desktop-database >/dev/null; then
+    update-desktop-database "${apps_dir}" >/dev/null 2>&1 || true
+  fi
+  printf "${GREEN}Installed the experimental DDEV GUI app as /usr/local/bin/ddev-gui. Run \"ddev gui\" or open DDEV from your desktop's app menu.${RESET}\n"
+
+  missing_libs=$(ldd /usr/local/bin/ddev-gui 2>&1 | grep 'not found' || true)
+  if [ -n "${missing_libs}" ]; then
+    printf "${YELLOW}The DDEV GUI app needs glibc 2.38, GTK 4.14 and WebKitGTK 2.40 or later, and these are missing:\n%s\n" "${missing_libs}"
+    printf "On Debian and Ubuntu: sudo apt-get install libgtk-4-1 libwebkitgtk-6.0-4\n"
+    printf "On Fedora: sudo dnf install gtk4 webkitgtk6.0${RESET}\n"
+  fi
+
+  # Ubuntu 24.04 and later let only programs with an AppArmor profile create
+  # the user namespaces that WebKitGTK's sandbox needs.
+  if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = "1" ] && command -v apparmor_parser >/dev/null; then
+    profile=/etc/apparmor.d/ddev-gui-usr-local
+    printf "${YELLOW}Installing the AppArmor profile ${profile} so the GUI app can start its sandbox. Please enter your password if prompted.${RESET}\n"
+    printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\nprofile ddev-gui-usr-local /usr/local/bin/ddev-gui flags=(unconfined) {\n  userns,\n}\n' | sudo tee "${profile}" >/dev/null
+    sudo apparmor_parser -r "${profile}" || printf "${RED}Loading ${profile} failed; the GUI app may not start.${RESET}\n"
+  fi
+fi
+rm -f com.ddev.gui.desktop com.ddev.gui.svg
+
 if command -v brew >/dev/null ; then
     if [ -d "$(brew --prefix)/etc/bash_completion.d" ]; then
         bash_completion_dir=$(brew --prefix)/etc/bash_completion.d
@@ -182,7 +237,7 @@ if command -v brew >/dev/null ; then
     fi
 fi
 
-rm -f ${TMPDIR}$TARBALL ${TMPDIR}/$SHAFILE
+rm -f "${TMPDIR}/${TARBALL}" "${TMPDIR}/${SHAFILE}"
 
 if command -v mkcert >/dev/null; then
   printf "${YELLOW}Running mkcert -install, which may request your sudo password.'.${RESET}\n"

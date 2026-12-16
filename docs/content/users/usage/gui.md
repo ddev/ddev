@@ -19,6 +19,8 @@ The app contains no DDEV code. It runs `ddev gui --desktop` from the `ddev` you 
 
     This installs the `ddev` formula and the app, `/Applications/DDEV.app`. Name both, because Homebrew won't load the app's `ddev` dependency from the `ddev/ddev` tap unless you named or trusted it. You can instead download `ddev-gui_macos-universal.v<version>.zip` from a [DDEV release](https://github.com/ddev/ddev/releases).
 
+    The [install script](../install/ddev-installation.md#install-script) also installs `/Applications/DDEV.app`, unless the Homebrew cask manages it.
+
 === "Windows"
 
     The [DDEV Windows installer](../install/ddev-installation.md#windows) installs the app for every installation type, traditional Windows and WSL2. It needs the WebView2 runtime, which Windows 11 includes.
@@ -39,6 +41,8 @@ The app contains no DDEV code. It runs `ddev gui --desktop` from the `ddev` you 
     ```bash
     yay -S ddev-bin ddev-gui-bin
     ```
+
+    The [install script](../install/ddev-installation.md#install-script-linux) installs the app as `/usr/local/bin/ddev-gui`, with a desktop entry in `~/.local/share/applications`. It warns about missing GTK and WebKitGTK libraries, and on Ubuntu 24.04 and later it uses `sudo` to add the AppArmor profile that the app's sandbox needs.
 
     The app needs GTK 4 and WebKitGTK 6, as in Ubuntu 24.04 or Debian 13 and later. The tray icon needs a StatusNotifierItem host: Ubuntu's GNOME and KDE Plasma have one, and GNOME elsewhere needs the AppIndicator extension.
 
