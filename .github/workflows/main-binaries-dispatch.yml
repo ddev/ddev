@@ -2,10 +2,9 @@ name: Dispatch skipped main builds
 
 # A skipped push never starts main-build. Keep the eligibility check in this
 # workflow so a successful no-op run cannot hide the latest binary artifacts.
+# This runs on a schedule only: GitHub blocks pull_request_target in this
+# repository, and a pull_request run from a fork gets no write token.
 on:
-  pull_request_target:
-    branches: [main]
-    types: [closed]
   schedule:
     - cron: '17,37,57 * * * *'
 
@@ -17,7 +16,6 @@ permissions:
 
 jobs:
   dispatch:
-    if: github.event_name == 'schedule' || github.event.pull_request.merged
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/github-script@v9
