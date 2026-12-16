@@ -47,7 +47,7 @@ ddev utility mutagen-diagnose --all  # Show all Mutagen volumes`,
 
 func registerUtilityMutagenDiagnoseCmd() {
 	MutagenDiagnoseCmd.Flags().BoolP("all", "a", false, "Show all Mutagen volumes system-wide")
-	DebugCmd.AddCommand(MutagenDiagnoseCmd)
+	UtilityCmd.AddCommand(MutagenDiagnoseCmd)
 }
 
 // runMutagenDiagnose performs the diagnostic checks and outputs results

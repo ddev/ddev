@@ -223,9 +223,9 @@ To test changes to remote configuration:
    DDEV_VERBOSE=true ddev start <project>
    ```
 
-### Testing with Debug Commands
+### Testing with Utility Commands
 
-Use the debug commands to validate your configuration:
+Use the `ddev utility` commands to validate your configuration:
 
 ```bash
 # Download and validate remote config (tests your configured URL from global config)

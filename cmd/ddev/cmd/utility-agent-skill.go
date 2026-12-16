@@ -162,5 +162,5 @@ func registerUtilityAgentSkillCmd() {
 	for _, c := range []*cobra.Command{UtilityAgentSkillInstallCmd, UtilityAgentSkillRemoveCmd} {
 		c.Flags().Bool("dry-run", false, "Show which files would change without writing them")
 	}
-	DebugCmd.AddCommand(UtilityAgentSkillCmd)
+	UtilityCmd.AddCommand(UtilityAgentSkillCmd)
 }

@@ -77,5 +77,5 @@ DDEV_DIAGNOSE_FULL=true ddev utility diagnose  # Include test project creation`,
 }
 
 func registerUtilityDiagnoseCmd() {
-	DebugCmd.AddCommand(DiagnoseCmd)
+	UtilityCmd.AddCommand(DiagnoseCmd)
 }

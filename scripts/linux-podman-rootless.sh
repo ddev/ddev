@@ -930,7 +930,7 @@ check_cgroups() {
   hint "  crun: create \`/sys/fs/cgroup/docker\`: Permission denied"
   hint "It does not always: forcing cgroupfs on podman 6.0.2 still built fine."
   hint "Confirm whether that is really happening to you before chasing this:"
-  hint "  ddev debug dockercheck    # runs a trivial buildx build"
+  hint "  ddev utility dockercheck    # runs a trivial buildx build"
   hint "If that build succeeds, cgroupfs is not what is blocking you."
 
   # Work out why, in precedence order: lingering is only one of several causes,
@@ -1678,7 +1678,7 @@ do_report() {
   run "podman info --format 'driver={{.Store.GraphDriverName}} nativeOverlayDiff={{index .Store.GraphStatus \"Native Overlay Diff\"}}'"
 
   # DDEV's own verdict on the provider, which is what a DDEV bug report is about.
-  sec "ddev debug dockercheck"
+  sec "ddev utility dockercheck"
   if ! command -v ddev >/dev/null 2>&1; then
     printf '  ddev is not on PATH; skipped\n'
     DOCKERCHECK_STATUS="ddev not installed"
@@ -1687,11 +1687,11 @@ do_report() {
     DOCKERCHECK_STATUS="skipped"
   else
     printf '  (starts containers and runs a trivial build; may take a minute)\n'
-    printf '$ ddev debug dockercheck\n'
+    printf '$ ddev utility dockercheck\n'
     local dc_rc esc
     esc=$'\033'
     # Strip colour so the report pastes cleanly into an issue.
-    ddev debug dockercheck 2>&1 | sed -e "s/${esc}\[[0-9;]*m//g" -e 's/^/  /'
+    ddev utility dockercheck 2>&1 | sed -e "s/${esc}\[[0-9;]*m//g" -e 's/^/  /'
     dc_rc=${PIPESTATUS[0]}
     printf '  [exit %s]\n' "${dc_rc}"
     [ "${dc_rc}" -eq 0 ] && DOCKERCHECK_STATUS="pass" || DOCKERCHECK_STATUS="FAIL"

@@ -506,7 +506,7 @@ func TestMain(m *testing.M) {
 			continue
 		}
 		// Pre-download any images we may need, to get them out of the way so they don't clutter tests
-		_, err = exec.RunHostCommand("sh", "-c", fmt.Sprintf("%s debug download-images >/dev/null", DdevBin))
+		_, err = exec.RunHostCommand("sh", "-c", fmt.Sprintf("%s utility download-images >/dev/null", DdevBin))
 		if err != nil {
 			output.UserErr.Warnf("TestMain startup: failed to ddev utility download-images, site %s in dir %s: %v", TestSites[i].Name, TestSites[i].Dir, err)
 		}

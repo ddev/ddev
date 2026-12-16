@@ -79,7 +79,7 @@ ddev utility download-ddev --branch 20250101_feature --os macos --arch arm64 --o
 
 func registerUtilityDownloadDdevCmd() {
 	registerDownloadDdevFlags(DownloadDdevCmd)
-	DebugCmd.AddCommand(DownloadDdevCmd)
+	UtilityCmd.AddCommand(DownloadDdevCmd)
 }
 
 // registerDownloadDdevFlags wires up the download-ddev flags and flag groups.
