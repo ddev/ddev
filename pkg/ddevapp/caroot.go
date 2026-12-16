@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"cmp"
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"maps"
 	"os"
@@ -31,10 +33,12 @@ const CAROOTContainerDir = "/usr/local/lib/ddev/mkcert"
 // that DDEV doesn't fill.
 const CAContainerPath = CAROOTContainerDir + "/rootCA.pem"
 
+const localCAAnchorDir = "/usr/local/share/ca-certificates"
+
 // caBundles maps each system CA bundle to the directory it is rebuilt from,
 // where a copy of the CA keeps it in the bundle after a rebuild.
 var caBundles = map[string]string{
-	"/etc/ssl/certs/ca-certificates.crt":                "/usr/local/share/ca-certificates", // Debian, Alpine, Arch
+	"/etc/ssl/certs/ca-certificates.crt":                localCAAnchorDir,                   // Debian, Alpine, Arch
 	"/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem": "/etc/pki/ca-trust/source/anchors", // Fedora, RHEL
 	"/etc/ssl/ca-bundle.pem":                            "/etc/pki/trust/anchors",           // openSUSE
 }
@@ -183,7 +187,7 @@ func addCAToContainer(name string, ca []byte, key []byte) error {
 			}
 		}
 		if anchorDir != "" {
-			if err = add(anchorDir+"/ddev-mkcert-rootCA.crt", 0644, 0, 0, ca); err != nil {
+			if err = add(anchorDir+"/"+caAnchorName(anchorDir, ca, key != nil), 0644, 0, 0, ca); err != nil {
 				return err
 			}
 		}
@@ -192,6 +196,19 @@ func addCAToContainer(name string, ca []byte, key []byte) error {
 		return err
 	}
 	return dockerutil.CopyArchiveToContainer(name, "/", &buf)
+}
+
+func caAnchorName(dir string, ca []byte, web bool) string {
+	// Keep the mkcert filename that web entrypoint hooks expect even when
+	// mkcert -install skips writing it because the system already trusts the CA.
+	if web && dir == localCAAnchorDir {
+		if block, _ := pem.Decode(ca); block != nil {
+			if cert, err := x509.ParseCertificate(block.Bytes); err == nil {
+				return "mkcert_development_CA_" + cert.SerialNumber.String() + ".crt"
+			}
+		}
+	}
+	return "ddev-mkcert-rootCA.crt"
 }
 
 // hostCAROOT returns the host's mkcert CAROOT when it holds a root CA and key.
