@@ -18,6 +18,7 @@
 /.state.yaml
 /.update
 /bin
+/mutagen_data
 /testcache
 /global_config.yaml
 /global_config.local.y*ml

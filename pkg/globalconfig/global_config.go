@@ -28,6 +28,9 @@ const DdevGlobalConfigName = "global_config.yaml"
 // DdevProjectListFileName is the name of the global projects file.
 const DdevProjectListFileName = "project_list.yaml"
 
+// MutagenDataDirectoryName is the Mutagen data directory in a global directory.
+const MutagenDataDirectoryName = "mutagen_data"
+
 var (
 	// DdevGlobalConfig is the currently active global configuration struct
 	DdevGlobalConfig GlobalConfig
@@ -174,21 +177,25 @@ func checkMutagenSocketPathLength() {
 		limit = 108
 	}
 	if socketPathLength >= limit {
-		output.UserErr.Warning(fmt.Sprintf("Path to DDEV Mutagen socket is %d characters long.\nMutagen may fail, socket path must contain less than %d characters.", limit, socketPathLength))
+		output.UserErr.Warning(fmt.Sprintf("Path to DDEV Mutagen socket is %d characters long.\nMutagen may fail, socket path must contain less than %d characters.", socketPathLength, limit))
 	}
 	checkedMutagenSocketPathLength = true
 }
 
-// GetMutagenDataDirectory gets the full path to the MUTAGEN_DATA_DIRECTORY
-// As a side-effect, it sets MUTAGEN_DATA_DIRECTORY if it's not set
+// GetMutagenDataDirectory returns the Mutagen data directory and sets MUTAGEN_DATA_DIRECTORY to it.
 func GetMutagenDataDirectory() string {
+	mutagenDataDirectory := filepath.Join(GetGlobalDdevDirLocation(), MutagenDataDirectoryName)
+	_ = os.Setenv("MUTAGEN_DATA_DIRECTORY", mutagenDataDirectory)
+	return mutagenDataDirectory
+}
+
+// GetLegacyMutagenDataDirectory returns the Mutagen data directory from before v1.26.0.
+func GetLegacyMutagenDataDirectory() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		output.UserErr.Fatalf("Could not get home directory for current user. Is it set? err=%v", err)
 	}
-	mutagenDataDirectory := filepath.Join(home, ".ddev_mutagen_data_directory")
-	_ = os.Setenv("MUTAGEN_DATA_DIRECTORY", mutagenDataDirectory)
-	return mutagenDataDirectory
+	return filepath.Join(home, ".ddev_mutagen_data_directory")
 }
 
 // GetDockerBuildxDestination gets the full path to the docker-buildx binary
@@ -902,7 +909,6 @@ func GetGlobalDdevDirLocation() string {
 	if err != nil {
 		output.UserErr.Fatalf("Could not get home directory for current user. Is it set? err=%v", err)
 	}
-	userHomeDotDdev := filepath.Join(userHome, ".ddev")
 
 	// If $DDEV_XDG_CONFIG_HOME is set, use $DDEV_XDG_CONFIG_HOME/ddev (all platforms).
 	// Handle ~/xxx without failure.
@@ -913,6 +919,16 @@ func GetGlobalDdevDirLocation() string {
 	if ddevXdgConfigHome != "" {
 		return filepath.Join(ddevXdgConfigHome, "ddev")
 	}
+	return GetStandardGlobalDdevDirLocation()
+}
+
+// GetStandardGlobalDdevDirLocation returns the global directory without $DDEV_XDG_CONFIG_HOME.
+func GetStandardGlobalDdevDirLocation() string {
+	userHome, err := os.UserHomeDir()
+	if err != nil {
+		output.UserErr.Fatalf("Could not get home directory for current user. Is it set? err=%v", err)
+	}
+	userHomeDotDdev := filepath.Join(userHome, ".ddev")
 
 	// If Linux and ~/.ddev doesn't exist and
 	// ~/.config/ddev exists, use it,
