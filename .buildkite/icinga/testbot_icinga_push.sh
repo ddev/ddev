@@ -6,6 +6,8 @@
 # Reads ICINGA_URL, ICINGA_HOST, ICINGA_API_USER and ICINGA_API_PASSWORD from
 # ~/.config/ddev-icinga/env, and the Icinga CA from ~/.config/ddev-icinga/ca.crt.
 # With --dry-run it prints the results instead of sending them.
+# ICINGA_CHECKS in that file limits the checks, for example to
+# "host,disk,load-average,macos-privacy" on a runner without Buildkite.
 
 set -u -o pipefail
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
@@ -35,6 +37,12 @@ fi
 ICINGA_HOST=${ICINGA_HOST:-$(hostname -s)}
 
 TIMEOUT=$(command -v gtimeout || command -v timeout || true)
+
+# install_icinga_push.sh installs lib-diag.sh next to this script.
+if [ -f "$(dirname "$0")/lib-diag.sh" ]; then
+  # shellcheck source=/dev/null
+  . "$(dirname "$0")/lib-diag.sh"
+fi
 
 # push <service> <exit_status> <output> [<perfdata>...]
 # An empty service name sends the host check result.
@@ -178,6 +186,29 @@ function check_docker_providers {
     "up=$(echo "${up}" | wc -w | tr -d ' ')" "hung=$(echo "${hung}" | wc -w | tr -d ' ');;1"
 }
 
+# check_macos_privacy is CRITICAL while a privacy prompt from the last 15
+# minutes waits for a click on the runner's screen, and WARNING while
+# macos_brew_upgrade.sh has logged programs that lost their privacy grants.
+function check_macos_privacy {
+  local changes_log=${DDEV_TESTBOT_STATE_DIR:-${HOME}/.local/state/ddev-testbot}/identity-changes.log
+  local waiting="" lost=""
+  if ! declare -F macos_privacy_prompt_list >/dev/null; then
+    push "macos-privacy" "${UNKNOWN}" "lib-diag.sh is not installed next to $0; rerun install_icinga_push.sh"
+    return
+  fi
+  waiting=$(macos_privacy_prompt_list 15m | awk -F'\t' '$1 == "waiting" { printf "%s%s asked for %s", sep, $2, $3; sep = "; " }')
+  if [ -s "${changes_log}" ]; then
+    lost=$(grep -v '^[0-9]' "${changes_log}" | cut -d' ' -f1 | sort -u | paste -sd, - | sed 's/,/, /g')
+  fi
+  if [ -n "${waiting}" ]; then
+    push "macos-privacy" "${CRITICAL}" "Prompt waiting on the screen: ${waiting}"
+  elif [ -n "${lost}" ]; then
+    push "macos-privacy" "${WARNING}" "Privacy grants lost in an upgrade: ${lost}. Grant them again, then delete ${changes_log}"
+  else
+    push "macos-privacy" "${OK}" "No waiting privacy prompt, no lost grants"
+  fi
+}
+
 if [ "${DRY_RUN}" != "true" ]; then
   for var in ICINGA_URL ICINGA_API_USER ICINGA_API_PASSWORD; do
     if [ -z "${!var:-}" ]; then
@@ -187,8 +218,15 @@ if [ "${DRY_RUN}" != "true" ]; then
   done
 fi
 
-check_host
-check_disk
-check_load
-check_buildkite_agent
-check_docker_providers
+# enabled <check> is true when ICINGA_CHECKS is unset or names the check.
+function enabled {
+  [ -z "${ICINGA_CHECKS:-}" ] || [[ ",${ICINGA_CHECKS// /}," == *",$1,"* ]]
+}
+
+enabled host && check_host
+enabled disk && check_disk
+enabled load-average && check_load
+enabled buildkite-agent && check_buildkite_agent
+enabled docker-providers && check_docker_providers
+enabled macos-privacy && check_macos_privacy
+exit 0

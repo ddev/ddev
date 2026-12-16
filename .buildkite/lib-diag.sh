@@ -52,6 +52,60 @@ function diag_cmd {
   fi
 }
 
+# macos_privacy_prompt_list <window> prints one tab-separated line per macOS
+# privacy (TCC) prompt shown in the last <window>, such as 15m: "waiting" or
+# "answered", the app, and the permission it asked for. A prompt is waiting
+# while tccd has logged no AUTHREQ_RESULT for its msgID.
+#
+# tccd logs each request as several lines that share a msgID: AUTHREQ_CTX
+# names the service, AUTHREQ_SUBJECT the app, and AUTHREQ_PROMPTING and
+# AUTHREQ_RESULT follow. Older macOS versions also put the service and a
+# "subject=Sub:{...}" on the PROMPTING line; macOS 27 logs "subject=/path" on
+# the SUBJECT line instead, so the lines are joined by msgID.
+#
+# log show reads the whole window, which takes about 2s per hour of log, so
+# keep the window short.
+function macos_privacy_prompt_list {
+  [ "$(uname -s)" = "Darwin" ] || return 0
+  local window=${1:-15m}
+  bounded 60s log show --last "${window}" --style compact \
+    --predicate 'subsystem == "com.apple.TCC" AND eventMessage BEGINSWITH "AUTHREQ_"' 2>/dev/null |
+    awk '
+      function field(name,    v) {
+        if (!match($0, name "=[^,]+")) return ""
+        v = substr($0, RSTART + length(name) + 1, RLENGTH - length(name) - 1)
+        if (v ~ /^Sub:\{/ && match($0, /Sub:\{[^}]+\}/)) v = substr($0, RSTART + 5, RLENGTH - 6)
+        return v
+      }
+      {
+        if (!match($0, /msgID=[0-9.]+/)) next
+        id = substr($0, RSTART + 6, RLENGTH - 6)
+      }
+      /AUTHREQ_CTX:/ { s = field("service"); if (s != "") svc[id] = s }
+      /AUTHREQ_SUBJECT:/ { s = field("subject"); if (s != "") subj[id] = s }
+      /AUTHREQ_PROMPTING:/ {
+        if (!(id in prompted)) { prompted[id] = 1; order[++n] = id }
+        s = field("service"); if (s != "") svc[id] = s
+        s = field("subject"); if (s != "") subj[id] = s
+      }
+      /AUTHREQ_RESULT:/ { if (id in prompted) answered[id] = 1 }
+      END {
+        for (i = 1; i <= n; i++) {
+          id = order[i]
+          s = svc[id]; sub(/^kTCCService/, "", s)
+          if (s == "SystemPolicyAllFiles") s = "Full Disk Access"
+          else if (s == "SystemPolicyNetworkVolumes") s = "files on a network volume"
+          else if (s == "SystemPolicyRemovableVolumes") s = "files on a removable volume"
+          else if (s == "SystemPolicyDesktopFolder") s = "the Desktop folder"
+          else if (s == "SystemPolicyDocumentsFolder") s = "the Documents folder"
+          else if (s == "SystemPolicyDownloadsFolder") s = "the Downloads folder"
+          else if (s == "") s = "an unknown permission"
+          a = subj[id]; if (a == "") a = "an unknown app"
+          printf "%s\t%s\t%s\n", (id in answered) ? "answered" : "waiting", a, s
+        }
+      }' | sort -u || true
+}
+
 # macos_privacy_prompts reports macOS privacy (TCC) prompts from the last 15
 # minutes. An unanswered prompt, such as Rancher Desktop asking to access
 # files on a network volume, blocks the VM's file sharing until someone
@@ -59,14 +113,12 @@ function diag_cmd {
 function macos_privacy_prompts {
   [ "$(uname -s)" = "Darwin" ] || return 0
   local prompts
-  prompts=$(bounded 30s log show --last 15m --style compact \
-    --predicate 'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "AUTHREQ_PROMPTING"' 2>/dev/null |
-    sed -nE 's/.*service=([^,]+), subject=Sub:\{([^}]+)\}.*/\2 asked for \1/p' | sort -u || true)
+  prompts=$(macos_privacy_prompt_list 15m | awk -F'\t' '{ printf "%s: %s asked for %s\n", $1, $2, $3 }')
   if [ -n "${prompts}" ]; then
     echo "macOS privacy prompts on $(hostname) in the last 15 minutes:"
     echo "${prompts}"
-    echo "If nobody answered a prompt, it is still waiting. Click Allow on the testbot's screen,"
-    echo "or give the app Full Disk Access in System Settings > Privacy & Security."
+    echo "A waiting prompt stays on the testbot's screen until someone clicks Allow there,"
+    echo "or grants the app the permission in System Settings > Privacy & Security."
   fi
 }
 
