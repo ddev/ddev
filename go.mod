@@ -19,8 +19,8 @@ require (
 	github.com/containerd/platforms v1.0.0-rc.5
 	github.com/denisbrodbeck/machineid v1.0.1
 	github.com/distribution/reference v0.6.0
-	github.com/docker/cli v29.10.0+incompatible
-	github.com/docker/compose/v5 v5.8.0
+	github.com/docker/cli v29.10.1+incompatible
+	github.com/docker/compose/v5 v5.8.1
 	github.com/go-viper/mapstructure/v2 v2.5.0
 	github.com/gofrs/flock v0.13.2
 	github.com/goodhosts/hostsfile v0.1.7
@@ -29,7 +29,7 @@ require (
 	github.com/hashicorp/go-retryablehttp v0.7.8
 	github.com/jedib0t/go-pretty/v6 v6.9.2
 	github.com/joho/godotenv v1.5.1
-	github.com/klauspost/compress v1.20.4
+	github.com/klauspost/compress v1.20.5
 	github.com/manifoldco/promptui v0.9.0
 	github.com/maruel/natural v1.3.0
 	github.com/mattn/go-isatty v0.0.24
@@ -87,7 +87,6 @@ require (
 	github.com/docker/go-units v0.5.0 // indirect
 	github.com/docker/secrets-engine/client v1.0.0 // indirect
 	github.com/docker/secrets-engine/secrets v1.0.0 // indirect
-	github.com/docker/secrets-engine/x v0.10.0 // indirect
 	github.com/fatih/color v1.19.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsevents v0.2.0 // indirect
