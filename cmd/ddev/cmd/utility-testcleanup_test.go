@@ -11,16 +11,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestUtilityTestCleanupCmd ensures the debug testcleanup only removes diagnostic projects prefixed with 'tryddevproject-'
+// TestUtilityTestCleanupCmd ensures the utility testcleanup only removes diagnostic projects prefixed with 'tryddevproject-'
 func TestUtilityTestCleanupCmd(t *testing.T) {
 	assert := asrt.New(t)
 
 	origDir, _ := os.Getwd()
 
-	debugAppName := "tryddevproject-" + t.Name()
-	nonDebugAppName := TestSites[0].Name
+	diagnosticAppName := "tryddevproject-" + t.Name()
+	otherAppName := TestSites[0].Name
 
-	testDir := testcommon.CreateTmpDir(debugAppName)
+	testDir := testcommon.CreateTmpDir(diagnosticAppName)
 	err := os.Chdir(testDir)
 	require.NoError(t, err)
 
@@ -30,17 +30,17 @@ func TestUtilityTestCleanupCmd(t *testing.T) {
 		_ = os.RemoveAll(testDir)
 	})
 
-	out, err := exec.RunHostCommand(DdevBin, "config", "--project-name", debugAppName)
+	out, err := exec.RunHostCommand(DdevBin, "config", "--project-name", diagnosticAppName)
 	require.NoError(t, err, "Failed to run ddev config: %s", out)
 
 	out, err = exec.RunHostCommand(DdevBin, "utility", "testcleanup")
 	require.NoError(t, err, "Failed to run ddev utility testcleanup: %s", out)
 
-	assert.NotContains(out, fmt.Sprintf("Project %s was deleted", nonDebugAppName))
-	assert.Contains(out, fmt.Sprintf("Project %s was deleted", debugAppName))
+	assert.NotContains(out, fmt.Sprintf("Project %s was deleted", otherAppName))
+	assert.Contains(out, fmt.Sprintf("Project %s was deleted", diagnosticAppName))
 	assert.Contains(out, "Finished cleaning ddev diagnostic projects")
 
-	out, err = exec.RunCommand(DdevBin, []string{"describe", debugAppName})
+	out, err = exec.RunCommand(DdevBin, []string{"describe", diagnosticAppName})
 	assert.Error(err, "Expected an error when describing a deleted project")
 	assert.Contains(out, "could not find requested project")
 }

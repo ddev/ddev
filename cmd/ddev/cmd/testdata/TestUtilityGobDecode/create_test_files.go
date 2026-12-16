@@ -1,4 +1,4 @@
-// This file creates test gob files for the debug gob-decode tests
+// This file creates test gob files for the utility gob-decode tests
 // Run with: go run create_test_files.go
 package main
 

@@ -23,7 +23,7 @@ var UtilityMutagenCmd = &cobra.Command{
 	Example: `ddev utility mutagen sync list
 ddev utility mutagen daemon stop
 ddev utility mutagen
-ddev d mutagen sync list
+ddev ut mutagen sync list
 `,
 	Run: func(_ *cobra.Command, args []string) {
 		mutagenPath := globalconfig.GetMutagenPath()
