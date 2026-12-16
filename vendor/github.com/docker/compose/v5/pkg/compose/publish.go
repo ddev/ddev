@@ -31,6 +31,9 @@ import (
 // package the engine it acts on.
 
 func (s *composeService) Publish(ctx context.Context, project *types.Project, repository string, options api.PublishOptions) error {
+	if err := options.Validate(); err != nil {
+		return err
+	}
 	return Run(ctx, func(ctx context.Context) error {
 		return publish.New(publishBackend{s}).Publish(ctx, project, repository, options)
 	}, "publish", s.events)
@@ -41,7 +44,11 @@ type publishBackend struct {
 	s *composeService
 }
 
-func (b publishBackend) APIClient() client.APIClient {
+func (b publishBackend) DistributionAPI() client.DistributionAPIClient {
+	return b.s.apiClient()
+}
+
+func (b publishBackend) SystemAPI() client.SystemAPIClient {
 	return b.s.apiClient()
 }
 
