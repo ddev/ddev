@@ -120,6 +120,10 @@ func TestNetworkAmbiguity(t *testing.T) {
 		require.NoError(t, err)
 	}
 
+	if dockerutil.IsAppleContainer() {
+		t.Skip("Skipping the cross-project checks: socktainer resolves service names across networks, so one project's names leak into another, https://github.com/socktainer/socktainer/issues/579")
+	}
+
 	// While both projects run, a short service name must resolve to the
 	// project's own container, never to the other project's through
 	// ddev_default, so users don't need ddev-<project>-db.
@@ -154,9 +158,6 @@ func TestNetworkAmbiguity(t *testing.T) {
 
 	// With a project's own "test" stopped, "test" must not resolve to the other
 	// project's container through ddev_default (#8390).
-	if dockerutil.IsAppleContainer() {
-		t.Skip("Skipping the stopped-service check: socktainer registers every Compose service name on all of a container's networks, ignoring use_service_name_alias: false")
-	}
 	stoppedName := t.Name() + "-app2"
 	_, err := exec.RunCommand("docker", []string{"stop", "ddev-" + stoppedName + "-test"})
 	require.NoError(t, err)
