@@ -128,8 +128,9 @@ func TestNewGUIServerKeepsRunningPort(t *testing.T) {
 }
 
 func TestGUIAppLocation(t *testing.T) {
-	require.Equal(t, "/Applications/DDEV.app", guiAppLocation("/Applications/DDEV.app/Contents/MacOS/ddev-gui"))
-	require.Equal(t, "/usr/bin/ddev-gui", guiAppLocation("/usr/bin/ddev-gui"))
+	p := filepath.FromSlash
+	require.Equal(t, p("/Applications/DDEV.app"), guiAppLocation(p("/Applications/DDEV.app/Contents/MacOS/ddev-gui")))
+	require.Equal(t, p("/usr/bin/ddev-gui"), guiAppLocation(p("/usr/bin/ddev-gui")))
 }
 
 // serve serves srv until the test ends, which closes its port.
