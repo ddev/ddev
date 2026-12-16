@@ -74,7 +74,9 @@ get_global_ddev_dir() {
 function cleanup {
   printf "\n\nCleanup: deleting test project %s\n" "${PROJECT_NAME}"
   ddev delete -Oy ${PROJECT_NAME}
-  printf "\nPlease remove the files from this test with 'rm -r %s'\n" "${PROJECT_DIR}"
+  if [[ "${PROJECT_DIR}" == */tryddevproject-[0-9]* ]]; then
+    cd "${PROJECT_DIR%/*}" && rm -rf "${PROJECT_DIR}" || printf "\nUnable to remove the test project files, please remove %s\n" "${PROJECT_DIR}"
+  fi
 }
 
 if [[ ${PWD} != ${HOME}* ]]; then
@@ -140,7 +142,7 @@ header "ddev installation alternate locations:"
 which -a ddev
 echo
 
-PROJECT_DIR=../${PROJECT_NAME}
+PROJECT_DIR="$(cd .. && pwd)/${PROJECT_NAME}"
 header "Creating dummy project named ${PROJECT_NAME} in ${PROJECT_DIR}"
 
 set -eu
