@@ -59,10 +59,17 @@ prepare() {
   [[ "$previous" == false ]] || die "$PREVIOUS_TAG must be a published release"
 
   # GitHub can generate notes before the remote tag exists when given the commit.
-  printf '\n' >> "$RELEASE_NOTES"
-  gh api "repos/${GH_REPO}/releases/generate-notes" -f tag_name="$RELEASE_TAG" \
-    -f target_commitish="$GITHUB_SHA" -f previous_tag_name="$PREVIOUS_TAG" \
-    --jq .body >> "$RELEASE_NOTES"
+  {
+    printf '\n'
+    gh api "repos/${GH_REPO}/releases/generate-notes" -f tag_name="$RELEASE_TAG" \
+      -f target_commitish="$GITHUB_SHA" -f previous_tag_name="$PREVIOUS_TAG" --jq .body
+    cat <<'EOF'
+
+---
+💙 DDEV is free and open source, maintained by the nonprofit DDEV Foundation.
+If this release saves you time, consider [sponsoring DDEV](https://ddev.com/sponsor).
+EOF
+  } >> "$RELEASE_NOTES"
   printf 'previous_tag=%s\n' "$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
 }
 

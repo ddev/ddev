@@ -612,6 +612,11 @@ jobs:
           artifact-ids: ${{ needs.prepare-release.outputs.notes-id }}
           path: ${{ runner.temp }}
 
+      - name: Prepare the notes file for GoReleaser
+        if: inputs.release_tag != ''
+        # GoReleaser adds the final newline when rendering the body.
+        run: truncate -s -1 "${RUNNER_TEMP}/release-notes.md"
+
       - name: Load GoReleaser license
         if: inputs.release_tag != ''
         uses: 1password/load-secrets-action@v5
@@ -638,6 +643,7 @@ jobs:
           version: v2.19.0
           args: release --prepare --clean --release-notes "${{ runner.temp }}/release-notes.md"
         env:
+          AUR_PACKAGE_NAME: ${{ vars.AUR_PACKAGE_NAME }}
           CGO_ENABLED: 0
           GITHUB_TOKEN: ${{ github.token }}
           GORELEASER_CURRENT_TAG: ${{ inputs.release_tag }}
