@@ -7,8 +7,7 @@
 # commit's assets, and checksums.txt is a copy for the newest commit. The
 # release keeps the builds of its KEEP_COMMITS newest commits, default 20, so
 # `download-ddev --commit` can find recent ones. Clients read a checksums file
-# first, and old assets go only after checksums.txt is replaced, so a client
-# never sees a half-replaced build.
+# first. Old assets go only after checksums.txt is replaced.
 # The artifacts are copied as opaque files; nothing in them is extracted or run.
 #
 # Usage: publish-build-release.sh <source-repo> <run-id> <sha> <builds-repo> <tag> <notes>
@@ -44,17 +43,23 @@ trap 'rm -rf "${work}"' EXIT
 
 # A build that finishes late is still published for --commit, but it must not
 # replace a newer commit's build as the release's latest.
+run_number=$(src_gh api "repos/${src}/actions/runs/${run_id}" --jq .run_number)
+[[ "${run_number}" =~ ^[1-9][0-9]*$ ]] || { echo "invalid run number for ${run_id}" >&2; exit 1; }
 newest=true
 latest_sha=${sha}
 if gh release view "${tag}" -R "${builds}" --json body --jq .body >"${work}/body" 2>/dev/null; then
   old=$(sed -n 's/^Commit: \([0-9a-f]\{40\}\).*$/\1/p' "${work}/body" | head -n 1)
-  if [ -n "${old}" ] && [ "${old}" != "${sha}" ]; then
+  old_run_number=$(sed -n 's/^Run number: \([1-9][0-9]*\)$/\1/p' "${work}/body" | head -n 1)
+  if [ -n "${old}" ] && [ -n "${old_run_number}" ]; then
+    if [ "${run_number}" -lt "${old_run_number}" ]; then newest=false; fi
+  elif [ -n "${old}" ] && [ "${old}" != "${sha}" ]; then
+    # Older releases recorded the commit but omitted the run number.
     status=$(src_gh api "repos/${src}/compare/${old}...${sha}" --jq .status || echo unknown)
-    if [ "${status}" = "behind" ]; then
-      echo "${builds} ${tag} already has newer commit ${old}; publishing ${short} only for --commit"
-      newest=false
-      latest_sha=${old}
-    fi
+    if [ "${status}" = "behind" ]; then newest=false; fi
+  fi
+  if [ "${newest}" = "false" ]; then
+    echo "${builds} ${tag} already has newer commit ${old}; publishing ${short} only for --commit"
+    latest_sha=${old}
   fi
 else
   latest=--latest=false
@@ -85,7 +90,8 @@ if [ "${newest}" = "true" ]; then
   gh release edit "${tag}" -R "${builds}" --notes "${notes}
 
 Commit: ${sha}
-Run: https://github.com/${src}/actions/runs/${run_id}"
+Run: https://github.com/${src}/actions/runs/${run_id}
+Run number: ${run_number}"
 fi
 
 # Keep the newest commits' builds, by upload time, and always the latest one.
@@ -103,5 +109,9 @@ while read -r id name; do
     gh api -X DELETE "repos/${builds}/releases/assets/${id}"
   fi
 done <"${work}/assets.txt"
+
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "latest_sha=${latest_sha:0:7}" >>"${GITHUB_OUTPUT}"
+fi
 
 echo "Published ${short} to https://github.com/${builds}/releases/tag/${tag}"

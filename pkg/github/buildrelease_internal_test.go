@@ -53,7 +53,7 @@ func TestFindBuildReleaseAsset(t *testing.T) {
 	asset, err := FindBuildReleaseAsset("ddev", "ddev-pr-builds", "pr-123", "ddev-linux-amd64", "")
 	require.NoError(t, err)
 	require.Equal(t, server.URL+base+"ddev-linux-amd64-abc1234.zip", asset.URL)
-	require.Equal(t, server.URL+base+"checksums.txt", asset.ChecksumsURL)
+	require.Equal(t, server.URL+base+"checksums-abc1234.txt", asset.ChecksumsURL)
 	require.Equal(t, server.URL+"/ddev/ddev-pr-builds/releases/tag/pr-123", asset.ReleaseURL)
 	require.Equal(t, "abc1234", asset.ShortSHA)
 

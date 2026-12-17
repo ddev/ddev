@@ -30,7 +30,7 @@ var buildReleaseBaseURL = "https://github.com"
 // owner/repo and returns the asset built for artifactName: from checksums.txt
 // for the newest build when commit is "", or from checksums-<short SHA>.txt
 // for that commit. Release downloads need no token and don't count against
-// the GitHub API rate limit.
+// the GitHub API rate limit. The returned checksum URL is pinned to the build.
 func FindBuildReleaseAsset(owner, repo, tag, artifactName, commit string) (BuildReleaseAsset, error) {
 	base := fmt.Sprintf("%s/%s/%s/releases/download/%s", buildReleaseBaseURL, owner, repo, tag)
 	checksumsURL := base + "/checksums.txt"
@@ -69,7 +69,7 @@ func FindBuildReleaseAsset(owner, repo, tag, artifactName, commit string) (Build
 	}
 	return BuildReleaseAsset{
 		URL:          base + "/" + name,
-		ChecksumsURL: checksumsURL,
+		ChecksumsURL: fmt.Sprintf("%s/checksums-%s.txt", base, shortSHA),
 		ShortSHA:     shortSHA,
 		ReleaseURL:   fmt.Sprintf("%s/%s/%s/releases/tag/%s", buildReleaseBaseURL, owner, repo, tag),
 	}, nil

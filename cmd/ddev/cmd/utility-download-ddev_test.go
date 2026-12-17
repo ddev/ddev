@@ -93,6 +93,8 @@ func TestDownloadDdevPathHint(t *testing.T) {
 // TestDownloadDdevPrintResult verifies the downloads are listed first,
 // then the hints, with no blank line between them.
 func TestDownloadDdevPrintResult(t *testing.T) {
+	// Keep the expected GUI hint independent of the host's bubblewrap setup.
+	t.Setenv("PATH", t.TempDir())
 	dir := filepath.Join(t.TempDir(), "dl")
 	ddev := filepath.Join(dir, "ddev")
 	linux := buildTarget{goos: "linux", osName: "linux", arch: "amd64", isNative: true}

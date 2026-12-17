@@ -25,33 +25,44 @@ jobs:
     environment: builds-publish
     concurrency:
       group: pr-builds-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
-      cancel-in-progress: false
+      queue: max
     steps:
-      # workflow_run.pull_requests is empty for fork PRs, so find the PR by
-      # its head SHA. A match also means the build is of the PR's current head.
+      # Fork runs can lack a PR association. The head repository and branch
+      # still identify the open PR after its head advances.
       - name: Find the PR
         id: pr
         uses: actions/github-script@v9
-        env:
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         with:
           script: |
-            const iterator = github.paginate.iterator(github.rest.pulls.list, {
+            const run = context.payload.workflow_run;
+            const source = run.head_repository;
+            const branch = run.head_branch;
+            if (!source || !branch) {
+              core.setFailed('The build no longer has a source repository and branch');
+              return;
+            }
+            const pulls = await github.paginate(github.rest.pulls.list, {
               owner: context.repo.owner,
               repo: context.repo.repo,
+              state: 'open',
+              head: `${source.owner.login}:${branch}`,
+              per_page: 100,
             });
-            for await (const { data } of iterator) {
-              for (const pull of data) {
-                if (pull.head.sha === process.env.HEAD_SHA) {
-                  core.info(`Found PR #${pull.number}, ref ${pull.head.ref}`);
-                  core.setOutput('number', pull.number);
-                  core.setOutput('ref', pull.head.ref);
-                  core.setOutput('repo_id', pull.head.repo ? pull.head.repo.id : '');
-                  return;
-                }
-              }
+            const candidates = pulls.filter(pull =>
+              pull.head.repo?.id === source.id && pull.head.ref === branch &&
+              pull.created_at <= run.created_at);
+            const associated = candidates.filter(pull =>
+              run.pull_requests.some(pr => pr.number === pull.number));
+            const matches = associated.length > 0 ? associated : candidates;
+            if (matches.length !== 1) {
+              core.setFailed(`Expected one open PR for ${source.full_name}:${branch}, found ${matches.length}`);
+              return;
             }
-            core.setFailed(`No open PR has head commit ${process.env.HEAD_SHA}`);
+            const [pull] = matches;
+            core.info(`Found PR #${pull.number}, ref ${pull.head.ref}`);
+            core.setOutput('number', pull.number);
+            core.setOutput('ref', pull.head.ref);
+            core.setOutput('repo_id', pull.head.repo.id);
 
       - uses: actions/checkout@v7
         with:
@@ -67,6 +78,7 @@ jobs:
           repositories: ddev-pr-builds
 
       - name: Publish the PR build
+        id: publish
         env:
           SOURCE_GH_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
@@ -85,6 +97,7 @@ jobs:
           PR_NUMBER: ${{ steps.pr.outputs.number }}
           PR_REF: ${{ steps.pr.outputs.ref }}
           PR_REPO_ID: ${{ steps.pr.outputs.repo_id }}
+          LATEST_SHA: ${{ steps.publish.outputs.latest_sha }}
         with:
           script: |
             const owner = context.repo.owner;
@@ -95,14 +108,15 @@ jobs:
 
             const { data: release } = await github.rest.repos.getReleaseByTag({ owner, repo: buildsRepo, tag });
             const assets = release.assets
-              .filter(a => a.name.endsWith('.zip'))
+              .filter(a => a.name.endsWith(`-${process.env.LATEST_SHA}.zip`))
               .sort((a, b) => a.name.localeCompare(b.name));
 
-            let body = `Download this PR's build for your OS and architecture with:\n\n\`\`\`bash\nddev utility download-ddev --pr ${prNumber}\n\`\`\``;
-            body += `\n\nOr download the build for your OS and architecture directly from [${owner}/${buildsRepo} ${tag}](${release.html_url}):\n`;
+            let body = `Download this PR's latest build (${process.env.LATEST_SHA}) for your OS and architecture:\n`;
             for (const a of assets) {
               body += `\n* [${a.name}](${a.browser_download_url})`;
             }
+            body += `\n\nFor older builds, see [all assets](${release.html_url}).`;
+            body += `\n\nIf your DDEV version supports builds published as release assets, you can also run:\n\n\`\`\`bash\nddev utility download-ddev --pr ${prNumber}\n\`\`\``;
             body += `\n\nSee [Testing a PR](https://docs.ddev.com/en/stable/developers/building-contributing/#testing-a-pr).`;
             const codespacesLink = process.env.PR_REF && process.env.PR_REPO_ID
               ? `https://github.com/codespaces/new?ref=${process.env.PR_REF}&repo=${process.env.PR_REPO_ID}`

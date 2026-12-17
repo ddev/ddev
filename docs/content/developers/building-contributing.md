@@ -17,13 +17,13 @@ There are several ways to use DDEV’s latest-committed HEAD version:
 
 ## Testing a PR
 
-Each [PR build](https://github.com/ddev/ddev/actions/workflows/pr-build.yml) is published as a release in [ddev/ddev-pr-builds](https://github.com/ddev/ddev-pr-builds/releases), named `pr-<PR_NUMBER>`, which you can use for testing. The easiest way is [`ddev utility download-ddev`](../users/usage/commands.md#utility-download-ddev), described first below; you can also download the build you need from the links on the PR page and install it yourself.
+The bot comment on the PR links to the latest [PR build](https://github.com/ddev/ddev/actions/workflows/pr-build.yml) for each platform. Use these ZIP files for a manual installation. Previous builds are listed under `pr-<PR_NUMBER>` in [ddev/ddev-pr-builds](https://github.com/ddev/ddev-pr-builds/releases). If your DDEV version supports builds published as release assets, you can also use [`ddev utility download-ddev`](../users/usage/commands.md#utility-download-ddev).
 
 !!!tip "You can also [downgrade to an older version of DDEV](../users/usage/faq.md#how-can-i-install-a-specific-version-of-ddev) (perform a rollback)."
 
 ### Downloading a build with `ddev utility download-ddev`
 
-[`ddev utility download-ddev`](../users/usage/commands.md#utility-download-ddev) downloads the `ddev` and `ddev-hostname` binaries for a build and prints how to use them in your current shell:
+With a DDEV version that supports builds published as release assets, run [`ddev utility download-ddev`](../users/usage/commands.md#utility-download-ddev) to get the `ddev` and `ddev-hostname` binaries. The command prints how to use them in your current shell.
 
 ```bash
 # Download this PR's build for your current OS and architecture into ~/tmp/ddev-download-ddev/pr-<PR_NUMBER>
