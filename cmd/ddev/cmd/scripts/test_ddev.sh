@@ -73,6 +73,7 @@ get_global_ddev_dir() {
 
 function cleanup {
   trap "" SIGINT SIGTERM SIGQUIT
+  set +eu
   printf "\n\nCleanup: deleting test project %s\n" "${PROJECT_NAME}"
   ddev delete -Oy ${PROJECT_NAME}
   if [[ "${PROJECT_DIR}" == */tryddevproject-[0-9]* ]]; then
@@ -146,6 +147,11 @@ echo
 PROJECT_DIR="$(cd .. && pwd)/${PROJECT_NAME}"
 header "Creating dummy project named ${PROJECT_NAME} in ${PROJECT_DIR}"
 
+# Run cleanup once on exit. A signal only exits, so the script never continues
+# after Ctrl-C in the parent directory, where it would write web/index.php.
+trap cleanup EXIT
+trap "exit 130" SIGINT SIGTERM SIGQUIT
+
 set -eu
 mkdir -p "${PROJECT_DIR}/web" || (echo "Unable to create test project at ${PROJECT_DIR}/web, please check ownership and permissions" && exit 2 )
 cd "${PROJECT_DIR}" || exit 3
@@ -156,11 +162,6 @@ mkdir -p .ddev/web-build
 printf "RUN timeout 30 apt-get update || true\nRUN curl --connect-timeout 10 --max-time 20 --fail -I https://www.google.com || true\n" > .ddev/web-build/Dockerfile.test
 
 set +eu
-
-# Run cleanup once on exit. A signal only exits, so the script never continues
-# after Ctrl-C in the parent directory, where it would write web/index.php.
-trap cleanup EXIT
-trap "exit 130" SIGINT SIGTERM SIGQUIT
 
 header "User information (id -a)"
 id -a

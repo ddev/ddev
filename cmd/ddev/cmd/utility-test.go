@@ -49,13 +49,6 @@ var UtilityTestCmd = &cobra.Command{
 		defer f.Close()
 		outputFilename = filepath.ToSlash(outputFilename)
 
-		scriptPath, removeScript, err := writeEmbeddedScript("test_ddev.sh")
-		if err != nil {
-			util.Failed("Failed to write test_ddev.sh to a temporary file: %v", err)
-		}
-		c := []string{scriptPath, outputFilename}
-		util.Debug("Running %s %v", bashPath, c)
-
 		util.Success("Please make sure you have already looked at troubleshooting guide:")
 		util.Success("%s", versionconstants.DocsURL("users/usage/troubleshooting/"))
 		util.Success("Simple things to check:\n* Use latest stable DDEV version\n* ddev poweroff\n* Restart Docker Provider\n* Reboot computer\n* Temporarily disable VPN and firewall\n* Remove customizations like 'docker-compose.*.yaml' and PHP/Apache/Nginx config while debugging.")
@@ -72,6 +65,13 @@ var UtilityTestCmd = &cobra.Command{
 		}
 		util.Success("Doing ddev poweroff but will restart projects at completion")
 		ddevapp.PowerOff()
+
+		scriptPath, removeScript, err := writeEmbeddedScript("test_ddev.sh")
+		if err != nil {
+			util.Failed("Failed to write test_ddev.sh to a temporary file: %v", err)
+		}
+		c := []string{scriptPath, outputFilename}
+		util.Debug("Running %s %v", bashPath, c)
 
 		// Use MultiWriter to write to both file and stdout
 		mw := io.MultiWriter(os.Stdout, f)
