@@ -104,6 +104,10 @@ if [ "$USES_HOST_DOCKER" = "true" ]; then
     # A port can be published and still not answer from the host, which
     # fails every HTTP test in the job (macos-socktainer builds 31 and 32).
     run_step "published port answers from the host" 2m bash "$(dirname "$0")/published-port-check.sh"
+    # By now the provider has started and touched host files and ports, so a
+    # permission prompt it raised is in the log. Nobody can click it, and the
+    # tests would otherwise hang on it until they time out. Passes elsewhere.
+    run_step "no macOS privacy prompt is waiting" 2m bash "$(dirname "$0")/macos-privacy-check.sh"
 else
     echo "Skipping host Docker Desktop checks for INSTALLER_CASE=${INSTALLER_CASE:-} (uses Docker CE inside WSL2, not the host Docker Desktop)"
 fi
