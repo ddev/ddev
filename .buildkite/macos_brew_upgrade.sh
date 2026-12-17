@@ -154,7 +154,7 @@ trap 'rm -rf "${work}"' EXIT
 package_versions >"${work}/before"
 
 # buildkite-agent@4 runs this job; an upgrade under it would also drop its
-# grants, which "Remove the buildkite-agent Prompts" in the setup docs avoids.
+# grants. See "Upgrade `buildkite-agent`" in the setup docs.
 if brew list --formula buildkite-agent@4 >/dev/null 2>&1; then
   brew pin buildkite-agent@4
 fi
