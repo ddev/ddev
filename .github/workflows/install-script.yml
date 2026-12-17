@@ -55,7 +55,7 @@ jobs:
           /usr/local/bin/ddev --version | grep -F "${version}"
           test -x /usr/local/bin/ddev-hostname
           test -x /usr/local/bin/mkcert
-          if ! gh release view "${version}" -R "${DDEV_GITHUB_OWNER}/ddev" --json assets --jq '.assets[].name' | grep -q '^ddev-gui_macos-universal'; then
+          if ! gh release view "${version}" -R "${DDEV_GITHUB_OWNER}/ddev" --json assets --jq '.assets[].name' | grep '^ddev-gui_macos-universal' >/dev/null; then
             echo "${version} has no GUI app"
             exit 0
           fi
