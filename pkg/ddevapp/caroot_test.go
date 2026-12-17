@@ -101,13 +101,16 @@ func TestServicesTrustDdevCA(t *testing.T) {
     x-ddev:
       omit-ddev-certificates: true
 `), 0644))
-	require.NoError(t, app.Stop(true, false))
-	require.NoError(t, app.Start())
-
 	run := func(service string, cmd string) (string, error) {
 		out, stderr, err := app.Exec(&ddevapp.ExecOpts{Service: service, Cmd: cmd})
 		return strings.TrimSpace(out + stderr), err
 	}
+
+	require.NoError(t, app.Stop(true, false))
+	require.NoError(t, app.Start())
+	out, err := run("web", "cat /usr/local/share/ca-certificates/mkcert_*.crt")
+	require.NoError(t, err, out)
+	require.Equal(t, strings.TrimSpace(string(hostCA)), out)
 
 	// Reach web directly by container name, whose certificate is signed by the
 	// same CA. The project URL goes through the router, which a container on
@@ -116,7 +119,7 @@ func TestServicesTrustDdevCA(t *testing.T) {
 	// Curl before the second start, which reruns /start.sh in web and returns
 	// before the webserver listens again.
 	curl := "curl -sS -o /dev/null https://" + ddevapp.GetContainerName(app, "web")
-	out, err := run("trusting", curl)
+	out, err = run("trusting", curl)
 	require.NoError(t, err, out)
 	// curl exits 60 when it can't verify the certificate, unlike a refused connection.
 	out, err = run("untrusting", curl)
