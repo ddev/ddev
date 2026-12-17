@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -232,16 +233,6 @@ func isAddrInUse(err error) bool {
 	return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.Errno(10048))
 }
 
-// IsListening reports whether something accepts TCP connections on ip:port.
-func IsListening(ip string, port int) bool {
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort(ip, strconv.Itoa(port)), time.Second)
-	if err != nil {
-		return false
-	}
-	_ = conn.Close()
-	return true
-}
-
 var bindErrorPortRegex = regexp.MustCompile(`(?:bind host port|Bind for) \S*:(\d+)`)
 
 // BindErrorPort returns the host port in a Docker port-binding error, such as
@@ -258,28 +249,70 @@ func BindErrorPort(err error) (string, bool) {
 	return m[1], true
 }
 
-// DescribePortHolders lists the host's TCP sockets on port, in any state, with
-// their processes where the user may see them. It is for diagnostics only and
-// returns an explanation when no tool is available.
+// IsListeningOnAnyAddress reports whether a TCP socket on any local address
+// listens on port, from /proc/net/tcp and /proc/net/tcp6. It makes no network
+// calls, so nothing can time out. ok is false where those files can't be read.
+func IsListeningOnAnyAddress(port int) (listening bool, ok bool) {
+	want := fmt.Sprintf(":%04X", port)
+	for _, f := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		ok = true
+		for line := range strings.Lines(string(data)) {
+			// Fields: sl local_address rem_address st ..., where st 0A is LISTEN.
+			fields := strings.Fields(line)
+			if len(fields) > 3 && strings.HasSuffix(fields[1], want) && fields[3] == "0A" {
+				return true, true
+			}
+		}
+	}
+	return false, ok
+}
+
+// DescribePortHolders lists the host's TCP sockets whose local address uses
+// port, in any state, with their processes where the user may see them. It is
+// for diagnostics only and returns an explanation when no tool is available.
 func DescribePortHolders(port string) string {
 	var out []byte
 	var err error
+	suffix := ":" + port
 	switch {
 	case nodeps.IsWindows():
 		out, err = exec.HostCommand("netstat", "-ano", "-p", "TCP").CombinedOutput()
-		if err == nil {
-			var lines []string
-			for line := range strings.Lines(string(out)) {
-				if strings.Contains(line, ":"+port+" ") {
-					lines = append(lines, strings.TrimRight(line, "\r\n"))
-				}
-			}
-			out = []byte(strings.Join(lines, "\n"))
-		}
+		// Columns: Proto, Local Address, Foreign Address, State, PID.
+		out = filterLines(out, func(fields []string) bool {
+			return len(fields) > 1 && strings.HasSuffix(fields[1], suffix)
+		})
 	case nodeps.IsLinux():
-		out, err = exec.HostCommand("ss", "-tanp", "sport = :"+port).CombinedOutput()
+		// A Homebrew or BusyBox ss takes other filters, so use iproute2's.
+		ss := firstExistingPath("/usr/sbin/ss", "/sbin/ss", "/usr/bin/ss", "/bin/ss")
+		if ss == "" {
+			return "unable to list sockets: ss not found"
+		}
+		out, err = exec.HostCommand(ss, "-tanp", "sport = "+suffix).CombinedOutput()
 	default:
-		out, err = exec.HostCommand("lsof", "-nP", "-iTCP:"+port).CombinedOutput()
+		lsof := firstExistingPath("/usr/sbin/lsof", "/usr/bin/lsof")
+		if lsof == "" {
+			return "unable to list sockets: lsof not found"
+		}
+		out, err = exec.HostCommand(lsof, "-nP", "-iTCP"+suffix).CombinedOutput()
+		// -i matches either end, so keep the header and lines whose NAME,
+		// the field after "TCP", has the port before any "->".
+		header := true
+		out = filterLines(out, func(fields []string) bool {
+			if header {
+				header = false
+				return true
+			}
+			i := slices.Index(fields, "TCP")
+			if i < 0 || i+1 >= len(fields) {
+				return false
+			}
+			local, _, _ := strings.Cut(fields[i+1], "->")
+			return strings.HasSuffix(local, suffix)
+		})
 	}
 	if err != nil && len(out) == 0 {
 		return fmt.Sprintf("unable to list sockets on port %s: %v", port, err)
@@ -288,6 +321,27 @@ func DescribePortHolders(port string) string {
 		return fmt.Sprintf("no sockets found on port %s", port)
 	}
 	return strings.TrimRight(string(out), "\r\n")
+}
+
+// filterLines keeps the lines of out whose whitespace-separated fields pass keep.
+func filterLines(out []byte, keep func(fields []string) bool) []byte {
+	var lines []string
+	for line := range strings.Lines(string(out)) {
+		if keep(strings.Fields(line)) {
+			lines = append(lines, strings.TrimRight(line, "\r\n"))
+		}
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
+// firstExistingPath returns the first of paths that exists, or "".
+func firstExistingPath(paths ...string) string {
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return ""
 }
 
 // AllocateHostPort returns a port in [minPort, maxPort] that is free on ip and

@@ -8,6 +8,7 @@ import (
 
 	"github.com/ddev/ddev/pkg/dockerutil"
 	"github.com/ddev/ddev/pkg/netutil"
+	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/stretchr/testify/require"
 )
 
@@ -145,8 +146,36 @@ func TestDescribePortHolders(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = l.Close() })
 	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+	// The client end has the port only as its remote address, so it must not be listed.
+	conn, err := net.Dial("tcp", "127.0.0.1:"+port)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	clientPort := strconv.Itoa(conn.LocalAddr().(*net.TCPAddr).Port)
 
 	out := netutil.DescribePortHolders(port)
 	t.Log(out)
-	require.Contains(t, out, port)
+	require.Contains(t, out, "127.0.0.1:"+port)
+	require.NotContains(t, out, "127.0.0.1:"+clientPort+"->")
+	if !nodeps.IsMacOS() {
+		require.NotRegexp(t, `127\.0\.0\.1:`+clientPort+`\s+127\.0\.0\.1:`+port+`\b`, out)
+	}
+}
+
+func TestIsListeningOnAnyAddress(t *testing.T) {
+	if !nodeps.IsLinux() {
+		t.Skip("Reads /proc/net/tcp, which only Linux has")
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = l.Close() })
+	port := l.Addr().(*net.TCPAddr).Port
+
+	listening, ok := netutil.IsListeningOnAnyAddress(port)
+	require.True(t, ok)
+	require.True(t, listening)
+
+	require.NoError(t, l.Close())
+	listening, ok = netutil.IsListeningOnAnyAddress(port)
+	require.True(t, ok)
+	require.False(t, listening)
 }

@@ -197,7 +197,8 @@ func StartDdevRouter() (err error) {
 			Start: api.StartOptions{Project: routerProject},
 		})
 		if err != nil {
-			if port, ok := netutil.BindErrorPort(err); ok {
+			// util.Debug would still run the commands that build its message.
+			if port, ok := netutil.BindErrorPort(err); ok && globalconfig.DdevDebug {
 				util.Debug("Sockets on host port %s:\n%s", port, netutil.DescribePortHolders(port))
 			}
 			return fmt.Errorf("failed to start ddev-router: %v", err)
@@ -905,18 +906,15 @@ func isRouterPortInUse(port string) bool {
 		}
 		return inUse
 	}
-	// Linux refuses a non-root bind of a privileged port, so look for a listener on each local address.
+	// Linux refuses a non-root bind of a privileged port, so look for a listener on any local address.
 	if hostIP != "0.0.0.0" {
 		return false
 	}
-	localIPs, _ := netutil.GetLocalIPs()
-	for _, ip := range localIPs {
-		if netutil.IsListening(ip, p) {
-			util.Debug("isRouterPortInUse: %s:%s is listening", ip, port)
-			return true
-		}
+	listening, _ := netutil.IsListeningOnAnyAddress(p)
+	if listening {
+		util.Debug("isRouterPortInUse: a local address listens on port %s", port)
 	}
-	return false
+	return listening
 }
 
 // parseRouterPortSubstitutions parses a RouterPortSubstitutionsLabel value of
