@@ -706,9 +706,11 @@ bring a new dialog. The scripts find these quickly:
 * `macos_brew_upgrade.sh`, run by `testbot_maintenance.sh`, lists what each
   upgrade changed in the log, and as a Buildkite annotation. It removes the
   quarantine from every cask app, so Gatekeeper doesn't ask again. It also
-  compares each cask app, each cask binary, and each Homebrew program a
-  LaunchAgent starts with what it saw last time. When one changed in a way that
-  drops its privacy grants, it says so in the job and in
+  compares each cask app and each Homebrew program a LaunchAgent starts with
+  what it saw last time. A program that a job runs, such as `ngrok`, isn't
+  compared, because macOS charges its requests to the agent. When an app or
+  program changed in a way that drops its privacy grants, the script says so
+  in the job and in
   `~/.local/state/ddev-testbot/identity-changes.log`.
 * `sanetestbot.sh` runs `macos-privacy-check.sh` after it has started the
   provider and published a port. The step fails, and names the app and the
