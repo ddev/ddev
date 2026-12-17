@@ -9,14 +9,13 @@
 #
 #   1. Lists the packages the upgrade changed, in the log, and as a Buildkite
 #      annotation when it runs in a job.
-#   2. Compares the code identity of each cask app, each cask binary, and each
-#      Homebrew program that a LaunchAgent starts with the one it saw last
-#      time. macOS keys a grant to that identity: an app bundle by bundle ID
-#      and signing requirement, anything else by its path as well, and an
-#      ad-hoc signed binary by its hash. A changed identity means the grants
-#      have to be given again. The comparison is against the last run, not
-#      only this upgrade, so it also catches apps that update themselves,
-#      such as Kiri.
+#   2. Compares the code identity of each cask app and each Homebrew program
+#      that a LaunchAgent starts with the one it saw last time. Only these are
+#      "responsible" processes, whose grants macOS checks; a binary a job runs
+#      is charged to the agent. A grant is keyed to an app's bundle ID and
+#      signing requirement, or to a program's path and, if ad-hoc signed, its
+#      hash. Comparing with the last run also catches apps that update
+#      themselves, such as Kiri.
 #   3. Removes the quarantine from cask apps, so their next launch doesn't
 #      wait on a Gatekeeper "Open" dialog.
 #
@@ -51,17 +50,14 @@ mkdir -p "${STATE_DIR}"
 # Apps that aren't always installed as casks, but that testbots run.
 EXTRA_APPS=("/Applications/OrbStack.app" "/Applications/Rancher Desktop.app" "/Applications/Docker.app")
 
-# cask_artifacts prints "<cask>\t<kind>\t<path>" for each app and binary an
-# installed cask put on the machine.
-function cask_artifacts {
-  brew info --json=v2 --installed --cask 2>/dev/null | jq -r --arg prefix "${BREW_PREFIX}" '
+# cask_apps prints "<cask>\tapp\t<path>" for each app an installed cask put
+# on the machine.
+function cask_apps {
+  brew info --json=v2 --installed --cask 2>/dev/null | jq -r '
     .casks[] | .token as $t | .artifacts[]? |
     if has("app") then
       ((.app[1].target? // .app[0]) as $p |
         "\($t)\tapp\t" + (if ($p | startswith("/")) then $p else "/Applications/" + ($p | split("/") | last) end))
-    elif has("binary") then
-      ((.target? // .binary[1].target? // (.binary[0] | split("/") | last)) as $p |
-        "\($t)\tbinary\t" + (if ($p | startswith("/")) then $p else $prefix + "/bin/" + $p end))
     else empty end' || true
 }
 
@@ -95,7 +91,7 @@ function designated_requirement {
 function code_identities {
   local key kind path real app
   {
-    cask_artifacts
+    cask_apps
     launchagent_programs
     for app in "${EXTRA_APPS[@]}"; do
       printf 'app:%s\tapp\t%s\n' "$(basename "${app}" .app)" "${app}"
@@ -178,7 +174,7 @@ upgraded=$(version_changes "${work}/before" "${work}/after")
 # An upgraded cask app is quarantined again, so its next launch waits on a
 # Gatekeeper "Open" dialog that nobody on a testbot can click.
 {
-  cask_artifacts | awk -F'\t' '$2 == "app" { print $3 }'
+  cask_apps | cut -f3
   printf '%s\n' "${EXTRA_APPS[@]}"
 } | sort -u | while IFS= read -r app; do
   if [ -d "${app}" ] && grep -q com.apple.quarantine < <(xattr -r "${app}" 2>/dev/null); then
