@@ -232,6 +232,29 @@ func TestWriteGlobalConfigKeepsLinkAndMode(t *testing.T) {
 	require.Contains(t, string(content), "table_style: default")
 }
 
+// TestWriteProjectListKeepsMode checks that rewriting project_list.yaml keeps
+// the mode a user set on it.
+func TestWriteProjectListKeepsMode(t *testing.T) {
+	if nodeps.IsWindows() {
+		t.Skip("POSIX modes are not reliable on Windows")
+	}
+	t.Setenv("DDEV_XDG_CONFIG_HOME", t.TempDir())
+	projects := map[string]*globalconfig.ProjectInfo{
+		"keepmode": {AppRoot: t.TempDir()},
+	}
+	require.NoError(t, globalconfig.WriteProjectList(projects))
+	require.NoError(t, os.Chmod(globalconfig.GetProjectListPath(), 0600))
+
+	require.NoError(t, globalconfig.WriteProjectList(projects))
+
+	fi, err := os.Stat(globalconfig.GetProjectListPath())
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0600), fi.Mode().Perm())
+	content, err := os.ReadFile(globalconfig.GetProjectListPath())
+	require.NoError(t, err)
+	require.Contains(t, string(content), "keepmode:")
+}
+
 type internetActiveNetResolverStub struct {
 	sleepTime time.Duration
 	err       error

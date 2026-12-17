@@ -678,11 +678,7 @@ func WriteGlobalConfig(config GlobalConfig) error {
 
 	// Atomic, so a concurrent ddev never reads a truncated file; keep the mode
 	// a user may have set on the existing file.
-	perm := os.FileMode(0644)
-	if fi, statErr := os.Stat(GetGlobalConfigPath()); statErr == nil {
-		perm = fi.Mode().Perm()
-	}
-	err = nodeps.WriteFileAtomic(GetGlobalConfigPath(), cfgbytes, perm)
+	err = nodeps.WriteFileAtomicKeepMode(GetGlobalConfigPath(), cfgbytes, 0644)
 	if err != nil {
 		return err
 	}
@@ -867,8 +863,9 @@ func WriteProjectList(projects map[string]*ProjectInfo) error {
 	}
 
 	// Other ddev processes, such as the TUI, may read the list mid-write, and
-	// ReadProjectList sets aside a list it cannot parse.
-	return nodeps.WriteFileAtomic(GetProjectListPath(), projectsBytes, 0644)
+	// ReadProjectList sets aside a list it cannot parse. Keep the mode a user
+	// may have set on the existing file.
+	return nodeps.WriteFileAtomicKeepMode(GetProjectListPath(), projectsBytes, 0644)
 }
 
 // GetGlobalDdevDir returns the DDEV global config directory, and creates it as needed.

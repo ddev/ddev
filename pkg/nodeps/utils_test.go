@@ -584,6 +584,29 @@ func TestWriteFileAtomicDanglingSymlink(t *testing.T) {
 	require.True(t, fi.Mode().IsRegular())
 }
 
+// TestWriteFileAtomicKeepMode checks that a new file gets the default mode
+// and an existing file keeps the mode a user set on it.
+func TestWriteFileAtomicKeepMode(t *testing.T) {
+	if nodeps.IsWindows() {
+		t.Skip("POSIX modes are not reliable on Windows")
+	}
+	target := filepath.Join(t.TempDir(), "config.yaml")
+
+	require.NoError(t, nodeps.WriteFileAtomicKeepMode(target, []byte("new\n"), 0644))
+	fi, err := os.Stat(target)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0644), fi.Mode().Perm())
+
+	require.NoError(t, os.Chmod(target, 0600))
+	require.NoError(t, nodeps.WriteFileAtomicKeepMode(target, []byte("rewritten\n"), 0644))
+	fi, err = os.Stat(target)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0600), fi.Mode().Perm())
+	content, err := os.ReadFile(target)
+	require.NoError(t, err)
+	require.Equal(t, "rewritten\n", string(content))
+}
+
 func TestGetDefaultRouterPorts(t *testing.T) {
 	t.Setenv("CODESPACES", "")
 	t.Setenv("IN_DEVCONTAINER", "")
