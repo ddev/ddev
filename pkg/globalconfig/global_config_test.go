@@ -208,6 +208,30 @@ func TestUpdateGlobalConfigKeepsOtherProcessChanges(t *testing.T) {
 	require.Equal(t, "wsl2", globalconfig.DdevGlobalConfig.XdebugIDELocation)
 }
 
+// TestWriteGlobalConfigKeepsLinkAndMode checks that rewriting a symlinked
+// global_config.yaml replaces the target and keeps the link and its mode.
+func TestWriteGlobalConfigKeepsLinkAndMode(t *testing.T) {
+	if nodeps.IsWindows() {
+		t.Skip("Symlinks and POSIX modes are not reliable on Windows")
+	}
+	t.Setenv("DDEV_XDG_CONFIG_HOME", t.TempDir())
+	target := filepath.Join(t.TempDir(), "real_global_config.yaml")
+	require.NoError(t, os.WriteFile(target, []byte("table_style: bright\n"), 0600))
+	require.NoError(t, os.Symlink(target, globalconfig.GetGlobalConfigPath()))
+
+	require.NoError(t, globalconfig.WriteGlobalConfig(globalconfig.New()))
+
+	fi, err := os.Lstat(globalconfig.GetGlobalConfigPath())
+	require.NoError(t, err)
+	require.Equal(t, os.ModeSymlink, fi.Mode()&os.ModeSymlink)
+	fi, err = os.Stat(target)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0600), fi.Mode().Perm())
+	content, err := os.ReadFile(target)
+	require.NoError(t, err)
+	require.Contains(t, string(content), "table_style: default")
+}
+
 type internetActiveNetResolverStub struct {
 	sleepTime time.Duration
 	err       error
