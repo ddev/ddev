@@ -13,7 +13,4 @@
       BUILDKITE_CLEAN_CHECKOUT: true
       DOCKER_TYPE: dockerforwindows
       GOTESTSUM_JSONFILE_DIR: "test-results"
-      # C:\buildkite-agent\hooks\environment
-      # DOCKERHUB_PULL_USERNAME
-      # DOCKERHUB_PULL_PASSWORD
     parallelism: 1

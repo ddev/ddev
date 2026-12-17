@@ -20,7 +20,4 @@
       # Keep going past a failing package so one run shows every failure.
       MAKE_TARGET: "-k test TEST_TIMEOUT=3h"
       GOTESTSUM_JSONFILE_DIR: "test-results"
-      # /opt/homebrew/etc/buildkite-agent/hooks/environment
-      # DOCKERHUB_PULL_USERNAME
-      # DOCKERHUB_PULL_PASSWORD
     parallelism: 1

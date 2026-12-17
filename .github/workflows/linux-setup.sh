@@ -33,12 +33,6 @@ sudo apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-
 # The upgrade restarts dockerd
 timeout 120 bash -c 'until docker info >/dev/null 2>&1; do sleep 2; done'
 
-if [ ! -z "${DOCKERHUB_PULL_USERNAME:-}" ]; then
-  set +x
-  echo "${DOCKERHUB_PULL_PASSWORD}" | docker login --username "${DOCKERHUB_PULL_USERNAME}" --password-stdin
-  set -x
-fi
-
 if [[ "${DDEV_TEST_NO_BIND_MOUNTS:-}" == "true" ]]; then
   # Run dockerd where /home and /tmp are empty, so like a remote Docker host it
   # can't see the projects and any bind mount comes up empty. Without the system

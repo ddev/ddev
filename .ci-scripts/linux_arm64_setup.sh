@@ -8,12 +8,6 @@ set -x
 export GO_VERSION=1.22.1
 export DEBIAN_FRONTEND=noninteractive
 
-if [ ! -z "${DOCKERHUB_PULL_USERNAME:-}" ]; then
-  set +x
-  echo "${DOCKERHUB_PULL_PASSWORD}" | docker login --username "${DOCKERHUB_PULL_USERNAME}" --password-stdin
-  set -x
-fi
-
 sudo apt-get -qq update
 sudo rm -f /usr/local/bin/jq && sudo apt-get -qq install -y mysql-client postgresql-client zip jq expect build-essential curl git libnss3-tools libcurl4-gnutls-dev
 

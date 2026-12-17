@@ -30,9 +30,6 @@
       BUILDKITE_CLEAN_CHECKOUT: true
       DDEV_TEST_USE_REAL_INSTALLER: "true"
       INSTALLER_CASE: "{{matrix}}"
-      # C:\buildkite-agent\hooks\environment
-      # DOCKERHUB_PULL_USERNAME
-      # DOCKERHUB_PULL_PASSWORD
     matrix:
       # Traditional Windows (non-WSL2) installer test:
       - "traditional"
