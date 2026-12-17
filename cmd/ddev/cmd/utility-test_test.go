@@ -26,7 +26,11 @@ func TestCmdUtilityTest(t *testing.T) {
 	t.Setenv("DDEV_DEBUG", "true")
 
 	reportFile := filepath.Join(globalconfig.GetGlobalDdevDir(), "ddev-utility-test.txt")
-	_ = os.Remove(reportFile)
+	// A previous report with a looser mode must be replaced and made private.
+	err := os.WriteFile(reportFile, []byte("old report"), 0644)
+	require.NoError(t, err)
+	err = os.Chmod(reportFile, 0644)
+	require.NoError(t, err)
 	testProjectGlob := filepath.Join(filepath.Dir(site.Dir), "tryddevproject-*")
 	testProjectsBefore, err := filepath.Glob(testProjectGlob)
 	require.NoError(t, err)
@@ -53,6 +57,7 @@ func TestCmdUtilityTest(t *testing.T) {
 	report, err := os.ReadFile(reportFile)
 	require.NoError(t, err)
 	require.Contains(t, string(report), "OS Information")
+	require.NotContains(t, string(report), "old report")
 
 	// The test project directory is removed when the test finishes.
 	testProjectsAfter, err := filepath.Glob(testProjectGlob)

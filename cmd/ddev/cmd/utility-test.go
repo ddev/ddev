@@ -41,13 +41,8 @@ var UtilityTestCmd = &cobra.Command{
 
 		// A fixed name in the global DDEV directory, so support can always
 		// ask for the same file.
-		outputFilename := filepath.Join(globalconfig.GetGlobalDdevDir(), "ddev-utility-test.txt")
-		f, err := os.OpenFile(outputFilename, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
-		if err != nil {
-			util.Failed("Failed to create output file: %v", err)
-		}
-		defer f.Close()
-		outputFilename = filepath.ToSlash(outputFilename)
+		outputPath := filepath.Join(globalconfig.GetGlobalDdevDir(), "ddev-utility-test.txt")
+		outputFilename := filepath.ToSlash(outputPath)
 
 		util.Success("Please make sure you have already looked at troubleshooting guide:")
 		util.Success("%s", versionconstants.DocsURL("users/usage/troubleshooting/"))
@@ -65,6 +60,17 @@ var UtilityTestCmd = &cobra.Command{
 		}
 		util.Success("Doing ddev poweroff but will restart projects at completion")
 		ddevapp.PowerOff()
+
+		// Open the report only now, so cancelling keeps the previous one. Chmod
+		// because O_CREATE sets the mode only on a new file.
+		f, err := os.OpenFile(outputPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+		if err == nil {
+			err = f.Chmod(0600)
+		}
+		if err != nil {
+			util.Failed("Failed to create output file %s: %v", outputPath, err)
+		}
+		defer f.Close()
 
 		scriptPath, removeScript, err := writeEmbeddedScript("test_ddev.sh")
 		if err != nil {
