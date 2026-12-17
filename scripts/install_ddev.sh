@@ -11,7 +11,7 @@ set -o nounset
 if [ ! -d /usr/local/bin ]; then echo 'using sudo to mkdir missing /usr/local/bin' && sudo mkdir -p /usr/local/bin; fi
 
 DDEV_GITHUB_OWNER=${DDEV_GITHUB_OWNER:-ddev}
-ARTIFACTS="ddev ddev-hostname mkcert ddev-gui"
+ARTIFACTS="ddev ddev-hostname mkcert"
 
 TMPDIR=/tmp
 
@@ -20,6 +20,15 @@ GREEN='\033[32m'
 YELLOW='\033[33m'
 RESET='\033[0m'
 OS=$(uname)
+# On WSL2, `ddev gui` runs the Windows app, ddev-gui.exe, so the Linux app is
+# not installed there. DDEV checks /proc/version the same way.
+WSL2=false
+if [[ "$OS" == "Linux" ]] && grep -q -- "-microsoft" /proc/version 2>/dev/null; then
+  WSL2=true
+fi
+if [[ "$WSL2" == "false" ]]; then
+  ARTIFACTS="${ARTIFACTS} ddev-gui"
+fi
 BINOWNER=$(ls -ld /usr/local/bin | awk '{print $3}')
 USER=$(whoami)
 SHACMD=""
@@ -188,14 +197,21 @@ if [ -n "${GUI_ZIP}" ]; then
     printf "${GREEN}Installed the experimental DDEV GUI app in /Applications/DDEV.app. Run \"ddev gui\" to open it.${RESET}\n"
   fi
   rm -f "${GUI_ZIP}"
-elif [ -f /usr/local/bin/ddev-gui ] && [ -f com.ddev.gui.desktop ]; then
-  apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-  icons_dir="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
-  mkdir -p "${apps_dir}" "${icons_dir}"
-  sed 's|^Exec=ddev-gui$|Exec=/usr/local/bin/ddev-gui|' com.ddev.gui.desktop >"${apps_dir}/com.ddev.gui.desktop"
-  cp com.ddev.gui.svg "${icons_dir}/com.ddev.gui.svg"
+elif [[ "$WSL2" == "false" ]] && [ -f /usr/local/bin/ddev-gui ] && [ -f com.ddev.gui.desktop ]; then
+  # The menu entry and icon go in /usr/local/share, next to the binary, so
+  # every user who can run the app also sees it in the app menu.
+  apps_dir=/usr/local/share/applications
+  icons_dir=/usr/local/share/icons/hicolor/scalable/apps
+  SHARE_SUDO=""
+  if ! mkdir -p "${apps_dir}" "${icons_dir}" 2>/dev/null || [ ! -w "${apps_dir}" ] || [ ! -w "${icons_dir}" ]; then
+    SHARE_SUDO=sudo
+    printf "${YELLOW}Running \"sudo\" to install the DDEV menu entry and icon in /usr/local/share. Please enter your password if prompted.${RESET}\n"
+    sudo mkdir -p "${apps_dir}" "${icons_dir}"
+  fi
+  sed 's|^Exec=ddev-gui$|Exec=/usr/local/bin/ddev-gui|' com.ddev.gui.desktop | ${SHARE_SUDO} tee "${apps_dir}/com.ddev.gui.desktop" >/dev/null
+  ${SHARE_SUDO} cp com.ddev.gui.svg "${icons_dir}/com.ddev.gui.svg"
   if command -v update-desktop-database >/dev/null; then
-    update-desktop-database "${apps_dir}" >/dev/null 2>&1 || true
+    ${SHARE_SUDO} update-desktop-database "${apps_dir}" >/dev/null 2>&1 || true
   fi
   printf "${GREEN}Installed the experimental DDEV GUI app as /usr/local/bin/ddev-gui. Run \"ddev gui\" or open DDEV from your desktop's app menu.${RESET}\n"
 
@@ -211,11 +227,14 @@ elif [ -f /usr/local/bin/ddev-gui ] && [ -f com.ddev.gui.desktop ]; then
   if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = "1" ] && command -v apparmor_parser >/dev/null; then
     profile=/etc/apparmor.d/ddev-gui-usr-local
     printf "${YELLOW}Installing the AppArmor profile ${profile} so the GUI app can start its sandbox. Please enter your password if prompted.${RESET}\n"
-    printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\nprofile ddev-gui-usr-local /usr/local/bin/ddev-gui flags=(unconfined) {\n  userns,\n}\n' | sudo tee "${profile}" >/dev/null
-    sudo apparmor_parser -r "${profile}" || printf "${RED}Loading ${profile} failed; the GUI app may not start.${RESET}\n"
+    if printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\nprofile ddev-gui-usr-local /usr/local/bin/ddev-gui flags=(unconfined) {\n  userns,\n}\n' | sudo tee "${profile}" >/dev/null; then
+      sudo apparmor_parser -r "${profile}" || printf "${RED}Loading ${profile} failed; the GUI app may not start.${RESET}\n"
+    else
+      printf "${RED}Writing ${profile} failed; the GUI app may not start.${RESET}\n"
+    fi
   fi
 fi
-rm -f com.ddev.gui.desktop com.ddev.gui.svg
+rm -f ddev-gui com.ddev.gui.desktop com.ddev.gui.svg
 
 if command -v brew >/dev/null ; then
     if [ -d "$(brew --prefix)/etc/bash_completion.d" ]; then

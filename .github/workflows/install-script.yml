@@ -64,8 +64,8 @@ jobs:
             test -x /Applications/DDEV.app/Contents/MacOS/ddev-gui
           else
             test -x /usr/local/bin/ddev-gui
-            grep -qx 'Exec=/usr/local/bin/ddev-gui' ~/.local/share/applications/com.ddev.gui.desktop
-            test -f ~/.local/share/icons/hicolor/scalable/apps/com.ddev.gui.svg
+            grep -qx 'Exec=/usr/local/bin/ddev-gui' /usr/local/share/applications/com.ddev.gui.desktop
+            test -f /usr/local/share/icons/hicolor/scalable/apps/com.ddev.gui.svg
             if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = "1" ]; then
               sudo aa-status | grep -q ddev-gui-usr-local
             fi

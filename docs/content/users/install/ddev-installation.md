@@ -102,7 +102,7 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
         If you previously used DDEV’s [install script](#install-script), you can remove that version:
 
         ```
-        sudo rm -f /usr/local/bin/ddev /usr/local/bin/ddev-hostname /usr/local/bin/ddev-gui /usr/local/bin/mkcert ~/.local/share/applications/com.ddev.gui.desktop
+        sudo rm -f /usr/local/bin/ddev /usr/local/bin/ddev-hostname /usr/local/bin/ddev-gui /usr/local/bin/mkcert /usr/local/share/applications/com.ddev.gui.desktop /usr/local/share/icons/hicolor/scalable/apps/com.ddev.gui.svg /etc/apparmor.d/ddev-gui-usr-local
         ```
 
         If you previously [installed DDEV with Homebrew](#homebrew), you can run `brew unlink ddev` to get rid of the Homebrew version.

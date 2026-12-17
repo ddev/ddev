@@ -42,7 +42,7 @@ The app contains no DDEV code. It runs `ddev gui --desktop` from the `ddev` you 
     yay -S ddev-bin ddev-gui-bin
     ```
 
-    The [install script](../install/ddev-installation.md#install-script-linux) installs the app as `/usr/local/bin/ddev-gui`, with a desktop entry in `~/.local/share/applications`. It warns about missing GTK and WebKitGTK libraries, and on Ubuntu 24.04 and later it uses `sudo` to add the AppArmor profile that the app's sandbox needs.
+    The [install script](../install/ddev-installation.md#install-script-linux) installs the app as `/usr/local/bin/ddev-gui`, with a desktop entry in `/usr/local/share/applications`. It skips the app on WSL2, where `ddev gui` uses the Windows app. It warns about missing GTK and WebKitGTK libraries, and on Ubuntu 24.04 and later it uses `sudo` to add the AppArmor profile that the app's sandbox needs.
 
     The app needs GTK 4 and WebKitGTK 6, as in Ubuntu 24.04 or Debian 13 and later. The tray icon needs a StatusNotifierItem host: Ubuntu's GNOME and KDE Plasma have one, and GNOME elsewhere needs the AppIndicator extension.
 
