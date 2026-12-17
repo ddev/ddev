@@ -262,10 +262,12 @@ func IsEnvFalse(envVar string) bool {
 // WriteFileAtomic writes data to a temp file beside path and renames it into
 // place, so readers see the old or the new content, never a truncated file,
 // and a failed write leaves the old file intact. A symlinked path keeps its
-// link and the target is replaced.
+// link and the target is replaced, or created if the link is dangling.
 func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
+	} else if errors.Is(err, os.ErrNotExist) {
+		path = resolveDanglingSymlink(path)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
@@ -300,4 +302,29 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 		}
 	}
 	return err
+}
+
+// resolveDanglingSymlink follows path while it is a symlink and returns the
+// final, missing target, so a dotfiles-managed link to a file that doesn't
+// exist yet gets that file created instead of being replaced. A path that
+// isn't a link is returned unchanged.
+func resolveDanglingSymlink(path string) string {
+	// Bound the hops like the kernel does, so a link loop can't spin forever.
+	for range 40 {
+		target, err := os.Readlink(path)
+		if err != nil {
+			return path
+		}
+		if !filepath.IsAbs(target) {
+			// A relative target is relative to the link's real directory;
+			// resolve that first so a ".." isn't cleaned away lexically.
+			dir := filepath.Dir(path)
+			if realDir, err := filepath.EvalSymlinks(dir); err == nil {
+				dir = realDir
+			}
+			target = filepath.Join(dir, target)
+		}
+		path = target
+	}
+	return path
 }
