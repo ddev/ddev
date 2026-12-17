@@ -784,9 +784,9 @@ func portConflictHelp(err error) string {
 	return b.String()
 }
 
-// CheckRouterPorts tries to connect to the ports the router will use as a heuristic to find out
-// if they're available for docker to bind to. Returns an error if either one results
-// in a successful connection.
+// CheckRouterPorts checks whether Docker will be able to bind the ports the
+// router will use, by connecting to each one and then trying to bind it on the
+// router's host address. Returns an error if either check finds a port in use.
 func CheckRouterPorts(activeApps []*DdevApp) error {
 	routerContainer, _ := FindDdevRouter()
 	var existingExposedPorts []string

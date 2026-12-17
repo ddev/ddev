@@ -126,10 +126,13 @@ func TestIsHostPortInUse(t *testing.T) {
 
 func TestBindErrorPort(t *testing.T) {
 	for msg, want := range map[string]string{
-		"failed to bind host port 0.0.0.0:443/tcp: address already in use":      "443",
-		"failed to bind host port [::]:8443/tcp: address already in use":        "8443",
-		"Bind for 127.0.0.1:80 failed: port is already allocated":               "80",
-		"Error response from daemon: Bind for 0.0.0.0:33000 failed: port is...": "33000",
+		"failed to bind host port 0.0.0.0:443/tcp: address already in use":                                              "443",
+		"failed to bind host port [::]:8443/tcp: address already in use":                                                "8443",
+		"Bind for 127.0.0.1:80 failed: port is already allocated":                                                       "80",
+		"Error response from daemon: Bind for 0.0.0.0:33000 failed: port is...":                                         "33000",
+		"error while calling RootlessKit PortManager.AddPort(): listen tcp4 0.0.0.0:8443: bind: address already in use": "8443",
+		"rootlessport listen tcp 0.0.0.0:8443: bind: address already in use":                                            "8443",
+		"listen tcp6 [::]:443: bind: address already in use":                                                            "443",
 	} {
 		port, ok := netutil.BindErrorPort(errors.New(msg))
 		require.True(t, ok, msg)

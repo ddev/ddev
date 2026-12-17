@@ -202,12 +202,8 @@ func NormalizeURL(rawURL string) string {
 // It binds instead of dialing, so on Linux it also catches a port held by a
 // socket that isn't listening, such as the local end of an outgoing connection.
 func IsHostPortFree(ip string, port int) bool {
-	l, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(port)))
-	if err != nil {
-		return false
-	}
-	_ = l.Close()
-	return true
+	inUse, checked := IsHostPortInUse(ip, port)
+	return checked && !inUse
 }
 
 // IsHostPortInUse binds ip:port and reports whether it failed because another
@@ -233,11 +229,12 @@ func isAddrInUse(err error) bool {
 	return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.Errno(10048))
 }
 
-var bindErrorPortRegex = regexp.MustCompile(`(?:bind host port|Bind for) \S*:(\d+)`)
+var bindErrorPortRegex = regexp.MustCompile(`(?:bind host port|Bind for|listen tcp[46]?) \S*:(\d+)`)
 
-// BindErrorPort returns the host port in a Docker port-binding error, such as
-// "failed to bind host port 0.0.0.0:443/tcp: address already in use" or
-// "Bind for 127.0.0.1:443 failed: port is already allocated".
+// BindErrorPort returns the host port in a Docker or Podman port-binding error,
+// such as "failed to bind host port 0.0.0.0:443/tcp: address already in use",
+// "Bind for 127.0.0.1:443 failed: port is already allocated", or rootless
+// "rootlessport listen tcp 0.0.0.0:8443: bind: address already in use".
 func BindErrorPort(err error) (string, bool) {
 	if err == nil {
 		return "", false
