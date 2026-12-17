@@ -2,9 +2,11 @@ package cmd
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/ddev/ddev/pkg/exec"
+	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/testcommon"
 	"github.com/stretchr/testify/require"
@@ -23,6 +25,12 @@ func TestCmdUtilityTest(t *testing.T) {
 	t.Setenv("DDEV_NONINTERACTIVE", "true")
 	t.Setenv("DDEV_DEBUG", "true")
 
+	reportFile := filepath.Join(globalconfig.GetGlobalDdevDir(), "ddev-utility-test.txt")
+	_ = os.Remove(reportFile)
+	testProjectGlob := filepath.Join(filepath.Dir(site.Dir), "tryddevproject-*")
+	testProjectsBefore, err := filepath.Glob(testProjectGlob)
+	require.NoError(t, err)
+
 	out, err := exec.RunHostCommand(DdevBin, "utility", "test")
 	require.NoError(t, err, "out=%s", out)
 	require.Contains(t, out, "OS Information")
@@ -33,4 +41,22 @@ func TestCmdUtilityTest(t *testing.T) {
 	if !nodeps.IsWindows() {
 		require.Contains(t, out, "PING dkdkd.ddev.site")
 	}
+
+	// The report is written to the global DDEV directory and readable only by the user.
+	require.Contains(t, out, filepath.ToSlash(reportFile))
+	info, err := os.Stat(reportFile)
+	require.NoError(t, err)
+	require.NotZero(t, info.Size())
+	if !nodeps.IsWindows() {
+		require.Equal(t, os.FileMode(0600), info.Mode().Perm())
+	}
+	report, err := os.ReadFile(reportFile)
+	require.NoError(t, err)
+	require.Contains(t, string(report), "OS Information")
+
+	// The test project directory is removed when the test finishes.
+	testProjectsAfter, err := filepath.Glob(testProjectGlob)
+	require.NoError(t, err)
+	require.ElementsMatch(t, testProjectsBefore, testProjectsAfter, "ddev utility test left a tryddevproject-* directory behind")
+	require.NotContains(t, out, "Unable to remove the test project files")
 }

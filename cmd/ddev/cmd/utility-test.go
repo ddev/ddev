@@ -49,13 +49,12 @@ var UtilityTestCmd = &cobra.Command{
 		defer f.Close()
 		outputFilename = filepath.ToSlash(outputFilename)
 
-		// Run the embedded script directly; there is no copy on disk to manage.
-		script, err := bundledAssets.ReadFile("scripts/test_ddev.sh")
+		scriptPath, removeScript, err := writeEmbeddedScript("test_ddev.sh")
 		if err != nil {
-			util.Failed("Failed to read embedded test_ddev.sh: %v", err)
+			util.Failed("Failed to write test_ddev.sh to a temporary file: %v", err)
 		}
-		c := []string{"-c", string(script), "test_ddev.sh", outputFilename}
-		util.Debug("Running embedded test_ddev.sh with %s, output to %s", bashPath, outputFilename)
+		c := []string{scriptPath, outputFilename}
+		util.Debug("Running %s %v", bashPath, c)
 
 		util.Success("Please make sure you have already looked at troubleshooting guide:")
 		util.Success("%s", versionconstants.DocsURL("users/usage/troubleshooting/"))
@@ -78,6 +77,7 @@ var UtilityTestCmd = &cobra.Command{
 		mw := io.MultiWriter(os.Stdout, f)
 
 		testErr := exec.RunInteractiveCommandWithOutput(bashPath, c, mw)
+		removeScript()
 		util.Success("\n\n==== Restarting previously-running DDEV projects====")
 		for _, app := range activeApps {
 			_ = app.Start()

@@ -72,6 +72,7 @@ get_global_ddev_dir() {
 }
 
 function cleanup {
+  trap "" SIGINT SIGTERM SIGQUIT
   printf "\n\nCleanup: deleting test project %s\n" "${PROJECT_NAME}"
   ddev delete -Oy ${PROJECT_NAME}
   if [[ "${PROJECT_DIR}" == */tryddevproject-[0-9]* ]]; then
@@ -156,7 +157,10 @@ printf "RUN timeout 30 apt-get update || true\nRUN curl --connect-timeout 10 --m
 
 set +eu
 
-trap cleanup SIGINT SIGTERM SIGQUIT EXIT
+# Run cleanup once on exit. A signal only exits, so the script never continues
+# after Ctrl-C in the parent directory, where it would write web/index.php.
+trap cleanup EXIT
+trap "exit 130" SIGINT SIGTERM SIGQUIT
 
 header "User information (id -a)"
 id -a

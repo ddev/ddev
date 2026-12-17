@@ -38,13 +38,12 @@ DDEV_DIAGNOSE_FULL=true ddev utility diagnose  # Include test project creation`,
 			util.Failed("%s does not exist, please install git-bash to use 'ddev utility diagnose'", bashPath)
 		}
 
-		// Run the embedded script directly; there is no copy on disk to manage.
-		script, err := bundledAssets.ReadFile("scripts/diagnose_ddev.sh")
+		scriptPath, removeScript, err := writeEmbeddedScript("diagnose_ddev.sh")
 		if err != nil {
-			util.Failed("Failed to read embedded diagnose_ddev.sh: %v", err)
+			util.Failed("Failed to write diagnose_ddev.sh to a temporary file: %v", err)
 		}
-		c := []string{"-c", string(script), "diagnose_ddev.sh"}
-		util.Debug("Running embedded diagnose_ddev.sh with %s", bashPath)
+		c := []string{scriptPath}
+		util.Debug("Running %s %v", bashPath, c)
 
 		// Show introductory message
 		output.UserOut.Println("Running DDEV diagnostics...")
@@ -61,6 +60,7 @@ DDEV_DIAGNOSE_FULL=true ddev utility diagnose  # Include test project creation`,
 
 		// Run the script with output to stdout
 		err = exec.RunInteractiveCommandWithOutput(bashPath, c, os.Stdout)
+		removeScript()
 		if err != nil {
 			// Script already printed diagnostic info, just exit with error code
 			os.Exit(1)

@@ -2231,7 +2231,7 @@ ddev utility remote-data --type=addon-data
 
 ### `utility test`
 
-Run diagnostics using the embedded [test script](https://github.com/ddev/ddev/blob/main/cmd/ddev/cmd/scripts/test_ddev.sh).
+Run diagnostics using the embedded [test script](https://github.com/ddev/ddev/blob/main/cmd/ddev/cmd/scripts/test_ddev.sh). It creates a small test project next to the current project and removes it when done. It writes the report to `ddev-utility-test.txt` in the global DDEV directory, usually `~/.ddev/ddev-utility-test.txt` (`%USERPROFILE%\.ddev\ddev-utility-test.txt` on Windows). Attach that file when you ask for support.
 
 Example:
 

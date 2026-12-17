@@ -30,8 +30,8 @@ body:
         Whether you’re having trouble or not, this context skips a bunch of questions we'd have to ask afterwards:
 
         1. Make sure you’re on the [latest stable version](https://github.com/ddev/ddev/releases/latest) before reporting, [upgrading](https://docs.ddev.com/en/stable/users/install/ddev-installation/) if necessary.
-        2. In your project directory, run `ddev utility test`. When it finishes, it prints the name of the file it wrote. **Attach that file** by clicking this box and dragging the file in. Please don't paste its contents; it's long. (If the test project works, there may not be something wrong with DDEV but something to [troubleshoot in your project](https://docs.ddev.com/en/stable/users/usage/troubleshooting/).)
-        3. If you can't run `ddev utility test`, paste the output of `ddev utility diagnose` here instead.
+        2. In your project directory, run `ddev utility test`. When it finishes, it prints the name of the file it wrote. **Attach that file** by clicking this box and dragging the file in. Please don't paste its contents; it's long. The file is usually `~/.ddev/ddev-utility-test.txt` (`%USERPROFILE%\.ddev\ddev-utility-test.txt` on Windows). File pickers often hide the `.ddev` folder: type the path into the picker, press `Cmd+Shift+.` on macOS, or turn on "Hidden items" in Windows File Explorer. (If the test project works, there may not be something wrong with DDEV but something to [troubleshoot in your project](https://docs.ddev.com/en/stable/users/usage/troubleshooting/).)
+        3. If you can't run `ddev utility test`, paste the output of `ddev utility diagnose` here instead, inside a code block: put a line with three backticks (```` ``` ````) before it and another after it.
     validations:
       required: false
   - type: textarea
