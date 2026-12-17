@@ -67,7 +67,7 @@ jobs:
             grep -qx 'Exec=/usr/local/bin/ddev-gui' /usr/local/share/applications/com.ddev.gui.desktop
             test -f /usr/local/share/icons/hicolor/scalable/apps/com.ddev.gui.svg
             if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = "1" ]; then
-              sudo aa-status | grep -q ddev-gui-usr-local
+              sudo aa-status | grep ddev-gui-usr-local >/dev/null
             fi
           fi
           test ! -e /tmp/com.ddev.gui.desktop

@@ -26,9 +26,6 @@ WSL2=false
 if [[ "$OS" == "Linux" ]] && grep -q -- "-microsoft" /proc/version 2>/dev/null; then
   WSL2=true
 fi
-if [[ "$WSL2" == "false" ]]; then
-  ARTIFACTS="${ARTIFACTS} ddev-gui"
-fi
 BINOWNER=$(ls -ld /usr/local/bin | awk '{print $3}')
 USER=$(whoami)
 SHACMD=""
@@ -153,6 +150,10 @@ cd $TMPDIR
 rm -f ddev-gui com.ddev.gui.desktop com.ddev.gui.svg
 $SHACMD -c "$SHAFILE"
 tar -xzf $TARBALL
+# Older releases, like v1.25.6, have no ddev-gui in the tarball.
+if [[ "$WSL2" == "false" ]] && [ -f ddev-gui ]; then
+  ARTIFACTS="${ARTIFACTS} ddev-gui"
+fi
 
 printf "${GREEN}Download verified. Ready to place ddev, ddev-hostname, and mkcert in your /usr/local/bin.${RESET}\n"
 
