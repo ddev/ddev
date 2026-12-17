@@ -178,7 +178,7 @@ func TestCmdExec(t *testing.T) {
 	// runc (Docker) emits "no such file or directory" while crun (Podman)
 	// emits "No such file or directory", so compare case-insensitively.
 	// socktainer creates a missing exec working directory (socktainer#499),
-	// and so does Kiri since 0.3.3.
+	// and so does Kiri since 0.3.3 (https://github.com/libracoder/kiri/issues/1461).
 	if !dockerutil.IsAppleContainer() && !dockerutil.IsKiri() {
 		out, err = exec.RunHostCommand(DdevBin, "exec", "-d", "/does/not/exist", "pwd")
 		assert.Error(err)
