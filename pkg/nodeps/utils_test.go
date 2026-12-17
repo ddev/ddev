@@ -542,6 +542,48 @@ func TestWriteFileAtomic(t *testing.T) {
 	}
 }
 
+func TestWriteFileAtomicDanglingSymlink(t *testing.T) {
+	if nodeps.IsWindows() {
+		t.Skip("Creating symlinks on Windows needs developer mode or admin rights")
+	}
+	dir := t.TempDir()
+	realDir := filepath.Join(dir, "real")
+	linkDir := filepath.Join(dir, "links")
+	require.NoError(t, os.Mkdir(realDir, 0755))
+	require.NoError(t, os.Mkdir(linkDir, 0755))
+
+	cases := map[string]string{
+		"absolute": filepath.Join(realDir, "abs.yaml"),
+		"relative": filepath.Join("..", "real", "rel.yaml"),
+	}
+	for name, linkTarget := range cases {
+		t.Run(name, func(t *testing.T) {
+			link := filepath.Join(linkDir, name+".yaml")
+			require.NoError(t, os.Symlink(linkTarget, link))
+
+			require.NoError(t, nodeps.WriteFileAtomic(link, []byte("created\n"), 0644))
+
+			fi, err := os.Lstat(link)
+			require.NoError(t, err)
+			require.NotZero(t, fi.Mode()&os.ModeSymlink, "the link was replaced by a regular file")
+			created := linkTarget
+			if !filepath.IsAbs(created) {
+				created = filepath.Join(linkDir, linkTarget)
+			}
+			content, err := os.ReadFile(created)
+			require.NoError(t, err)
+			require.Equal(t, "created\n", string(content))
+		})
+	}
+
+	// A missing path that isn't a link is still created as a regular file.
+	plain := filepath.Join(dir, "plain.yaml")
+	require.NoError(t, nodeps.WriteFileAtomic(plain, []byte("plain\n"), 0644))
+	fi, err := os.Lstat(plain)
+	require.NoError(t, err)
+	require.True(t, fi.Mode().IsRegular())
+}
+
 func TestGetDefaultRouterPorts(t *testing.T) {
 	t.Setenv("CODESPACES", "")
 	t.Setenv("IN_DEVCONTAINER", "")
