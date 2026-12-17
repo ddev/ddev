@@ -647,7 +647,7 @@ repository, under "Pushed Checks for macOS and Windows Runners" in
 10. `sudo mkdir -p /usr/local/bin && sudo chown -R testbot /usr/local/bin`
 11. Install [Homebrew](https://brew.sh/) `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`
 12. After installing Homebrew follow the instructions it gives you at the end to add brew to your PATH.
-13. Install everything you’ll need with `brew install buildkite/buildkite/buildkite-agent@4 bats-core composer docker docker-buildx docker-compose docker-credential-helper git golang jq mysql-client@8.0 mkcert netcat p7zip && brew install --cask docker-desktop iterm2 ngrok && brew link --force mysql-client`. Colima, Lima, and Podman need the Homebrew `docker` CLI even where Docker Desktop isn't installed. The `docker-desktop` cask needs `sudo`, so run it in a terminal on the machine rather than over a non-interactive SSH command.
+13. Install everything you’ll need with `brew install buildkite/buildkite/buildkite-agent@4 bats-core composer docker docker-buildx docker-compose docker-credential-helper git golang jq mysql-client@8.0 mkcert netcat p7zip && brew install --cask docker-desktop ngrok && brew link --force mysql-client`. Colima, Lima, and Podman need the Homebrew `docker` CLI even where Docker Desktop isn't installed. The `docker-desktop` cask needs `sudo`, so run it in a terminal on the machine rather than over a non-interactive SSH command.
 14. Run `ngrok authtoken <token>` with token for free account from 1Password.
 15. Run `mkcert -install`.
 16. If Docker Desktop will be deployed, run Docker manually and go through its configuration routine.
@@ -659,7 +659,7 @@ repository, under "Pushed Checks for macOS and Windows Runners" in
     * Turn off kubernetes.
     * Set virtualization to VZ
     * Set mount type to VirtioFS
-19. Run iTerm. You may need to allow full disk access permissions.
+19. Install [iTerm](https://iterm2.com/) from its website, not with Homebrew. It updates itself, and a Homebrew upgrade of it fails when it needs `sudo`. Run it, and turn on its automatic update checks. You may need to allow full disk access permissions.
 20. Run `mkdir ~/workspace && cd ~/workspace && git clone https://github.com/ddev/ddev`.
 21. `git config --global --add safe.directory '*'`.
 22. Edit `/usr/local/etc/buildkite-agent/buildkite-agent.cfg` or `/opt/homebrew/etc/buildkite-agent/buildkite-agent.cfg` to add
