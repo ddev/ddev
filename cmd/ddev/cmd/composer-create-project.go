@@ -154,14 +154,14 @@ ddev composer create-project --prefer-dist --no-interaction --no-dev psr/log .
 		if nodeps.IsWindows() {
 			rsyncArgs = "-rlD" // on windows can't do perms, owner, group, times
 		}
-		_, _, err = app.Exec(&ddevapp.ExecOpts{
+		_, stderr, err = app.Exec(&ddevapp.ExecOpts{
 			Service: "web",
 			Cmd:     fmt.Sprintf(`rsync %[1]s "%[2]s/" "%[3]s/" && rm -rf "%[2]s"`, rsyncArgs, containerInstallPath, app.GetComposerRoot(true, false)),
 			Dir:     "/var/www/html",
 		})
 
 		if err != nil {
-			util.Failed("Failed to create project: %v", err)
+			util.Failed("Failed to create project: %v\nstderr=%v", err, stderr)
 		}
 
 		prepareAppForComposer(app)
@@ -440,9 +440,14 @@ func appendAllArgsAtTheEnd(args []string, containerInstallPath string, app *ddev
 // getListOfComposerOptionsThatCanHaveValues returns slice of options that can have values in the "composer create-project"
 // This is needed to properly filter out arguments.
 func getListOfComposerOptionsThatCanHaveValues(app *ddevapp.DdevApp) []string {
+	// Run in the project root, which always exists in the container. The
+	// Composer root may not exist there yet: ddev creates it on the host just
+	// before this, and with Mutagen it isn't synced until later. An exec in a
+	// missing directory fails on Docker, which left the option list empty,
+	// and some runtimes create the directory as root instead.
 	stdout, _, err := app.Exec(&ddevapp.ExecOpts{
 		Service: "web",
-		Dir:     app.GetComposerRoot(true, false),
+		Dir:     "/var/www/html",
 		RawCmd:  []string{"composer", "create-project", "--help"},
 		Env:     []string{"XDEBUG_MODE=off"},
 	})
@@ -484,9 +489,17 @@ func isValidComposerOption(app *ddevapp.DdevApp, command string, option string) 
 	validateCmd := []string{"composer", command}
 	validateCmd = append(validateCmd, strings.Split(option, " ")...)
 	validateCmd = append(validateCmd, "--dry-run")
+	// create-project validates its options before the project is moved into
+	// the Composer root, which may not be in the container yet (see
+	// getListOfComposerOptionsThatCanHaveValues). The other commands need
+	// the Composer root, because --dry-run reads its composer.json.
+	dir := getComposerRootInContainer(app)
+	if command == "create-project" {
+		dir = "/var/www/html"
+	}
 	_, stderr, err := app.Exec(&ddevapp.ExecOpts{
 		Service: "web",
-		Dir:     getComposerRootInContainer(app),
+		Dir:     dir,
 		RawCmd:  validateCmd,
 		Env:     []string{"XDEBUG_MODE=off"},
 	})
