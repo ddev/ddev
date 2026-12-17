@@ -1,11 +1,15 @@
 package ddevapp
 
 import (
+	"net"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/ddev/ddev/pkg/dockerutil"
 	"github.com/ddev/ddev/pkg/globalconfig"
+	"github.com/ddev/ddev/pkg/netutil"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -164,4 +168,32 @@ func TestWriteConfigKeepsProjectPortsMatchingDefaultOrGlobal(t *testing.T) {
 	written, err := NewApp(app.AppRoot, false)
 	require.NoError(t, err)
 	require.Equal(t, nodeps.DdevDefaultRouterHTTPPort, written.GetPrimaryRouterHTTPPort())
+}
+
+func TestIsRouterPortInUseBindAllInterfaces(t *testing.T) {
+	if !nodeps.IsLinux() || nodeps.IsWSL2() {
+		// macOS lets a 0.0.0.0 bind share a port with a specific address, and Windows is untested.
+		t.Skip("Only Linux refuses a 0.0.0.0 bind while another local address holds the port")
+	}
+	if !dockerutil.CanCheckHostPortsLocally() {
+		t.Skip("Docker host ports can't be checked locally")
+	}
+	localIPs, err := netutil.GetLocalIPs()
+	require.NoError(t, err)
+	if len(localIPs) == 0 {
+		t.Skip("No non-loopback IPv4 address")
+	}
+	l, err := net.Listen("tcp", net.JoinHostPort(localIPs[0], "0"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = l.Close() })
+	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+
+	orig := globalconfig.DdevGlobalConfig.RouterBindAllInterfaces
+	t.Cleanup(func() { globalconfig.DdevGlobalConfig.RouterBindAllInterfaces = orig })
+
+	globalconfig.DdevGlobalConfig.RouterBindAllInterfaces = false
+	require.False(t, isRouterPortInUse(port), "a listener on %s:%s doesn't block the Docker IP", localIPs[0], port)
+
+	globalconfig.DdevGlobalConfig.RouterBindAllInterfaces = true
+	require.True(t, isRouterPortInUse(port), "a listener on %s:%s blocks 0.0.0.0", localIPs[0], port)
 }

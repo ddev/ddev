@@ -197,6 +197,10 @@ func StartDdevRouter() (err error) {
 			Start: api.StartOptions{Project: routerProject},
 		})
 		if err != nil {
+			// util.Debug would still run the commands that build its message.
+			if port, ok := netutil.BindErrorPort(err); ok && globalconfig.DdevDebug {
+				util.Debug("Sockets on host port %s:\n%s", port, netutil.DescribePortHolders(port))
+			}
 			return fmt.Errorf("failed to start ddev-router: %v", err)
 		}
 	} else {
@@ -780,9 +784,9 @@ func portConflictHelp(err error) string {
 	return b.String()
 }
 
-// CheckRouterPorts tries to connect to the ports the router will use as a heuristic to find out
-// if they're available for docker to bind to. Returns an error if either one results
-// in a successful connection.
+// CheckRouterPorts checks whether Docker will be able to bind the ports the
+// router will use, by connecting to each one and then trying to bind it on the
+// router's host address. Returns an error if either check finds a port in use.
 func CheckRouterPorts(activeApps []*DdevApp) error {
 	routerContainer, _ := FindDdevRouter()
 	var existingExposedPorts []string
@@ -801,7 +805,7 @@ func CheckRouterPorts(activeApps []*DdevApp) error {
 		if nodeps.ArrayContainsString(existingExposedPorts, port) {
 			continue
 		}
-		if netutil.IsPortActive(port) {
+		if isRouterPortInUse(port) {
 			portError = routerPortInUseError{port: port}
 			break
 		}
@@ -871,11 +875,46 @@ func isRouterSubstitutePortFree(p int) bool {
 	if !dockerutil.CanCheckHostPortsLocally() {
 		return !netutil.IsPortActive(strconv.Itoa(p))
 	}
-	hostIP, _ := dockerutil.GetDockerIP()
+	return netutil.IsHostPortFree(routerHostIP(), p)
+}
+
+// routerHostIP is the host address the router publishes its ports on.
+func routerHostIP() string {
 	if globalconfig.DdevGlobalConfig.RouterBindAllInterfaces {
-		hostIP = "0.0.0.0"
+		return "0.0.0.0"
 	}
-	return netutil.IsHostPortFree(hostIP, p)
+	hostIP, _ := dockerutil.GetDockerIP()
+	return hostIP
+}
+
+// isRouterPortInUse reports whether port is taken on the address the router
+// publishes it on. Dialing the Docker IP alone misses a socket that is bound
+// but not listening and, with router_bind_all_interfaces, a listener on
+// another local address. Either one makes Docker's bind fail.
+func isRouterPortInUse(port string) bool {
+	if netutil.IsPortActive(port) {
+		return true
+	}
+	p, err := strconv.Atoi(port)
+	if err != nil || !dockerutil.CanCheckHostPortsLocally() {
+		return false
+	}
+	hostIP := routerHostIP()
+	if inUse, checked := netutil.IsHostPortInUse(hostIP, p); checked {
+		if inUse {
+			util.Debug("isRouterPortInUse: %s:%s is held by another socket", hostIP, port)
+		}
+		return inUse
+	}
+	// Linux refuses a non-root bind of a privileged port, so look for a listener on any local address.
+	if hostIP != "0.0.0.0" {
+		return false
+	}
+	listening, _ := netutil.IsListeningOnAnyAddress(p)
+	if listening {
+		util.Debug("isRouterPortInUse: a local address listens on port %s", port)
+	}
+	return listening
 }
 
 // parseRouterPortSubstitutions parses a RouterPortSubstitutionsLabel value of
@@ -949,7 +988,7 @@ func GetAvailableRouterPort(proposedPort string, minPort, maxPort int) (string, 
 
 	// At this point, the router may or may not be running, but we
 	// have not found it already having the proposedPort bound
-	if !netutil.IsPortActive(proposedPort) {
+	if !isRouterPortInUse(proposedPort) {
 		// proposedPort looks free, but if it was previously substituted and the
 		// running router still has that substitute port bound, keep using it -
 		// otherwise the router would need an unnecessary recreation.

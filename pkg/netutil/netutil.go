@@ -1,12 +1,15 @@
 package netutil
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
 	"net"
 	"net/url"
+	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ddev/ddev/pkg/dockerutil"
+	"github.com/ddev/ddev/pkg/exec"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/util"
 )
@@ -198,12 +202,143 @@ func NormalizeURL(rawURL string) string {
 // It binds instead of dialing, so on Linux it also catches a port held by a
 // socket that isn't listening, such as the local end of an outgoing connection.
 func IsHostPortFree(ip string, port int) bool {
+	inUse, checked := IsHostPortInUse(ip, port)
+	return checked && !inUse
+}
+
+// IsHostPortInUse binds ip:port and reports whether it failed because another
+// socket holds the address. checked is false when the bind failed for another
+// reason, such as a non-root user binding a privileged port on Linux, which
+// says nothing about whether the port is taken.
+func IsHostPortInUse(ip string, port int) (inUse bool, checked bool) {
 	l, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(port)))
-	if err != nil {
-		return false
+	if err == nil {
+		_ = l.Close()
+		return false, true
 	}
-	_ = l.Close()
-	return true
+	if isAddrInUse(err) {
+		return true, true
+	}
+	util.Debug("IsHostPortInUse: unable to check %s:%d: %v", ip, port, err)
+	return false, false
+}
+
+// isAddrInUse reports whether err is an address-in-use error.
+func isAddrInUse(err error) bool {
+	// Windows reports WSAEADDRINUSE (10048) rather than EADDRINUSE.
+	return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.Errno(10048))
+}
+
+var bindErrorPortRegex = regexp.MustCompile(`(?:bind host port|Bind for|listen tcp[46]?) \S*:(\d+)`)
+
+// BindErrorPort returns the host port in a Docker or Podman port-binding error,
+// such as "failed to bind host port 0.0.0.0:443/tcp: address already in use",
+// "Bind for 127.0.0.1:443 failed: port is already allocated", or rootless
+// "rootlessport listen tcp 0.0.0.0:8443: bind: address already in use".
+func BindErrorPort(err error) (string, bool) {
+	if err == nil {
+		return "", false
+	}
+	m := bindErrorPortRegex.FindStringSubmatch(err.Error())
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+// IsListeningOnAnyAddress reports whether a TCP socket on any local address
+// listens on port, from /proc/net/tcp and /proc/net/tcp6. It makes no network
+// calls, so nothing can time out. ok is false where those files can't be read.
+func IsListeningOnAnyAddress(port int) (listening bool, ok bool) {
+	want := fmt.Sprintf(":%04X", port)
+	for _, f := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		ok = true
+		for line := range strings.Lines(string(data)) {
+			// Fields: sl local_address rem_address st ..., where st 0A is LISTEN.
+			fields := strings.Fields(line)
+			if len(fields) > 3 && strings.HasSuffix(fields[1], want) && fields[3] == "0A" {
+				return true, true
+			}
+		}
+	}
+	return false, ok
+}
+
+// DescribePortHolders lists the host's TCP sockets whose local address uses
+// port, in any state, with their processes where the user may see them. It is
+// for diagnostics only and returns an explanation when no tool is available.
+func DescribePortHolders(port string) string {
+	var out []byte
+	var err error
+	suffix := ":" + port
+	switch {
+	case nodeps.IsWindows():
+		out, err = exec.HostCommand("netstat", "-ano", "-p", "TCP").CombinedOutput()
+		// Columns: Proto, Local Address, Foreign Address, State, PID.
+		out = filterLines(out, func(fields []string) bool {
+			return len(fields) > 1 && strings.HasSuffix(fields[1], suffix)
+		})
+	case nodeps.IsLinux():
+		// A Homebrew or BusyBox ss takes other filters, so use iproute2's.
+		ss := firstExistingPath("/usr/sbin/ss", "/sbin/ss", "/usr/bin/ss", "/bin/ss")
+		if ss == "" {
+			return "unable to list sockets: ss not found"
+		}
+		out, err = exec.HostCommand(ss, "-tanp", "sport = "+suffix).CombinedOutput()
+	default:
+		lsof := firstExistingPath("/usr/sbin/lsof", "/usr/bin/lsof")
+		if lsof == "" {
+			return "unable to list sockets: lsof not found"
+		}
+		out, err = exec.HostCommand(lsof, "-nP", "-iTCP"+suffix).CombinedOutput()
+		// -i matches either end, so keep the header and lines whose NAME,
+		// the field after "TCP", has the port before any "->".
+		header := true
+		out = filterLines(out, func(fields []string) bool {
+			if header {
+				header = false
+				return true
+			}
+			i := slices.Index(fields, "TCP")
+			if i < 0 || i+1 >= len(fields) {
+				return false
+			}
+			local, _, _ := strings.Cut(fields[i+1], "->")
+			return strings.HasSuffix(local, suffix)
+		})
+	}
+	if err != nil && len(out) == 0 {
+		return fmt.Sprintf("unable to list sockets on port %s: %v", port, err)
+	}
+	if len(bytes.TrimSpace(out)) == 0 {
+		return fmt.Sprintf("no sockets found on port %s", port)
+	}
+	return strings.TrimRight(string(out), "\r\n")
+}
+
+// filterLines keeps the lines of out whose whitespace-separated fields pass keep.
+func filterLines(out []byte, keep func(fields []string) bool) []byte {
+	var lines []string
+	for line := range strings.Lines(string(out)) {
+		if keep(strings.Fields(line)) {
+			lines = append(lines, strings.TrimRight(line, "\r\n"))
+		}
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
+// firstExistingPath returns the first of paths that exists, or "".
+func firstExistingPath(paths ...string) string {
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return ""
 }
 
 // AllocateHostPort returns a port in [minPort, maxPort] that is free on ip and
