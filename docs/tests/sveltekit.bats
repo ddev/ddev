@@ -33,7 +33,7 @@ EOF
   run -0 ddev mutagen sync
   assert_file_exist .ddev/config.sveltekit.yaml
 
-  run -0 ddev exec "yes | npx sv create --template=demo --types=ts --no-add-ons --no-install ."
+  run -0 ddev exec "npx sv create --template=demo --types=ts --no-add-ons --no-install --no-dir-check ."
 
   run -0 ddev exec "sed -i -e 's#adapter-auto#adapter-node#' -e 's#^export default defineConfig({#&\n\tserver: { port: 3000, allowedHosts: true },#' vite.config.ts"
 
