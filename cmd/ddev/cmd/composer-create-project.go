@@ -489,9 +489,17 @@ func isValidComposerOption(app *ddevapp.DdevApp, command string, option string) 
 	validateCmd := []string{"composer", command}
 	validateCmd = append(validateCmd, strings.Split(option, " ")...)
 	validateCmd = append(validateCmd, "--dry-run")
+	// create-project validates its options before the project is moved into
+	// the Composer root, which may not be in the container yet (see
+	// getListOfComposerOptionsThatCanHaveValues). The other commands need
+	// the Composer root, because --dry-run reads its composer.json.
+	dir := getComposerRootInContainer(app)
+	if command == "create-project" {
+		dir = "/var/www/html"
+	}
 	_, stderr, err := app.Exec(&ddevapp.ExecOpts{
 		Service: "web",
-		Dir:     getComposerRootInContainer(app),
+		Dir:     dir,
 		RawCmd:  validateCmd,
 		Env:     []string{"XDEBUG_MODE=off"},
 	})
