@@ -751,8 +751,9 @@ func MutagenSyncExists(app *DdevApp) bool {
 // DownloadMutagen gets the Mutagen binary and related and puts it into
 // ~/.ddev/.bin
 func DownloadMutagen() error {
-	// Stop our existing daemon, assuming we have a binary
+	// Stop our existing daemons, assuming we have a binary
 	StopMutagenDaemon("")
+	StopMutagenDaemon(globalconfig.GetLegacyMutagenDataDirectory())
 	flavor := runtime.GOOS + "_" + runtime.GOARCH
 	globalMutagenDir := filepath.Dir(globalconfig.GetMutagenPath())
 	destFile := filepath.Join(globalMutagenDir, "mutagen.tgz")

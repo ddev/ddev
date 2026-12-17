@@ -107,7 +107,7 @@ func retryWhileDaemonExits(f func() error) error {
 	return err
 }
 
-// otherMutagenDataDirectory returns the data directory of the volume's daemon, if it isn't this one.
+// otherMutagenDataDirectory returns the data directory of the volume's daemon, if it isn't this one and has sessions.
 func otherMutagenDataDirectory(volumeLabels map[string]string) (string, bool) {
 	dataDir := volumeLabels[mutagenDataDirectoryLabelName]
 	// The volume is from before v1.26.0, or is gone
@@ -118,7 +118,7 @@ func otherMutagenDataDirectory(volumeLabels map[string]string) (string, bool) {
 		}
 	}
 	same, _ := fileutil.IsSameFile(dataDir, globalconfig.GetMutagenDataDirectory())
-	return dataDir, !same && fileutil.IsDirectory(dataDir)
+	return dataDir, !same && fileutil.IsDirectory(filepath.Join(dataDir, "sessions"))
 }
 
 // endOtherMutagenSync flushes the project's session in another daemon, then pauses or terminates it.
