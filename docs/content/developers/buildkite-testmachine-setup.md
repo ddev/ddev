@@ -26,7 +26,7 @@ to run again) and restart the agent afterward:
     ```bash
     CFG=/usr/local/etc/buildkite-agent/buildkite-agent.cfg; [ -f "$CFG" ] || CFG=/opt/homebrew/etc/buildkite-agent/buildkite-agent.cfg
     grep -q '^git-mirrors-path=' "$CFG" || echo 'git-mirrors-path="~/tmp/buildkite-agent/git-mirrors"' | sudo tee -a "$CFG"
-    launchctl kickstart -k gui/$(id -u)/com.ddev.buildkite-agent   # or, before the bash wrapper: brew services restart buildkite-agent@4
+    brew services restart buildkite-agent@4
     ```
 
 * Linux/WSL2 package default, `build-path="/var/lib/buildkite-agent/builds"`:
@@ -80,7 +80,7 @@ Install the hooks and config by hand, not from the repository, since these agent
     fi
     ```
 
-4. Restart the agent while it has no job, with `launchctl kickstart -k gui/$(id -u)/com.ddev.buildkite-agent`, or `brew services restart buildkite-agent@4` on a runner that doesn't use the [Bash wrapper](#start-buildkite-agent-from-bash) yet. Its log should show `Agents will disconnect after 168h0m0s of uptime`.
+4. Restart the agent while it has no job, with `brew services restart buildkite-agent@4`. Its log should show `Agents will disconnect after 168h0m0s of uptime`.
 
 ### Traditional Windows
 
@@ -647,7 +647,7 @@ repository, under "Pushed Checks for macOS and Windows Runners" in
 10. `sudo mkdir -p /usr/local/bin && sudo chown -R testbot /usr/local/bin`
 11. Install [Homebrew](https://brew.sh/) `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`
 12. After installing Homebrew follow the instructions it gives you at the end to add brew to your PATH.
-13. Install everything you’ll need with `brew install buildkite/buildkite/buildkite-agent@4 bats-core composer docker docker-buildx docker-compose docker-credential-helper git golang jq mysql-client@8.0 mkcert netcat p7zip && brew install --cask docker-desktop iterm2 ngrok && brew link --force mysql-client`. Colima, Lima, and Podman need the Homebrew `docker` CLI even where Docker Desktop isn't installed. The `docker-desktop` cask needs `sudo`, so run it in a terminal on the machine rather than over a non-interactive SSH command.
+13. Install everything you’ll need with `brew install buildkite/buildkite/buildkite-agent@4 bats-core composer docker docker-buildx docker-compose docker-credential-helper git golang jq mysql-client@8.0 mkcert netcat p7zip && brew install --cask docker-desktop ngrok && brew link --force mysql-client`. Colima, Lima, and Podman need the Homebrew `docker` CLI even where Docker Desktop isn't installed. The `docker-desktop` cask needs `sudo`, so run it in a terminal on the machine rather than over a non-interactive SSH command.
 14. Run `ngrok authtoken <token>` with token for free account from 1Password.
 15. Run `mkcert -install`.
 16. If Docker Desktop will be deployed, run Docker manually and go through its configuration routine.
@@ -659,7 +659,7 @@ repository, under "Pushed Checks for macOS and Windows Runners" in
     * Turn off kubernetes.
     * Set virtualization to VZ
     * Set mount type to VirtioFS
-19. Run iTerm. You may need to allow full disk access permissions.
+19. Install [iTerm](https://iterm2.com/) from its website, not with Homebrew. It updates itself, and a Homebrew upgrade of it fails when it needs `sudo`. Run it, and turn on its automatic update checks. You may need to allow full disk access permissions.
 20. Run `mkdir ~/workspace && cd ~/workspace && git clone https://github.com/ddev/ddev`.
 21. `git config --global --add safe.directory '*'`.
 22. Edit `/usr/local/etc/buildkite-agent/buildkite-agent.cfg` or `/opt/homebrew/etc/buildkite-agent/buildkite-agent.cfg` to add
@@ -668,7 +668,7 @@ repository, under "Pushed Checks for macOS and Windows Runners" in
     * `tags`, like `"os=macos,architecture=arm64,osvariant=sonoma,dockertype=dockerformac,rancher-desktop=true,orbstack=true,docker-desktop=true"`
     * `build-path="~/tmp/buildkite-agent/builds"`
     * `git-mirrors-path="~/tmp/buildkite-agent/git-mirrors"` (see [Git Mirrors](#git-mirrors-all-platforms))
-23. Start the agent from the [Bash wrapper](#start-buildkite-agent-from-bash), not with `brew services`.
+23. Run `brew services start buildkite-agent@4`.
 24. Run `bash ~/workspace/ddev/.buildkite/testbot_maintenance.sh`.
 25. Run `bash ~/workspace/ddev/.buildkite/sanetestbot.sh` to check your work.
 26. The `testbot` user's SSH account is used for monitoring, so `ssh-keygen` and then add the public key `id_testbot` from 1Password to `~/.ssh/authorized_keys` and `chmod 600 ~/.ssh/authorized_keys`.
@@ -679,7 +679,7 @@ repository, under "Pushed Checks for macOS and Windows Runners" in
     PATH=$PATH:/usr/local/bin:/opt/homebrew/bin
     ```
 
-29. In **System Settings** → **Privacy & Security** → **Full Disk Access**, add `/bin/bash` (see [Start `buildkite-agent` from Bash](#start-buildkite-agent-from-bash)), `iTerm`, and the Docker provider apps, such as OrbStack. This prevents startup dialogs that would stop `buildkite-agent` or `docker` from continuing.
+29. In **System Settings** → **Privacy & Security** → **Full Disk Access**, add `buildkite-agent` (see [Upgrade `buildkite-agent`](#upgrade-buildkite-agent)), `iTerm`, and the Docker provider apps, such as OrbStack. This prevents startup dialogs that would stop `buildkite-agent` or `docker` from continuing.
 30. Set up the [weekly reboot](#macos).
 
 ## Turn Off Spotlight (all macOS runners)
@@ -734,99 +734,33 @@ To deal with a report:
 3. Delete `~/.local/state/ddev-testbot/identity-changes.log`, which clears
    the Icinga warning.
 
-### Start `buildkite-agent` from Bash
+### Upgrade `buildkite-agent`
 
 The Buildkite agent is the responsible program for everything a job starts,
 except apps like OrbStack or Kiri, which are responsible for themselves. So
-its grants are the ones that count, and as a Homebrew formula, it loses them
-on every upgrade. To avoid that, a LaunchAgent starts `/bin/bash`, which runs
-the agent as a child process. macOS then charges every request to
-`/bin/bash`, which is signed by Apple and doesn't change with Homebrew
-upgrades, so it needs Full Disk Access only once. Requests from any program
-whose responsible process is a Bash that launchd started, such as the Icinga
-push, also get the grant. That's fine on a test runner. A shell in iTerm or
-over SSH is charged to iTerm or `sshd`, not to `/bin/bash`.
+its grants are the ones that count. The agent is an ad-hoc signed Homebrew
+formula, so it loses them on every upgrade. Starting it from a Bash script
+doesn't help: macOS still charges the requests to the agent, not to Bash.
 
-1. Stop the Homebrew service while the agent has no job:
+`macos_brew_upgrade.sh` pins `buildkite-agent@4` for this reason. Upgrade it
+on purpose, one runner at a time, while you can reach it with
+[Screen Sharing](#macos-runners):
+
+1. Wait until the agent has no job, then run
    `brew services stop buildkite-agent@4`.
-2. Create `/usr/local/bin/bk-start.sh`, and make it executable with
-   `chmod +x`:
-
-    ```bash
-    #!/bin/bash
-    # Start buildkite-agent as a child, not with exec, so that /bin/bash stays
-    # the process macOS charges privacy requests to. See "macOS Privacy Prompts"
-    # in docs/content/developers/buildkite-testmachine-setup.md.
-    /opt/homebrew/bin/buildkite-agent start --config /opt/homebrew/etc/buildkite-agent/buildkite-agent.cfg &
-    child=$!
-    # launchd stops the agent with SIGTERM, which finishes the current job.
-    trap 'kill -TERM "${child}" 2>/dev/null' TERM INT
-    wait "${child}"
-    rc=$?
-    # A trapped signal ends wait early; wait for the agent's own exit status,
-    # which KeepAlive and the weekly reboot depend on.
-    while kill -0 "${child}" 2>/dev/null; do
-      wait "${child}"
-      rc=$?
-    done
-    exit "${rc}"
-    ```
-
-3. Create `~/Library/LaunchAgents/com.ddev.buildkite-agent.plist`. It keeps
-   the Homebrew service's settings: launchd restarts the agent only after a
-   failure, so the [weekly reboot](#weekly-reboot-all-platforms) still works.
-
-    ```xml
-    <?xml version="1.0" encoding="UTF-8"?>
-    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-    <plist version="1.0">
-    <dict>
-      <key>Label</key>
-      <string>com.ddev.buildkite-agent</string>
-      <key>ProgramArguments</key>
-      <array>
-        <string>/bin/bash</string>
-        <string>/usr/local/bin/bk-start.sh</string>
-      </array>
-      <key>EnvironmentVariables</key>
-      <dict>
-        <key>PATH</key>
-        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
-      </dict>
-      <key>RunAtLoad</key>
-      <true/>
-      <key>KeepAlive</key>
-      <dict>
-        <key>SuccessfulExit</key>
-        <false/>
-      </dict>
-      <key>ProcessType</key>
-      <string>Interactive</string>
-      <key>StandardOutPath</key>
-      <string>/opt/homebrew/var/log/buildkite-agent.log</string>
-      <key>StandardErrorPath</key>
-      <string>/opt/homebrew/var/log/buildkite-agent.log</string>
-    </dict>
-    </plist>
-    ```
-
-4. Start it with
-   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ddev.buildkite-agent.plist`.
-   Restart it later with `launchctl kickstart -k gui/$(id -u)/com.ddev.buildkite-agent`.
-   Don't run `brew services start buildkite-agent@4` again, which would start
-   a second agent.
-5. In **System Settings** → **Privacy & Security** → **Full Disk Access**,
-   click **+**, press ++cmd+shift+g++, enter `/bin/bash`, and turn it on.
-   Remove the old `buildkite-agent` entries.
-6. Check that macOS charges requests to Bash. Start a build on the runner,
-   then run this in iTerm on it; the output should show `responsible_path=/bin/bash`:
+2. Run
+   `brew unpin buildkite-agent@4 && brew upgrade buildkite-agent@4 && brew pin buildkite-agent@4`.
+3. In **System Settings** → **Privacy & Security** → **Full Disk Access**,
+   click **+**, press ++cmd+shift+g++, and enter the agent's new path, which
+   `realpath /opt/homebrew/bin/buildkite-agent` prints. Turn it on, and remove
+   the entries of older versions.
+4. Run `brew services start buildkite-agent@4`.
+5. Start a build on the runner, then run this in iTerm on it. The output
+   should show the new version's path:
 
     ```bash
     log show --last 10m --style compact --predicate 'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "AUTHREQ_ATTRIBUTION"' | grep -o 'responsible_path=[^,]*' | sort | uniq -c
     ```
-
-`testbot_maintenance.sh` still pins `buildkite-agent@4`, until every macOS
-runner uses the wrapper.
 
 ## Additional Colima macOS setup
 
@@ -1037,41 +971,16 @@ up the same upgrade, checks, and monitoring by hand. Sessions follow the
 testbots' rules from `~/.claude/CLAUDE.md`: they never power off, reset, or
 prune the shared Docker providers.
 
-1. Start the runner from Bash, for the same reason as
-   [`buildkite-agent`](#start-buildkite-agent-from-bash). The runner is the
-   responsible process for every session, and macOS identifies it by its
-   versioned path, such as
-   `/opt/homebrew/Caskroom/claude-code@latest/2.1.337/claude`, so each
-   `claude-code` upgrade drops its grants. Create
-   `~/.config/claude-runner/start.sh`, and make it executable:
+The runner is the responsible process for every session. macOS identifies it
+by its versioned path, such as
+`/opt/homebrew/Caskroom/claude-code@latest/2.1.337/claude`, so each
+`claude-code` upgrade drops its grants, as for
+[`buildkite-agent`](#upgrade-buildkite-agent). The Docker provider apps carry
+their own grants, so give the runner one only when a session needs it. Grant
+it again after each `claude-code` upgrade, which the `macos-privacy` check
+reports.
 
-    ```bash
-    #!/bin/bash
-    # Start the runner as a child, not with exec, so that /bin/bash stays the
-    # process macOS charges privacy requests to.
-    /opt/homebrew/bin/claude "$@" &
-    child=$!
-    trap 'kill -TERM "${child}" 2>/dev/null' TERM INT
-    wait "${child}"
-    rc=$?
-    while kill -0 "${child}" 2>/dev/null; do
-      wait "${child}"
-      rc=$?
-    done
-    exit "${rc}"
-    ```
-
-    Then make the LaunchAgent run it, and reload the LaunchAgent as above, while no session is running:
-
-    ```bash
-    /usr/libexec/PlistBuddy -c "Set :ProgramArguments:0 /bin/bash" -c "Add :ProgramArguments:1 string /Users/testbot/.config/claude-runner/start.sh" ~/Library/LaunchAgents/com.anthropic.claude-self-hosted-runner.plist
-    ```
-
-    The arguments now start with `/bin/bash /Users/testbot/.config/claude-runner/start.sh self-hosted-runner`.
-    Give `/bin/bash` Full Disk Access as in step 5 there. Every session then
-    has it too; `testbot` holds no personal data, as described above.
-
-2. Upgrade Homebrew every night with `macos_brew_upgrade.sh` from `main`.
+1. Upgrade Homebrew every night with `macos_brew_upgrade.sh` from `main`.
    The runner starts each session from its own versioned path, which a
    `claude-code` upgrade removes, so the script upgrades `claude-code` only
    while no session runs, and then restarts the runner. Create
@@ -1138,7 +1047,7 @@ prune the shared Docker providers.
     </plist>
     ```
 
-3. Set up the [Icinga push](#runner-setup) with
+2. Set up the [Icinga push](#runner-setup) with
    `ICINGA_CHECKS=host,disk,load-average,docker-providers,macos-privacy`, since
    the runner has no Buildkite agent. The nightly script reinstalls it from
    `main`. The `macos-privacy` check alerts on a prompt a session left
