@@ -676,7 +676,13 @@ func WriteGlobalConfig(config GlobalConfig) error {
 `
 	cfgbytes = append(cfgbytes, instructions...)
 
-	err = os.WriteFile(GetGlobalConfigPath(), cfgbytes, 0644)
+	// Atomic, so a concurrent ddev never reads a truncated file; keep the mode
+	// a user may have set on the existing file.
+	perm := os.FileMode(0644)
+	if fi, statErr := os.Stat(GetGlobalConfigPath()); statErr == nil {
+		perm = fi.Mode().Perm()
+	}
+	err = nodeps.WriteFileAtomic(GetGlobalConfigPath(), cfgbytes, perm)
 	if err != nil {
 		return err
 	}
