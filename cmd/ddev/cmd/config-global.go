@@ -65,33 +65,15 @@ func handleGlobalConfig(cmd *cobra.Command, _ []string) {
 		dirty = true
 	}
 	if cmd.Flag("web-environment").Changed {
-		env := strings.TrimSpace(webEnvironmentGlobal)
-		if env == "" || env == `""` || env == `''` {
-			globalconfig.DdevGlobalConfig.WebEnvironment = []string{}
-		} else {
-			globalconfig.DdevGlobalConfig.WebEnvironment = strings.Split(env, ",")
-		}
+		globalconfig.DdevGlobalConfig.WebEnvironment = setWebEnvironment(webEnvironmentGlobal)
 		dirty = true
 	}
 
 	if cmd.Flag("web-environment-add").Changed {
-		env := strings.TrimSpace(webEnvironmentGlobal)
-		if env == "" {
+		if strings.TrimSpace(webEnvironmentGlobal) == "" {
 			globalconfig.DdevGlobalConfig.WebEnvironment = []string{}
 		} else {
-			envspl := strings.Split(env, ",")
-			conc := append(globalconfig.DdevGlobalConfig.WebEnvironment, envspl...)
-			// Convert to a hashmap to remove duplicate values.
-			hashmap := make(map[string]string)
-			for i := range conc {
-				hashmap[conc[i]] = conc[i]
-			}
-			keys := []string{}
-			for key := range hashmap {
-				keys = append(keys, key)
-			}
-			globalconfig.DdevGlobalConfig.WebEnvironment = keys
-			sort.Strings(globalconfig.DdevGlobalConfig.WebEnvironment)
+			globalconfig.DdevGlobalConfig.WebEnvironment = addWebEnvironment(globalconfig.DdevGlobalConfig.WebEnvironment, webEnvironmentGlobal)
 		}
 		dirty = true
 	}

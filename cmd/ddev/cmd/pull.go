@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"fmt"
-	"strings"
+	"maps"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/dockerutil"
@@ -43,16 +43,11 @@ func appPull(providerType string, app *ddevapp.DdevApp, skipConfirmation bool, s
 	}
 
 	// Add or override the command-line provided environment variables
-	if env != "" {
-		envVars := strings.SplitSeq(env, ",")
-		for v := range envVars {
-			split := strings.Split(v, "=")
-			if len(split) != 2 {
-				util.Failed("Unable to parse command-line environment variable setting: '%v'", v)
-			}
-			provider.EnvironmentVariables[split[0]] = split[1]
-		}
+	envVars, err := parseEnvironmentFlag(env)
+	if err != nil {
+		util.Failed("Unable to parse command-line environment variable setting: '%v'", err)
 	}
+	maps.Copy(provider.EnvironmentVariables, envVars)
 
 	// If we're not performing the import step, we won't be deleting the existing db or files.
 	if !skipConfirmation && !skipImportArg && globalconfig.IsInteractive() {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -588,31 +587,11 @@ func handleMainConfigArgs(cmd *cobra.Command, _ []string, app *ddevapp.DdevApp, 
 	app.OmitContainers = processFlag(cmd, "omit-containers", app.OmitContainers)
 
 	if cmd.Flag("web-environment").Changed {
-		env := strings.TrimSpace(webEnvironmentLocal)
-		if env == "" || env == `""` || env == `''` {
-			app.WebEnvironment = []string{}
-		} else {
-			app.WebEnvironment = strings.Split(env, ",")
-		}
+		app.WebEnvironment = setWebEnvironment(webEnvironmentLocal)
 	}
 
 	if cmd.Flag("web-environment-add").Changed {
-		env := strings.TrimSpace(webEnvironmentLocal)
-		if env != "" {
-			envspl := strings.Split(env, ",")
-			conc := append(app.WebEnvironment, envspl...)
-			// Convert to a hashmap to remove duplicate values.
-			hashmap := make(map[string]string)
-			for i := range conc {
-				hashmap[conc[i]] = conc[i]
-			}
-			keys := []string{}
-			for key := range hashmap {
-				keys = append(keys, key)
-			}
-			app.WebEnvironment = keys
-			sort.Strings(app.WebEnvironment)
-		}
+		app.WebEnvironment = addWebEnvironment(app.WebEnvironment, webEnvironmentLocal)
 	}
 
 	if cmd.Flag("webimage-extra-packages").Changed {
