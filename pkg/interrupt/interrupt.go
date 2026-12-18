@@ -75,6 +75,14 @@ func Delegate(sigs ...os.Signal) (release func()) {
 	}
 }
 
+// Ignore makes the process ignore the signals that Install handles. A child
+// process that its parent cleans up calls it, so that a signal sent to the
+// whole process group, such as SIGHUP when the terminal closes, can't end
+// the child before the parent's handler starts.
+func Ignore() {
+	signal.Ignore(handledSignals...)
+}
+
 // Install starts the handler. It is safe to call more than once.
 func Install() {
 	mu.Lock()
