@@ -48,7 +48,7 @@ env:
   HOMEBREW_EDGE_REPOSITORY: ${{ vars.HOMEBREW_EDGE_REPOSITORY }}
   HOMEBREW_STABLE_REPOSITORY: ${{ vars.HOMEBREW_STABLE_REPOSITORY }}
   REPOSITORY_OWNER: ${{ github.repository_owner }}
-  DOCKER_ORG: ${{ vars.DOCKER_ORG }}
+  DOCKER_ORG: "${{ vars.DOCKER_ORG || (github.repository_owner == 'ddev-test' && 'ddevhq' || 'ddev') }}"
   RELEASE_TAG: ${{ inputs.release_tag }}
 
 permissions:
@@ -97,6 +97,10 @@ jobs:
           PREVIOUS_TAG: ${{ inputs.previous_tag }}
           RELEASE_NOTES: ${{ runner.temp }}/release-notes.md
         run: .ci-scripts/release-candidate.sh prepare
+
+      - name: Check release images on Docker Hub
+        if: inputs.release_tag != ''
+        run: .ci-scripts/release-candidate.sh check-images
 
       - name: Upload release notes
         if: inputs.release_tag != ''
