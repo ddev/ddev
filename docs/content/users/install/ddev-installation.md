@@ -306,20 +306,20 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
         [WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/) can download and launch the installer interactively:
 
         ```powershell
-        winget install --interactive DDEV
+        winget install --interactive DDEVFoundation.DDEV
         ```
 
         For silent/automated installation with specific options, use `--override` to pass installer flags:
 
         ```powershell
         # WSL2 with Docker CE and specified distro, silently
-        winget install DDEV --silent --override '/docker-ce /distro=DDEV'
+        winget install DDEVFoundation.DDEV --silent --override '/docker-ce /distro=DDEV'
         ```
 
         If WinGet picks up an old version (which can happen when DDEV was previously installed with the Windows installer), uninstall all versions first:
 
         ```powershell
-        winget uninstall DDEV --all-versions
+        winget uninstall DDEVFoundation.DDEV --all-versions
         ```
 
     ??? tip "Installer in Silent Mode"

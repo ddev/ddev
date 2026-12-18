@@ -50,7 +50,7 @@ for ddev_path in $(which -a ddev | uniq); do
     "/c/Program Files/DDEV/ddev")
       echo "DDEV appears to have been installed with the Windows installer."
       echo "Upgrade by downloading and running the latest installer from https://github.com/ddev/ddev/releases" | linkify
-      echo "Or upgrade with 'winget upgrade --interactive DDEV'"
+      echo "Or upgrade with 'winget upgrade --interactive DDEVFoundation.DDEV'"
       echo "If you originally installed with Chocolatey, please uninstall and switch to one of the recommended installation methods."
       ;;
 

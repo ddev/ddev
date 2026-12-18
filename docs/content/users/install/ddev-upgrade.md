@@ -107,7 +107,7 @@ Installing and upgrading DDEV are nearly the same thing, because you're upgradin
 
     !!!tip "Upgrade using WinGet"
         ```powershell
-        winget upgrade --interactive DDEV
+        winget upgrade --interactive DDEVFoundation.DDEV
         ```
 
 === "Coder"
