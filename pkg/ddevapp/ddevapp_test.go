@@ -5557,6 +5557,10 @@ func TestStartRunningProjectWebReady(t *testing.T) {
 		// A start that switches to generic can leave config the next start changes
 		require.NoError(t, app.Stop(false, false))
 		require.NoError(t, app.Start())
+		// Where the engine picks host ports, the next start pins them and recreates web
+		if !dockerutil.CanCheckHostPortsLocally() {
+			require.NoError(t, app.Start())
+		}
 		oldWeb, err := dockerutil.InspectContainer(ddevapp.GetContainerName(app, "web"))
 		require.NoError(t, err)
 		oldPIDs := supervisordPIDs()
