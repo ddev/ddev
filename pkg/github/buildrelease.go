@@ -101,7 +101,7 @@ func FindPRBuildReleaseAsset(owner, repo, artifactName, commit string) (BuildRel
 	if len(commit) < 7 {
 		return BuildReleaseAsset{}, 0, fmt.Errorf("commit SHA %q is too short", commit)
 	}
-	opts := &github.ListOptions{Page: 1, PerPage: 30}
+	opts := &github.ListOptions{Page: 1, PerPage: 100}
 	for opts.Page != 0 {
 		releases, err := withAuthFallback(func(ctx context.Context, client *Client) ([]*github.RepositoryRelease, *github.Response, error) {
 			page, resp, err := client.Repositories.ListReleases(ctx, owner, repo, opts)
