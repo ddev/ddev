@@ -1162,7 +1162,7 @@ func TestRouterNotRebuiltWithExtraPorts(t *testing.T) {
 // the router container.
 func TestRouterNotRebuiltOnHostnameChange(t *testing.T) {
 	if dockerutil.IsAppleContainer() {
-		t.Skip("Skipping: socktainer neither reports network aliases nor applies new ones on reconnect, https://github.com/socktainer/socktainer/issues/505")
+		t.Skip("Skipping: socktainer resolves aliases added by network connect but doesn't list them in container inspect, see https://github.com/ddev/ddev/issues/9207")
 	}
 	// Windows can't handle this test, util.CaptureUserOut() can deadlock around a full app.Start()/Restart(), see #8644
 	if nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") && nodeps.IsWindows() {

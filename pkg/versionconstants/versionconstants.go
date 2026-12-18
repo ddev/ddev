@@ -156,7 +156,7 @@ const PodmanMinVersion = "5.0"
 
 // SocktainerMinVersion defines the recommended minimum version of socktainer.
 // This value is a recommendation, not a hard requirement
-const SocktainerMinVersion = "1.6.1"
+const SocktainerMinVersion = "1.8.0"
 
 // KiriMinVersion defines the minimum version of Kiri that can start a DDEV project.
 // It isn't checked at runtime yet; the docs state it, and cmd/upstream-check
