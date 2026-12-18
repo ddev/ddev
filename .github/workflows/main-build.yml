@@ -663,6 +663,46 @@ jobs:
           docker run --rm -v $PWD:/tmp/chocolatey -w /tmp/chocolatey linuturk/mono-choco push -s https://push.chocolatey.org/ --api-key "${CHOCOLATEY_API_KEY}"
           popd
 
+  # Publishes the signed ddev-* artifacts as the "main" release in
+  # ddev/ddev-main-builds, where `ddev utility download-ddev --head`
+  # can download them without a token.
+  publish-main-build:
+    name: Publish to ddev-main-builds
+    runs-on: ubuntu-26.04
+    needs: artifacts
+    if: github.repository == 'ddev/ddev' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: builds-publish
+    permissions:
+      actions: read
+      contents: read
+    concurrency:
+      group: publish-main-build
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .ci-scripts
+
+      - name: Get a token for ddev-main-builds
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.BUILDS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BUILDS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ddev-main-builds
+
+      - name: Publish the main build
+        env:
+          SOURCE_GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: >-
+          ./.ci-scripts/publish-build-release.sh
+          "${GITHUB_REPOSITORY}" "${GITHUB_RUN_ID}" "${GITHUB_SHA}"
+          "${GITHUB_REPOSITORY_OWNER}/ddev-main-builds" main
+          "Signed build of the latest commit on ddev/ddev main. Download it with \`ddev utility download-ddev --head\`."
+
   push-devcontainers:
     name: Push devcontainer feature
     runs-on: ubuntu-26.04

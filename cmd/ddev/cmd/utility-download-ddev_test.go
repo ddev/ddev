@@ -93,6 +93,8 @@ func TestDownloadDdevPathHint(t *testing.T) {
 // TestDownloadDdevPrintResult verifies the downloads are listed first,
 // then the hints, with no blank line between them.
 func TestDownloadDdevPrintResult(t *testing.T) {
+	// Keep the expected GUI hint independent of the host's bubblewrap setup.
+	t.Setenv("PATH", t.TempDir())
 	dir := filepath.Join(t.TempDir(), "dl")
 	ddev := filepath.Join(dir, "ddev")
 	linux := buildTarget{goos: "linux", osName: "linux", arch: "amd64", isNative: true}
@@ -199,16 +201,23 @@ func TestDownloadDdevReleaseAssetName(t *testing.T) {
 		buildTarget{goos: "windows", osName: "windows", arch: "amd64"}.releaseAssetName("v1.25.3"))
 }
 
-// TestDownloadDdevURLs verifies the nightly.link and release URLs that are built
-// without any network access.
+// TestDownloadDdevArtifactNeedsToken verifies that artifact downloads stop
+// before any API call when no token is set.
+func TestDownloadDdevArtifactNeedsToken(t *testing.T) {
+	for _, name := range []string{"DDEV_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"} {
+		t.Setenv(name, "")
+	}
+	linux := buildTarget{goos: "linux", osName: "linux", arch: "amd64"}
+	_, err := resolveArtifactURL("ddev", "ddev", "pr-build.yml", linux, github.WorkflowRunFilter{Branch: "main"})
+	require.ErrorIs(t, err, errArtifactNeedsToken)
+	_, err = resolvePRViaAPI("ddev", "ddev", 1, linux)
+	require.ErrorIs(t, err, errArtifactNeedsToken)
+}
+
+// TestDownloadDdevURLs verifies the release URLs that are built without any
+// network access.
 func TestDownloadDdevURLs(t *testing.T) {
 	linux := buildTarget{goos: "linux", osName: "linux", arch: "amd64"}
-
-	require.Equal(t, "https://nightly.link/ddev/ddev/workflows/main-build/main/ddev-linux-amd64.zip",
-		nightlyLinkHeadURL("ddev", "ddev", linux))
-
-	require.Equal(t, "https://nightly.link/ddev/ddev/actions/artifacts/12345.zip",
-		github.NightlyLinkArtifactURL("ddev", "ddev", 12345))
 
 	rel := resolveReleaseTag("ddev", "ddev", "v1.25.3", linux)
 	require.Equal(t, "https://github.com/ddev/ddev/releases/download/v1.25.3/ddev_linux-amd64.v1.25.3.tar.gz", rel.url)
@@ -339,8 +348,8 @@ func TestDownloadDdevFlagGroups(t *testing.T) {
 // real `ddev utility download-ddev --head` and then runs the downloaded binary.
 //
 // It exercises only --head: it always resolves (main is built continuously),
-// goes through the same artifact lookup as --pr, --branch, and --commit, and
-// covers the download → extract → verify → copy pipeline every source shares.
+// reads the same kind of builds-repository release as --pr, and covers the
+// download → checksum → extract → copy pipeline every source shares.
 func TestDownloadDdevHeadDownload(t *testing.T) {
 	if nodeps.IsEnvFalse("DDEV_RUN_DOWNLOAD_DDEV_TEST") {
 		t.Skip("Skip live download test unless DDEV_RUN_DOWNLOAD_DDEV_TEST=true")
@@ -351,7 +360,7 @@ func TestDownloadDdevHeadDownload(t *testing.T) {
 
 	out, err := exec.RunHostCommand(DdevBin, "utility", "download-ddev", "--head", "--output", outDir)
 	require.NoError(t, err, "download-ddev --head failed, out='%s'", out)
-	require.NotContains(t, out, "falling back", "the API lookup or GitHub download failed, out='%s'", out)
+	require.NotContains(t, out, "Could not use the main build release", "the ddev-main-builds release was not used, out='%s'", out)
 
 	exe := ""
 	if nodeps.IsWindows() {

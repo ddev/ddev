@@ -4,10 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"regexp"
-	"time"
 
 	"github.com/google/go-github/v93/github"
 )
@@ -48,6 +44,46 @@ func GetPullRequestHeadSHA(owner, repo string, number int) (string, error) {
 		return "", fmt.Errorf("could not determine head SHA for PR #%d", number)
 	}
 	return sha, nil
+}
+
+// FindOpenPullRequestForBranch returns the number of the open pull request
+// whose head branch is branch. Forks can use the same branch name, so the most
+// recently updated one wins.
+func FindOpenPullRequestForBranch(owner, repo, branch string) (int, error) {
+	var all []*github.PullRequest
+	opts := &github.PullRequestListOptions{State: "open", PerPage: 100}
+	for page := 1; page <= 5; page++ {
+		opts.Page = page
+		prs, err := withAuthFallback(func(ctx context.Context, client *Client) ([]*github.PullRequest, *github.Response, error) {
+			return client.PullRequests.List(ctx, owner, repo, opts)
+		})
+		if err != nil {
+			return 0, fmt.Errorf("unable to list open pull requests in %s/%s: %w", owner, repo, err)
+		}
+		all = append(all, prs...)
+		if len(prs) < opts.PerPage {
+			break
+		}
+	}
+	if pr := newestPullRequestForBranch(all, branch); pr != nil {
+		return pr.GetNumber(), nil
+	}
+	return 0, fmt.Errorf("%s/%s has no open pull request from a branch named %q", owner, repo, branch)
+}
+
+// newestPullRequestForBranch returns the most recently updated pull request
+// whose head branch is branch, or nil if there is none.
+func newestPullRequestForBranch(prs []*github.PullRequest, branch string) *github.PullRequest {
+	var best *github.PullRequest
+	for _, pr := range prs {
+		if pr.GetHead().GetRef() != branch {
+			continue
+		}
+		if best == nil || pr.GetUpdatedAt().After(best.GetUpdatedAt().Time) {
+			best = pr
+		}
+	}
+	return best
 }
 
 // GetCommitSHA returns the full SHA that ref, such as an abbreviated SHA,
@@ -128,68 +164,6 @@ func ArtifactDownloadURL(owner, repo string, artifactID int64) (string, error) {
 		return "", fmt.Errorf("GitHub returned no download URL for artifact %d", artifactID)
 	}
 	return u.String(), nil
-}
-
-// NightlyLinkArtifactURL returns the nightly.link URL for a specific artifact ID.
-// nightly.link is a third-party service that serves GitHub Actions artifacts for
-// public repositories without requiring authentication.
-func NightlyLinkArtifactURL(owner, repo string, artifactID int64) string {
-	return fmt.Sprintf("https://nightly.link/%s/%s/actions/artifacts/%d.zip", owner, repo, artifactID)
-}
-
-// PullRequestArtifactURL returns a nightly.link download URL for artifactName by
-// reading the pull request's HTML page and extracting the link posted there by
-// the pr-artifacts-comment workflow. It uses no GitHub API token or API-rate
-// budget, so it is a useful fallback when the API is rate-limited, but it works
-// only for public repositories and only once that bot comment exists (that is,
-// after the PR's build has finished).
-func PullRequestArtifactURL(owner, repo string, number int, artifactName string) (string, error) {
-	pageURL := fmt.Sprintf("https://github.com/%s/%s/pull/%d", owner, repo, number)
-	req, err := http.NewRequest(http.MethodGet, pageURL, nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("User-Agent", "ddev")
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("unable to fetch %s: %w", pageURL, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == http.StatusNotFound {
-		return "", fmt.Errorf("no pull request #%d in %s/%s", number, owner, repo)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("unexpected status %q fetching %s", resp.Status, pageURL)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 20<<20))
-	if err != nil {
-		return "", err
-	}
-	u := parseArtifactURLFromHTML(string(body), artifactName)
-	if u == "" {
-		return "", fmt.Errorf("no %s.zip download link found on %s (the PR build may not have finished)", artifactName, pageURL)
-	}
-	return u, nil
-}
-
-// parseArtifactURLFromHTML extracts the nightly.link download URL for
-// artifactName from a rendered pull request page. The pr-artifacts-comment
-// workflow posts each artifact as a Markdown link, which GitHub serves as
-// <a href="https://nightly.link/.../artifacts/<id>.zip">artifactName.zip</a>.
-// The last match wins, since the bot edits a single comment in place.
-func parseArtifactURLFromHTML(html, artifactName string) string {
-	name := regexp.QuoteMeta(artifactName + ".zip")
-	for _, pattern := range []string{
-		`href="(https://nightly\.link/[^"]+/actions/artifacts/\d+\.zip)"[^>]*>\s*` + name,
-		`\[` + name + `\]\((https://nightly\.link/[^)]+/actions/artifacts/\d+\.zip)\)`,
-	} {
-		matches := regexp.MustCompile(pattern).FindAllStringSubmatch(html, -1)
-		if len(matches) > 0 {
-			return matches[len(matches)-1][1]
-		}
-	}
-	return ""
 }
 
 // findSuccessfulRun returns the newest successful run on branch, or on any

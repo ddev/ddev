@@ -11,19 +11,19 @@ You can test DDEV’s latest changes, build it from source, and contribute your 
 There are several ways to use DDEV’s latest-committed HEAD version:
 
 * **[`ddev utility download-ddev`](../users/usage/commands.md#utility-download-ddev)**: Run `ddev utility download-ddev --head` to download the latest `main` build into `~/tmp/ddev-download-ddev/main`. It prints how to use the new binary in your current shell.
-* **Download** the latest `main` branch artifacts from [nightly.link](https://nightly.link/ddev/ddev/workflows/main-build/main). Each of these is built by the CI system, signed, and notarized. Get the one you need and place it in your `$PATH`.
+* **Download** the latest `main` build from the [`main` release of ddev/ddev-main-builds](https://github.com/ddev/ddev-main-builds/releases/tag/main). Each of these is built by the CI system, signed, and notarized. Get the one you need and place it in your `$PATH`.
 * **Homebrew install HEAD**: On macOS and Linux, run `brew unlink ddev && brew install ddev/ddev/ddev --HEAD --fetch-HEAD` to get the latest DDEV commit, even if it’s unreleased.
 * **Build manually**: If you have normal build tools like `make` and `go` installed, you can check out the code and run `make`.
 
 ## Testing a PR
 
-Each [PR build](https://github.com/ddev/ddev/actions/workflows/pr-build.yml) creates GitHub artifacts you can use for testing. The easiest way is [`ddev utility download-ddev`](../users/usage/commands.md#utility-download-ddev), described first below; you can also download the artifact you need from the PR page manually and install it yourself.
+The bot comment on the PR links to the latest [PR build](https://github.com/ddev/ddev/actions/workflows/pr-build.yml) for each platform. Use these ZIP files for a manual installation. Previous builds are listed under `pr-<PR_NUMBER>` in [ddev/ddev-pr-builds](https://github.com/ddev/ddev-pr-builds/releases). If your DDEV version supports builds published as release assets, you can also use [`ddev utility download-ddev`](../users/usage/commands.md#utility-download-ddev).
 
 !!!tip "You can also [downgrade to an older version of DDEV](../users/usage/faq.md#how-can-i-install-a-specific-version-of-ddev) (perform a rollback)."
 
 ### Downloading a build with `ddev utility download-ddev`
 
-[`ddev utility download-ddev`](../users/usage/commands.md#utility-download-ddev) downloads the `ddev` and `ddev-hostname` binaries for a build and prints how to use them in your current shell:
+With a DDEV version that supports builds published as release assets, run [`ddev utility download-ddev`](../users/usage/commands.md#utility-download-ddev) to get the `ddev` and `ddev-hostname` binaries. The command prints how to use them in your current shell.
 
 ```bash
 # Download this PR's build for your current OS and architecture into ~/tmp/ddev-download-ddev/pr-<PR_NUMBER>
@@ -46,47 +46,47 @@ source ~/.bashrc
 echo $PATH
 ```
 
-Download a ZIP file for your OS and architecture by clicking the link (the result is something like `ddev-macos-arm64.zip`) or using `wget`, `curl`, `dl` and unzip it, make it executable, and move it to the `~/bin` folder:
+Download a ZIP file for your OS and architecture by clicking the link (the result is something like `ddev-macos-arm64-abc1234.zip`, where `abc1234` is the commit) or using `wget`, `curl`, `dl` and unzip it, make it executable, and move it to the `~/bin` folder:
 
 === "macOS Apple Silicon"
 
     ```bash
     # Example for macOS Apple Silicon:
-    unzip ddev-macos-arm64.zip
+    unzip ddev-macos-arm64-*.zip
     chmod +x ddev && mv ddev ~/bin/ddev
-    rm -f ddev-macos-arm64.zip
+    rm -f ddev-macos-arm64-*.zip
     ```
 
 === "macOS Intel"
 
     ```bash
     # Example for macOS Intel:
-    unzip ddev-macos-amd64.zip
+    unzip ddev-macos-amd64-*.zip
     chmod +x ddev && mv ddev ~/bin/ddev
-    rm -f ddev-macos-amd64.zip
+    rm -f ddev-macos-amd64-*.zip
     ```
 
 === "Linux and WSL2"
 
     ```bash
     # Example for Linux and WSL2:
-    unzip ddev-linux-amd64.zip
+    unzip ddev-linux-amd64-*.zip
     chmod +x ddev && mv ddev ~/bin/ddev
-    rm -f ddev-linux-amd64.zip
+    rm -f ddev-linux-amd64-*.zip
     ```
 
 === "Linux and WSL2 ARM64"
 
     ```bash
     # Example for Linux and WSL2 ARM64:
-    unzip ddev-linux-arm64.zip
+    unzip ddev-linux-arm64-*.zip
     chmod +x ddev && mv ddev ~/bin/ddev
-    rm -f ddev-linux-arm64.zip
+    rm -f ddev-linux-arm64-*.zip
     ```
 
 ![Github Action PR Comment ZIP files](../images/github-action-pr-comment.png)
 
-Tip: If you need a zip-file to try out the "Testing a PR" process, see the [nightly builds](https://nightly.link/ddev/ddev/workflows/main-build/main).
+Tip: If you need a zip-file to try out the "Testing a PR" process, see the [latest `main` build](https://github.com/ddev/ddev-main-builds/releases/tag/main).
 
 ???warning "macOS and Unsigned Binaries (click me)"
     macOS doesn’t like these downloaded binaries, so you’ll need to bypass the automatic quarantine to use them:

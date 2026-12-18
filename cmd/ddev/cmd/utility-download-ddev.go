@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -42,12 +43,13 @@ and write them into a directory. Exactly one source flag is required. A build
 or release that includes the experimental GUI app (ddev-gui, or DDEV.app
 on macOS) brings it too, next to the ddev it runs.
 
-Releases and main builds are signed; PR and other branch builds are not. No
-source needs a GitHub token, but one (DDEV_GITHUB_TOKEN, GH_TOKEN, or
-GITHUB_TOKEN) avoids the low anonymous rate limit and downloads CI builds from
-GitHub directly rather than through nightly.link. If the GitHub API lookup
-fails, --pr falls back to the build links posted on the pull request, and
---head to nightly.link's latest main build, which is sometimes out of date.
+Releases and main builds are signed; PR and other branch builds are not.
+CI publishes PR and main builds as releases in <owner>/<repo>-pr-builds and
+<owner>/<repo>-main-builds, and every source downloads from those releases or
+from <owner>/<repo> releases, so none needs a GitHub token. Each builds release
+keeps its recent commits, so --commit finds only those. With a token
+(DDEV_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN), --pr, --head, --branch, and
+--commit can also fall back to CI artifacts for a build that has no release.
 
 By default the binaries are written to ~/tmp/ddev-download-ddev/<version>
 rather than the current directory, so a download can't accidentally end up on
@@ -419,7 +421,7 @@ func resolveSource(cmd *cobra.Command, t buildTarget) (downloadSpec, error) {
 	case downloadDdevStable:
 		return resolveLatestRelease(owner, repo, t)
 	case downloadDdevHead:
-		return resolveHead(owner, repo, t), nil
+		return resolveHead(owner, repo, t)
 	case f.Changed("pr"):
 		return resolvePR(owner, repo, downloadDdevPR, t)
 	case f.Changed("branch"):
@@ -465,63 +467,70 @@ func resolveLatestRelease(owner, repo string, t buildTarget) (downloadSpec, erro
 	return resolveReleaseTag(owner, repo, tag, t), nil
 }
 
-// resolveHead looks up the latest main build through the API, because
-// nightly.link's latest-build URL sometimes serves an out-of-date build. That
-// URL is only the fallback, such as when the anonymous rate limit is used up.
-func resolveHead(owner, repo string, t buildTarget) downloadSpec {
+// errArtifactNeedsToken explains why a CI artifact download can't go ahead.
+var errArtifactNeedsToken = errors.New("GitHub serves CI artifacts only with a token: set DDEV_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN")
+
+// resolveHead downloads from the main release that main-build.yml publishes in
+// <repo>-main-builds. Without that release, as in a fork, it looks the build
+// up through the GitHub API if a token is set.
+func resolveHead(owner, repo string, t buildTarget) (downloadSpec, error) {
+	spec := downloadSpec{isZip: true, signed: true, sourceDesc: "the latest main build", version: "main"}
+	asset, err := github.FindBuildReleaseAsset(owner, repo+"-main-builds", "main", t.artifactName(), "")
+	if err == nil {
+		spec.url, spec.shaSumURL = asset.URL, asset.ChecksumsURL
+		spec.sourceDesc = fmt.Sprintf("the latest main build (%s)", asset.ShortSHA)
+		return spec, nil
+	}
+	if !github.HasGitHubToken() {
+		return downloadSpec{}, fmt.Errorf("main build: %w", err)
+	}
+	util.Warning("Could not use the main build release, looking up the build through the GitHub API: %v", err)
 	url, err := resolveArtifactURL(owner, repo, "main-build.yml", t, github.WorkflowRunFilter{Branch: "main"})
 	if err != nil {
-		util.Warning("Could not find the build through the GitHub API, falling back to nightly.link, whose main build is sometimes out of date: %v", err)
-		url = nightlyLinkHeadURL(owner, repo, t)
+		return downloadSpec{}, fmt.Errorf("main build: %w", err)
 	}
-	return downloadSpec{url: url, isZip: true, signed: true, sourceDesc: "the latest main build", version: "main"}
+	spec.url = url
+	return spec, nil
 }
 
-// nightlyLinkHeadURL returns nightly.link's URL for the latest main build,
-// which needs no API calls.
-func nightlyLinkHeadURL(owner, repo string, t buildTarget) string {
-	return fmt.Sprintf("https://nightly.link/%s/%s/workflows/main-build/main/%s.zip", owner, repo, t.artifactName())
-}
-
-// resolveArtifactURL looks up a CI artifact and returns its download URL: from
-// GitHub when a token is set, and from nightly.link by artifact ID otherwise or
-// when that download fails.
+// resolveArtifactURL looks up a CI artifact and returns its download URL.
+// GitHub requires a token for artifact downloads even on public repositories,
+// so it checks for one before spending any API calls.
 func resolveArtifactURL(owner, repo, workflowFile string, t buildTarget, filter github.WorkflowRunFilter) (string, error) {
+	if !github.HasGitHubToken() {
+		return "", errArtifactNeedsToken
+	}
 	id, err := github.FindWorkflowArtifact(owner, repo, workflowFile, t.artifactName(), filter)
 	if err != nil {
 		return "", err
 	}
-	if github.HasGitHubToken() {
-		url, err := github.ArtifactDownloadURL(owner, repo, id)
-		if err == nil {
-			return url, nil
-		}
-		util.Warning("GitHub download of %q failed, falling back to nightly.link: %v", t.artifactName(), err)
-	}
-	return github.NightlyLinkArtifactURL(owner, repo, id), nil
+	return github.ArtifactDownloadURL(owner, repo, id)
 }
 
-// resolvePR resolves a PR number to its CI artifact. It tries the GitHub API
-// first; if that fails (commonly the anonymous rate limit when no token is set),
-// it falls back to reading the PR page for the nightly.link URL posted by the
-// pr-artifacts-comment bot, which needs no API access. pull_request CI artifacts
-// live in the base repo (ddev/ddev) even for fork PRs, so owner/repo stay put.
+// resolvePR downloads from the pr-<number> release that
+// pr-artifacts-comment.yml publishes in <repo>-pr-builds. Without that release,
+// it looks the build up through the GitHub API if a token is set.
+// pull_request CI artifacts live in the base repo (ddev/ddev) even for fork
+// PRs, so owner/repo stay put.
 func resolvePR(owner, repo string, pr int, t buildTarget) (downloadSpec, error) {
 	if pr <= 0 {
 		return downloadSpec{}, fmt.Errorf("--pr requires a positive PR number")
 	}
 	spec := downloadSpec{isZip: true, sourceDesc: fmt.Sprintf("PR #%d", pr), version: fmt.Sprintf("pr-%d", pr)}
 
-	url, apiErr := resolvePRViaAPI(owner, repo, pr, t)
-	if apiErr == nil {
-		spec.url = url
+	asset, err := github.FindBuildReleaseAsset(owner, repo+"-pr-builds", fmt.Sprintf("pr-%d", pr), t.artifactName(), "")
+	if err == nil {
+		spec.url, spec.shaSumURL = asset.URL, asset.ChecksumsURL
+		spec.sourceDesc = fmt.Sprintf("PR #%d (%s)", pr, asset.ShortSHA)
 		return spec, nil
 	}
-
-	util.Warning("Could not find the build through the GitHub API, falling back to the PR page: %v", apiErr)
-	url, pageErr := github.PullRequestArtifactURL(owner, repo, pr, t.artifactName())
-	if pageErr != nil {
-		return downloadSpec{}, fmt.Errorf("PR #%d: PR-page fallback also failed: %w", pr, pageErr)
+	if !github.HasGitHubToken() {
+		return downloadSpec{}, fmt.Errorf("PR #%d: %w (its build may still be running, or the PR is closed and its build was deleted)", pr, err)
+	}
+	util.Warning("Could not use the PR build release, looking up the build through the GitHub API: %v", err)
+	url, err := resolvePRViaAPI(owner, repo, pr, t)
+	if err != nil {
+		return downloadSpec{}, fmt.Errorf("PR #%d: %w", pr, err)
 	}
 	spec.url = url
 	return spec, nil
@@ -529,6 +538,9 @@ func resolvePR(owner, repo string, pr int, t buildTarget) (downloadSpec, error) 
 
 // resolvePRViaAPI resolves a PR's artifact download URL through the GitHub API.
 func resolvePRViaAPI(owner, repo string, pr int, t buildTarget) (string, error) {
+	if !github.HasGitHubToken() {
+		return "", errArtifactNeedsToken
+	}
 	sha, err := github.GetPullRequestHeadSHA(owner, repo, pr)
 	if err != nil {
 		return "", err
@@ -540,27 +552,62 @@ func resolvePRViaAPI(owner, repo string, pr int, t buildTarget) (string, error) 
 	return url, nil
 }
 
-// resolveBranch resolves a branch name to its CI artifact. Only main (main-build)
-// and branches with an open PR (pr-build) have CI artifacts.
+// resolveBranch downloads the newest build of a branch. Only main and branches
+// with an open PR have builds, and they are in the main or pr-<number> release.
 func resolveBranch(owner, repo, branch string, t buildTarget) (downloadSpec, error) {
-	workflow, signed := "pr-build.yml", false
+	var spec downloadSpec
+	var err error
 	if branch == "main" {
-		workflow, signed = "main-build.yml", true
-	}
-	url, err := resolveArtifactURL(owner, repo, workflow, t, github.WorkflowRunFilter{Branch: branch})
-	if errors.Is(err, github.ErrNoSuccessfulRun) {
-		err = fmt.Errorf("%w (branch builds exist only for 'main' or branches with an open PR)", err)
+		spec, err = resolveHead(owner, repo, t)
+	} else {
+		var pr int
+		pr, err = github.FindOpenPullRequestForBranch(owner, repo, branch)
+		if err != nil {
+			return downloadSpec{}, fmt.Errorf("branch %q: %w (branch builds exist only for 'main' or branches with an open PR)", branch, err)
+		}
+		spec, err = resolvePR(owner, repo, pr, t)
+		spec.sourceDesc = fmt.Sprintf("branch %s, %s", branch, spec.sourceDesc)
 	}
 	if err != nil {
 		return downloadSpec{}, fmt.Errorf("branch %q: %w", branch, err)
 	}
-	return downloadSpec{url: url, isZip: true, signed: signed, sourceDesc: fmt.Sprintf("branch %s", branch), version: versionDirName("branch-" + branch)}, nil
+	spec.version = versionDirName("branch-" + branch)
+	return spec, nil
 }
 
-// resolveCommit resolves a commit SHA to its CI artifact, trying PR builds first
-// and then the main-branch build.
+var publishedBuildSHA = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
+
+// resolveCommit looks for a published build before falling back to CI artifacts.
 func resolveCommit(owner, repo, commit string, t buildTarget) (downloadSpec, error) {
-	// GitHub's head_sha filter matches only a full SHA.
+	if !publishedBuildSHA.MatchString(commit) {
+		full, err := github.GetCommitSHA(owner, repo, commit)
+		if err != nil {
+			return downloadSpec{}, err
+		}
+		commit = full
+	}
+	commit = strings.ToLower(commit)
+	short := shortSHA(commit)
+	spec := downloadSpec{isZip: true, sourceDesc: fmt.Sprintf("commit %s", short), version: versionDirName("commit-" + short)}
+
+	if asset, err := github.FindBuildReleaseAsset(owner, repo+"-main-builds", "main", t.artifactName(), commit); err == nil {
+		spec.url, spec.shaSumURL, spec.signed = asset.URL, asset.ChecksumsURL, true
+		spec.sourceDesc = fmt.Sprintf("commit %s on main", short)
+		return spec, nil
+	}
+	asset, pr, prErr := github.FindPRBuildReleaseAsset(owner, repo+"-pr-builds", t.artifactName(), commit)
+	if prErr == nil {
+		spec.url, spec.shaSumURL = asset.URL, asset.ChecksumsURL
+		spec.sourceDesc = fmt.Sprintf("commit %s in PR #%d", short, pr)
+		return spec, nil
+	}
+
+	if !github.HasGitHubToken() {
+		if !errors.Is(prErr, github.ErrNoBuildRelease) {
+			return downloadSpec{}, fmt.Errorf("commit %s: no published build found: %w", short, prErr)
+		}
+		return downloadSpec{}, fmt.Errorf("commit %s: no published build found; %s-main-builds and %s-pr-builds keep only recent commits", short, repo, repo)
+	}
 	if len(commit) < 40 {
 		full, err := github.GetCommitSHA(owner, repo, commit)
 		if err != nil {
@@ -568,19 +615,20 @@ func resolveCommit(owner, repo, commit string, t buildTarget) (downloadSpec, err
 		}
 		commit = full
 	}
-	signed := false
+	util.Warning("No published build of commit %s, looking it up through the GitHub API", short)
 	url, err := resolveArtifactURL(owner, repo, "pr-build.yml", t, github.WorkflowRunFilter{HeadSHA: commit})
 	if errors.Is(err, github.ErrNoSuccessfulRun) {
-		signed = true
+		spec.signed = true
 		url, err = resolveArtifactURL(owner, repo, "main-build.yml", t, github.WorkflowRunFilter{HeadSHA: commit})
 		if errors.Is(err, github.ErrNoSuccessfulRun) {
 			err = fmt.Errorf("%w for pr-build.yml or main-build.yml", github.ErrNoSuccessfulRun)
 		}
 	}
 	if err != nil {
-		return downloadSpec{}, fmt.Errorf("commit %s: %w", shortSHA(commit), err)
+		return downloadSpec{}, fmt.Errorf("commit %s: %w", short, err)
 	}
-	return downloadSpec{url: url, isZip: true, signed: signed, sourceDesc: fmt.Sprintf("commit %s", shortSHA(commit)), version: versionDirName("commit-" + shortSHA(commit))}, nil
+	spec.url = url
+	return spec, nil
 }
 
 // copyExecutable copies src to dest and makes it executable.
