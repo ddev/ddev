@@ -165,7 +165,7 @@ Each organization needs its own App, because an organization-only App can be ins
 3. Under **Webhook**, clear **Active**.
 4. Under **Repository permissions**, set **Contents** to **Read and write**. GitHub adds **Metadata: Read-only**. Under **Where can this GitHub App be installed?**, choose **Only on this account**. Select **Create GitHub App**.
 5. On the App's **General** page, note the **App ID** near the top, under **About**. It is a number such as `1234567`. This is the value for `RELEASE_APP_ID`. It is not the **Client ID** that starts with `Iv`.
-6. Further down the same page, under **Private keys**, select **Generate a private key**. The browser downloads a `.pem` file.
+6. In the App settings sidebar, open **Credentials** > **Key pairs** and generate a new private key. The browser downloads a `.pem` file.
 7. Select **Install App** in the left sidebar, then **Install** next to the organization. Choose **Only select repositories** and pick `ddev`, `homebrew-ddev`, and `homebrew-ddev-edge`.
 
 #### 2. Create the `production-release` environment
@@ -215,7 +215,7 @@ gh api repos/ddev/ddev/rulesets --jq '.[] | select(.target == "tag") | .name'
 # Expect the tag ruleset
 ```
 
-To rotate the key, generate a new one on the App's **General** page, replace `RELEASE_APP_PRIVATE_KEY`, and delete the old key after a successful release.
+To rotate the key, generate a new key under **Credentials** > **Key pairs**, replace `RELEASE_APP_PRIVATE_KEY`, and delete the old key after a successful release.
 
 ## Automatic Image Build and Push
 
