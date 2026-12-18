@@ -166,7 +166,7 @@ func checkMkcertInstallation() (string, bool) {
 	mkcertPath, err := exec.LookPath("mkcert")
 	if err != nil {
 		tlsFail("mkcert not found in PATH")
-		output.UserOut.Println("    → Install: brew install mkcert / choco install -y mkcert / or use DDEV installer")
+		output.UserOut.Println("    → Install: brew install mkcert / winget install FiloSottile.mkcert / or use DDEV installer")
 		output.UserOut.Println()
 		return "", true
 	}
@@ -182,7 +182,7 @@ func checkMkcertInstallation() (string, bool) {
 		winMkcertPath := strings.TrimSpace(strings.TrimSuffix(string(winMkcertCheck), "\r\n"))
 		if err != nil || winMkcertPath == "" {
 			tlsFail("Windows-side mkcert.exe not found in Windows PATH")
-			output.UserOut.Println("    → Install mkcert on Windows: choco install -y mkcert  OR  winget install mkcert")
+			output.UserOut.Println("    → Install mkcert on Windows: winget install FiloSottile.mkcert")
 			hasIssues = true
 		} else {
 			output.UserOut.Printf("  ✓ Windows mkcert found: %s\n", winMkcertPath)
@@ -498,7 +498,7 @@ func checkWSL2Configuration(caRoot string) bool {
 	winMkcertOut, err := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "mkcert -CAROOT").Output()
 	if err != nil {
 		tlsFail("Windows-side mkcert CAROOT could not be determined")
-		output.UserOut.Println("    → Install mkcert on Windows: choco install -y mkcert  OR  winget install mkcert")
+		output.UserOut.Println("    → Install mkcert on Windows: winget install FiloSottile.mkcert")
 		hasIssues = true
 	} else {
 		winCARoot := strings.TrimSpace(string(winMkcertOut))

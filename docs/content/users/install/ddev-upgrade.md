@@ -105,14 +105,9 @@ Installing and upgrading DDEV are nearly the same thing, because you're upgradin
 
     Run the installer and follow the prompts to complete the upgrade.
 
-    ??? tip "Upgrade using WinGet"
+    !!!tip "Upgrade using WinGet"
         ```powershell
-        winget upgrade --interactive DDEV
-        ```
-
-    ??? tip "Upgrade using Chocolatey (Traditional Windows AMD64 only)"
-        ```powershell
-        choco upgrade ddev
+        winget upgrade --interactive DDEVFoundation.DDEV
         ```
 
 === "Coder"

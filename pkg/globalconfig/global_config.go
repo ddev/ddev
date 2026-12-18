@@ -1117,7 +1117,7 @@ func ReadCAROOTDetails() (string, error) {
 		if nodeps.IsMacOS() {
 			recommendedCommand = "with `brew install mkcert nss`"
 		} else if nodeps.IsWindows() {
-			recommendedCommand = "with `choco install -y mkcert`"
+			recommendedCommand = "with `winget install FiloSottile.mkcert` or by running the DDEV Windows installer again"
 		}
 		return "", fmt.Errorf("mkcert not found. Install it %s to trust HTTPS, then run `mkcert -install`", recommendedCommand)
 	}
