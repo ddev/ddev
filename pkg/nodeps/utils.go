@@ -259,6 +259,16 @@ func IsEnvFalse(envVar string) bool {
 	return !IsEnvTrue(envVar)
 }
 
+// WriteFileAtomicKeepMode is WriteFileAtomic for files a user may chmod:
+// an existing file keeps its mode, and defaultPerm applies only to a new file.
+func WriteFileAtomicKeepMode(path string, data []byte, defaultPerm os.FileMode) error {
+	perm := defaultPerm
+	if fi, err := os.Stat(path); err == nil {
+		perm = fi.Mode().Perm()
+	}
+	return WriteFileAtomic(path, data, perm)
+}
+
 // WriteFileAtomic writes data to a temp file beside path and renames it into
 // place, so readers see the old or the new content, never a truncated file,
 // and a failed write leaves the old file intact. A symlinked path keeps its
