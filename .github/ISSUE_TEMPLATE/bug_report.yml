@@ -20,24 +20,18 @@ body:
           required: true
         - label: I have checked the [troubleshooting guide](https://docs.ddev.com/en/stable/users/usage/troubleshooting/)
           required: true
-        - label: I have run `ddev utility test` or at least `ddev utility diagnose` to include output below
+        - label: I have run `ddev utility test` or at least `ddev utility diagnose` to include its results below
           required: true
 
   - type: textarea
     attributes:
-      label: Output of `ddev utility test` or `ddev utility diagnose`
-      value: |
-        <details><summary>Expand `ddev utility test` diagnostic information</summary>
-        
-        ```
-        [COPY-PASTE HERE THE OUTPUT OF `ddev utility test`]
-        ```
-        </details>
+      label: Results of `ddev utility test` (attach the file) or `ddev utility diagnose`
       description: |
-        Whether you’re having trouble or not, help us with context that will skip a bunch of questions we'd have to ask afterwards:
+        Whether you’re having trouble or not, this context skips a bunch of questions we'd have to ask afterwards:
 
         1. Make sure you’re on the [latest stable version](https://github.com/ddev/ddev/releases/latest) before reporting, [upgrading](https://docs.ddev.com/en/stable/users/install/ddev-installation/) if necessary.
-        2. Run a diagnostic and post the results as a new Gist (or your favorite equivalent). Run `ddev utility test`, and share a link to the results via https://gist.github.com. (If this works, there may not be something wrong with DDEV but something to [troubleshoot in your project](https://docs.ddev.com/en/stable/users/usage/troubleshooting/).)
+        2. In your project directory, run `ddev utility test`. When it finishes, it prints the name of the file it wrote. **Attach that file** by clicking this box and dragging the file in. Please don't paste its contents; it's long. The file is usually `~/.ddev/ddev-utility-test.txt` (`%USERPROFILE%\.ddev\ddev-utility-test.txt` on Windows). File pickers often hide the `.ddev` folder: type the path into the picker, press `Cmd+Shift+.` on macOS, or turn on "Hidden items" in Windows File Explorer. (If the test project works, there may not be something wrong with DDEV but something to [troubleshoot in your project](https://docs.ddev.com/en/stable/users/usage/troubleshooting/).)
+        3. If you can't run `ddev utility test`, paste the output of `ddev utility diagnose` here instead, inside a code block: put a line with three backticks (```` ``` ````) before it and another after it.
     validations:
       required: false
   - type: textarea

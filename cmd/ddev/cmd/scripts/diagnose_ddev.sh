@@ -97,7 +97,7 @@ run_cmd_with_dots() {
   local timeout_secs="$1"; shift
   local msg="$1"; shift
   local logfile
-  logfile=$(mktemp /tmp/ddev-diagnose.XXXXXX) || logfile="/tmp/ddev-diagnose.$$"
+  logfile=$(mktemp "${TMPDIR:-/tmp}/ddev-diagnose.XXXXXX") || { fail "Unable to create a temporary file for ${msg}"; return 1; }
   info "${msg} (this may take some time; showing progress)"
   # Start the command in background, capture output to logfile
   ( timeout "$timeout_secs" "$@" >"$logfile" 2>&1 ) &
