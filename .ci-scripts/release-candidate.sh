@@ -73,6 +73,30 @@ EOF
   printf 'previous_tag=%s\n' "$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
 }
 
+check_images() {
+  valid_tag "$RELEASE_TAG" || die "invalid release tag $RELEASE_TAG"
+  # shellcheck source=containers/image-configs.sh
+  source containers/image-configs.sh
+
+  local entry repo_suffix extra_repo_suffixes suffix status
+  local missing=0
+  for entry in "${DDEV_IMAGE_CONFIGS[@]}"; do
+    IFS='|' read -r repo_suffix _ _ _ _ _ _ _ extra_repo_suffixes <<<"$entry"
+    for suffix in "$repo_suffix" $extra_repo_suffixes; do
+      if containers/registry-tag-exists.sh "${DOCKER_ORG}/${suffix}" "$RELEASE_TAG"; then
+        continue
+      else
+        status=$?
+      fi
+      [[ "$status" == 1 ]] || die "could not verify ${DOCKER_ORG}/${suffix}:${RELEASE_TAG}"
+      echo "release: missing image ${DOCKER_ORG}/${suffix}:${RELEASE_TAG}" >&2
+      missing=1
+    done
+  done
+  [[ "$missing" == 0 ]] || die "wait for the Image build workflow to publish $RELEASE_TAG, then dispatch the release again"
+  echo "release: all ${DOCKER_ORG} images for $RELEASE_TAG are present"
+}
+
 create_tag() {
   valid_tag "$RELEASE_TAG" || die "invalid release tag $RELEASE_TAG"
   local matches
@@ -97,6 +121,7 @@ create_tag() {
 
 case "${1:-}" in
   prepare) prepare ;;
+  check-images) check_images ;;
   create-tag) create_tag ;;
-  *) die "expected prepare or create-tag" ;;
+  *) die "expected prepare, check-images, or create-tag" ;;
 esac
