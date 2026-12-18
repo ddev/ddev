@@ -524,7 +524,7 @@ func resolvePR(owner, repo string, pr int, t buildTarget) (downloadSpec, error) 
 		return spec, nil
 	}
 	if !github.HasGitHubToken() {
-		return downloadSpec{}, fmt.Errorf("PR #%d: %w (its build may not have finished yet)", pr, err)
+		return downloadSpec{}, fmt.Errorf("PR #%d: %w (its build may still be running, or the PR is closed and its build was deleted)", pr, err)
 	}
 	util.Warning("Could not use the PR build release, looking up the build through the GitHub API: %v", err)
 	url, err := resolvePRViaAPI(owner, repo, pr, t)

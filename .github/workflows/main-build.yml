@@ -678,6 +678,7 @@ jobs:
     concurrency:
       group: publish-main-build
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@v7
         with:
