@@ -1219,10 +1219,18 @@ To test a branch against only selected pipelines (e.g. WSL2 only) or to run a su
 
 5. Click **Create Build**.
 
-To start the same build from the command line, use a Buildkite token with the `write_builds` scope. For a pull request from a fork, name its branch as `<owner>:<branch>`:
+To start the same build from the command line, use a Buildkite token with the `write_builds` scope. For a pull request from a fork, name its branch as `<owner>:<branch>`. Also give the pull request's base branch, because `test.sh` compares the pull request with it to decide whether to run tests. Without `--pull-request-base-branch`, the job fails before the tests start with `fatal: Not a valid object name refs/remotes/origin/`.
 
 ```bash
-bk build create --org ddev --pipeline wsl2-mirrored --commit <full commit SHA> --branch <owner>:<branch> --pull-request-id <PR number> --ignore-branch-filters -e "TESTARGS=-run TestCheck -failfast"
+bk build create --org ddev --pipeline wsl2-mirrored --commit <full commit SHA> --branch <owner>:<branch> --pull-request-id <PR number> --pull-request-base-branch main --ignore-branch-filters -e "TESTARGS=-run TestCheck -failfast"
 ```
+
+To run only the command tests that match two test names, set `MAKE_TARGET` too. Put single quotes around a `-run` pattern that contains `|`, inside the double quotes:
+
+```bash
+bk build create --org ddev --pipeline macos-orbstack --commit <full commit SHA> --branch <owner>:<branch> --pull-request-id <PR number> --pull-request-base-branch main --ignore-branch-filters -e "MAKE_TARGET=testcmd" -e "TESTARGS=-run 'TestCmdExec|TestHangupStopsForegroundCommand'"
+```
+
+For a branch with no pull request, leave out `--pull-request-id` and `--pull-request-base-branch`.
 
 Use `[skip ci]` in your commit message to prevent all pipelines from triggering automatically when you push, then manually trigger only the pipelines you need. A build started by hand, from the UI or with `bk build create`, runs its tests even when the commit message contains `[skip ci]`. To skip that manual step, put `[only <pipeline> ...]` in the commit subject instead, such as `[only macos-socktainer]`, and only the named pipelines run their tests. See [Running Only Some Buildkite Pipelines](maintainers.md#running-only-some-buildkite-pipelines).
