@@ -25,3 +25,21 @@ We are using GitHub Self-Hosted Agents for Windows and macOS testing. The build 
 13. Install the GitHub self-hosted runner software using the “Add New” instructions on <https://github.com/organizations/ddev/settings/actions>. When it asks if you want it as a service: yes, you do.
 14. Run `.buildkite/sanetestbot.sh` to check your work.
 15. Reboot the machine and do a test run. (On Windows, the machine name only takes effect on reboot.)
+
+## macOS Signing Runner Setup
+
+The `sign-macos` job in `main-build.yml` normally runs on a GitHub-hosted `macos-latest` runner. When GitHub has no hosted Mac for it, a release can move the job to a self-hosted runner labeled `macos-signer`, as [Release Management](release-management.md#environment-variables-required) describes.
+
+That runner receives the Developer ID certificate and the push secrets, so it must not share a user or a machine with code from forked pull requests. Buildkite macOS testbots run such code as `testbot`, which could read the runner's registration credentials or replace the `op`, `jq`, or `getopt` that the job runs. Use one of these:
+
+* A Mac that runs nothing else.
+* A macOS virtual machine, for example with `tart`, on a testbot. The VM shares no user or files with `testbot`.
+
+On that Mac or VM:
+
+1. Install the tools by hand, because the job doesn't install anything on a self-hosted runner: `brew install 1password-cli gnu-getopt jq`, and Xcode or its command-line tools, which provide `codesign` and `notarytool`.
+2. Install the GitHub self-hosted runner software using the “Add New” instructions on <https://github.com/organizations/ddev/settings/actions>. Give it the extra label `macos-signer`, and install it as a service.
+3. Put the runner in its own runner group at <https://github.com/organizations/ddev/settings/actions/runner-groups>:
+    * **Repository access:** "Selected repositories", with only `ddev/ddev`. Also check "Allow public repositories", because a runner group serves only private repositories by default.
+    * **Workflow access:** "Selected workflows", with `ddev/ddev/.github/workflows/main-build.yml@refs/heads/main` and `ddev/ddev/.github/workflows/main-build.yml@refs/tags/*`. Releases build from tags, and an entry for `main` alone would keep them off the runner. GitHub's documentation doesn't say whether a ref can contain a wildcard, so check that a tag build reaches the runner before you rely on it.
+4. Test it with `gh workflow run main-build.yml -R ddev/ddev --ref main -f macos_runner=self-hosted`.
