@@ -386,6 +386,29 @@ func TestConfigSetValues(t *testing.T) {
 	assert.Equal("FOO=bar", app.WebEnvironment[1])
 	assert.Equal("SPACES=with spaces", app.WebEnvironment[3])
 	assert.Equal(webEnv, app.WebEnvironment[2])
+
+	// Today a repeated flag keeps only its last value, and --web-environment
+	// and --web-environment-add share one value, so the last flag wins
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{`--web-environment=""`}, []string{}},
+		{[]string{"--web-environment-add=A=1", "--web-environment-add=B=2"}, []string{"B=2"}},
+		{[]string{"--web-environment=A=1", "--web-environment-add=C=3"}, []string{"C=3"}},
+		// Today an entry with the same name is added, not replaced, see #4959
+		{[]string{"--web-environment-add=C=4"}, []string{"C=3", "C=4"}},
+		{[]string{"--web-environment=METHODS=GET,POST"}, []string{"METHODS=GET", "POST"}},
+	} {
+		args = append([]string{"config"}, tc.args...)
+		out, err = exec.RunHostCommand(DdevBin, args...)
+		require.NoError(t, err, "args=%v, output=%s", args, out)
+		configContents, err = os.ReadFile(configFile)
+		require.NoError(t, err)
+		app = &ddevapp.DdevApp{}
+		require.NoError(t, yaml.Unmarshal(configContents, app))
+		require.Equal(t, tc.want, app.WebEnvironment, "args=%v", args)
+	}
 }
 
 // TestConfigCreateDocroot sets the docroot, then confirms that the

@@ -130,6 +130,44 @@ func TestCmdDotEnvGetAndSet(t *testing.T) {
 	out, err = exec.RunHostCommand(DdevBin, "dotenv", "get", envFile, "--test-value")
 	require.NoError(t, err, "out=%s", out)
 	require.Equal(t, out, "custom value\n")
+
+	// Today get prints the value Go-escaped, and some values don't read back
+	// as they were set
+	specialFile := filepath.Join(testDir, ".env.special")
+	for value, want := range map[string]string{
+		"a)b;c`id`":     "a)b;c`id`",
+		"$HOME ${HOME}": "$HOME ${HOME}",
+		`C:\new\table`:  `C:\newtable`,
+		"{{ .Name }}":   "<no value>",
+		"line1\nline2":  `line1\nline2`,
+	} {
+		_ = os.Remove(specialFile)
+		out, err = exec.RunHostCommand(DdevBin, "dotenv", "set", specialFile, "--special-value", value)
+		require.NoError(t, err, "value=%q out=%s", value, out)
+		out, err = exec.RunHostCommand(DdevBin, "dotenv", "get", specialFile, "--special-value")
+		require.NoError(t, err, "value=%q out=%s", value, out)
+		require.Equal(t, want+"\n", out, "value=%q", value)
+	}
+	_ = os.Remove(specialFile)
+	out, err = exec.RunHostCommand(DdevBin, "dotenv", "set", specialFile, "--special-value", `ends with \`)
+	require.NoError(t, err, "out=%s", out)
+	out, err = exec.RunHostCommand(DdevBin, "dotenv", "get", specialFile, "--special-value")
+	require.Error(t, err, "out=%s", out)
+	require.Contains(t, out, "unterminated quoted value")
+
+	// Today a $ written by hand is expanded from earlier values in the file,
+	// both in an application .env and in .ddev/
+	handWritten := "HAND_BASE=base\nHAND_DOLLAR=asd$HAND_BASE\nHAND_REF=\"${HAND_BASE}-x\"\n"
+	for _, file := range []string{filepath.Join(testDir, ".env.handwritten"), filepath.Join(testDir, ".ddev", ".env.handwritten")} {
+		require.NoError(t, os.WriteFile(file, []byte(handWritten), 0644))
+		out, err = exec.RunHostCommand(DdevBin, "dotenv", "get", file, "--hand-dollar")
+		require.NoError(t, err, "out=%s", out)
+		require.Equal(t, "asdbase\n", out, "file=%s", file)
+		out, err = exec.RunHostCommand(DdevBin, "dotenv", "get", file, "--hand-ref")
+		require.NoError(t, err, "out=%s", out)
+		require.Equal(t, "base-x\n", out, "file=%s", file)
+		require.NoError(t, os.Remove(file))
+	}
 }
 
 // TestCmdDotEnvGlobalGetAndSet tests that `ddev dotenv global get` and `ddev dotenv global set`

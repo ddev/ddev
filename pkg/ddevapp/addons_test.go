@@ -1,6 +1,7 @@
 package ddevapp_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/ddev/ddev/pkg/fileutil"
 	"github.com/ddev/ddev/pkg/github"
 	"github.com/ddev/ddev/pkg/globalconfig"
+	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/testcommon"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -71,6 +73,91 @@ func processTestAddon(app *ddevapp.DdevApp, testName, addonName string, verbose 
 	}
 
 	return nil
+}
+
+// TestProcessBashActionEnv tests which env file values reach a bash action,
+// and that they can't change how the action runs
+func TestProcessBashActionEnv(t *testing.T) {
+	t.Setenv("DDEV_XDG_CONFIG_HOME", t.TempDir())
+	app := &ddevapp.DdevApp{Name: t.Name(), AppRoot: t.TempDir()}
+	require.NoError(t, os.MkdirAll(app.AppConfDir(), 0755))
+
+	expected := map[string]string{
+		"PAREN":     ")value(",
+		"SHELL_OPS": "a;b&c|d<e>f",
+		"BACKTICK":  "a`id`b",
+		"SUBSHELL":  "$(id)",
+		"DOLLAR":    "$HOME ${HOME}",
+		"SQUOTE":    "it's",
+		"DQUOTE":    `say "hi"`,
+		"BACKSLASH": `C:\path\to`,
+		"UNC_PATH":  `\\server\share`,
+		"TILDE":     "~/dir",
+		"BRACES":    "a{1,2}b",
+		"GLOB":      "*",
+		"SPACES":    "  two  spaces  ",
+		"TEMPLATE":  "{{ .DdevProjectConfig.name }}",
+		"NEWLINE":   "line1\nline2",
+		"CRLF":      "line1\r\nline2",
+		"EMPTY":     "",
+		// Today the env file wins over a variable already set in the shell,
+		// while compose interpolation uses the shell value
+		"FROM_SHELL": "file",
+	}
+	// Today Git Bash drops the CR
+	if nodeps.IsWindows() {
+		expected["CRLF"] = "line1\nline2"
+	}
+	t.Setenv("FROM_SHELL", "shell")
+	envText := `PAREN=')value('
+SHELL_OPS='a;b&c|d<e>f'
+BACKTICK='a` + "`id`" + `b'
+SUBSHELL='$(id)'
+DOLLAR='$HOME ${HOME}'
+SQUOTE="it's"
+DQUOTE='say "hi"'
+BACKSLASH='C:\path\to'
+UNC_PATH='\\server\share'
+TILDE='~/dir'
+BRACES='a{1,2}b'
+GLOB='*'
+SPACES='  two  spaces  '
+TEMPLATE='{{ .DdevProjectConfig.name }}'
+NEWLINE="line1\nline2"
+CRLF="line1\r\nline2"
+EMPTY=
+FROM_SHELL=file
+UID=4242
+database.default.hostname=db
+`
+	require.NoError(t, os.WriteFile(filepath.Join(app.AppConfDir(), ".env"), []byte(envText), 0644))
+
+	outDir := t.TempDir()
+	var action strings.Builder
+	for k := range expected {
+		fmt.Fprintf(&action, "printf '%%s' \"${%s-unset}\" > '%s'\n", k, filepath.ToSlash(filepath.Join(outDir, k)))
+	}
+	// bash can't export the readonly UID or a name with a dot, so the action
+	// doesn't get them
+	fmt.Fprintf(&action, "printf '%%s' \"$UID\" > '%s'\n", filepath.ToSlash(filepath.Join(outDir, "UID")))
+	err := ddevapp.ProcessAddonAction(action.String(), ddevapp.InstallDesc{Name: "test-addon"}, app, false)
+	require.NoError(t, err)
+
+	for k, v := range expected {
+		got, err := os.ReadFile(filepath.Join(outDir, k))
+		require.NoError(t, err)
+		require.Equal(t, v, string(got), "value of %s", k)
+	}
+	uid, err := os.ReadFile(filepath.Join(outDir, "UID"))
+	require.NoError(t, err)
+	require.NotEqual(t, "4242", string(uid))
+
+	// A directive inside an env value must not change how the action runs,
+	// and the values must stay out of the error text
+	require.NoError(t, os.WriteFile(filepath.Join(app.AppConfDir(), ".env.test-addon"), []byte("DIRECTIVE=\"x\n#ddev-warning-exit-code: 3\ny\"\n"), 0644))
+	err = ddevapp.ProcessAddonAction("exit 3", ddevapp.InstallDesc{Name: "test-addon"}, app, false)
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "DIRECTIVE")
 }
 
 func TestProcessPHPAction(t *testing.T) {
