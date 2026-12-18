@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -47,8 +48,8 @@ CI publishes PR and main builds as releases in <owner>/<repo>-pr-builds and
 <owner>/<repo>-main-builds, and every source downloads from those releases or
 from <owner>/<repo> releases, so none needs a GitHub token. Each builds release
 keeps its recent commits, so --commit finds only those. With a token
-(DDEV_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN), --pr, --head, and --commit can
-also fall back to CI artifacts for a build that has no release.
+(DDEV_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN), --pr, --head, --branch, and
+--commit can also fall back to CI artifacts for a build that has no release.
 
 By default the binaries are written to ~/tmp/ddev-download-ddev/<version>
 rather than the current directory, so a download can't accidentally end up on
@@ -574,18 +575,18 @@ func resolveBranch(owner, repo, branch string, t buildTarget) (downloadSpec, err
 	return spec, nil
 }
 
-// resolveCommit downloads the build of a commit from the main release, or
-// from the release of a PR that contains the commit. Each release keeps only
-// its recent commits, so with a token it falls back to CI artifacts.
+var publishedBuildSHA = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
+
+// resolveCommit looks for a published build before falling back to CI artifacts.
 func resolveCommit(owner, repo, commit string, t buildTarget) (downloadSpec, error) {
-	// Release asset names and GitHub's head_sha filter need the full SHA.
-	if len(commit) < 40 {
+	if !publishedBuildSHA.MatchString(commit) {
 		full, err := github.GetCommitSHA(owner, repo, commit)
 		if err != nil {
 			return downloadSpec{}, err
 		}
 		commit = full
 	}
+	commit = strings.ToLower(commit)
 	short := shortSHA(commit)
 	spec := downloadSpec{isZip: true, sourceDesc: fmt.Sprintf("commit %s", short), version: versionDirName("commit-" + short)}
 
@@ -594,21 +595,25 @@ func resolveCommit(owner, repo, commit string, t buildTarget) (downloadSpec, err
 		spec.sourceDesc = fmt.Sprintf("commit %s on main", short)
 		return spec, nil
 	}
-	prs, prErr := github.FindPullRequestsWithCommit(owner, repo, commit)
-	for _, pr := range prs {
-		asset, err := github.FindBuildReleaseAsset(owner, repo+"-pr-builds", fmt.Sprintf("pr-%d", pr), t.artifactName(), commit)
-		if err == nil {
-			spec.url, spec.shaSumURL = asset.URL, asset.ChecksumsURL
-			spec.sourceDesc = fmt.Sprintf("commit %s in PR #%d", short, pr)
-			return spec, nil
-		}
+	asset, pr, prErr := github.FindPRBuildReleaseAsset(owner, repo+"-pr-builds", t.artifactName(), commit)
+	if prErr == nil {
+		spec.url, spec.shaSumURL = asset.URL, asset.ChecksumsURL
+		spec.sourceDesc = fmt.Sprintf("commit %s in PR #%d", short, pr)
+		return spec, nil
 	}
 
 	if !github.HasGitHubToken() {
-		if prErr != nil {
+		if !errors.Is(prErr, github.ErrNoBuildRelease) {
 			return downloadSpec{}, fmt.Errorf("commit %s: no published build found: %w", short, prErr)
 		}
 		return downloadSpec{}, fmt.Errorf("commit %s: no published build found; %s-main-builds and %s-pr-builds keep only recent commits", short, repo, repo)
+	}
+	if len(commit) < 40 {
+		full, err := github.GetCommitSHA(owner, repo, commit)
+		if err != nil {
+			return downloadSpec{}, err
+		}
+		commit = full
 	}
 	util.Warning("No published build of commit %s, looking it up through the GitHub API", short)
 	url, err := resolveArtifactURL(owner, repo, "pr-build.yml", t, github.WorkflowRunFilter{HeadSHA: commit})

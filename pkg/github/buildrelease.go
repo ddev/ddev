@@ -1,13 +1,17 @@
 package github
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/go-github/v93/github"
 )
 
 // ErrNoBuildRelease is returned by FindBuildReleaseAsset when the builds
@@ -20,7 +24,6 @@ type BuildReleaseAsset struct {
 	URL          string // the zip, named like ddev-linux-amd64-abc1234.zip
 	ChecksumsURL string // sha256sum-format file that lists every asset
 	ShortSHA     string // the commit the build is from
-	ReleaseURL   string // the release page
 }
 
 // buildReleaseBaseURL is a variable so tests can point it at a local server.
@@ -71,7 +74,6 @@ func FindBuildReleaseAsset(owner, repo, tag, artifactName, commit string) (Build
 		URL:          base + "/" + name,
 		ChecksumsURL: fmt.Sprintf("%s/checksums-%s.txt", base, shortSHA),
 		ShortSHA:     shortSHA,
-		ReleaseURL:   fmt.Sprintf("%s/%s/%s/releases/tag/%s", buildReleaseBaseURL, owner, repo, tag),
 	}, nil
 }
 
@@ -91,4 +93,54 @@ func findBuildAsset(checksums, artifactName string) (name, shortSHA string) {
 		}
 	}
 	return "", ""
+}
+
+// FindPRBuildReleaseAsset finds a commit in the published PR builds, including
+// commits that a force-push removed from the pull request.
+func FindPRBuildReleaseAsset(owner, repo, artifactName, commit string) (BuildReleaseAsset, int, error) {
+	if len(commit) < 7 {
+		return BuildReleaseAsset{}, 0, fmt.Errorf("commit SHA %q is too short", commit)
+	}
+	opts := &github.ListOptions{Page: 1, PerPage: 30}
+	for opts.Page != 0 {
+		releases, err := withAuthFallback(func(ctx context.Context, client *Client) ([]*github.RepositoryRelease, *github.Response, error) {
+			page, resp, err := client.Repositories.ListReleases(ctx, owner, repo, opts)
+			if err == nil {
+				opts.Page = resp.NextPage
+			}
+			return page, resp, err
+		})
+		if err != nil {
+			return BuildReleaseAsset{}, 0, fmt.Errorf("unable to list build releases for %s/%s: %w", owner, repo, err)
+		}
+		if asset, pr := findPRBuildReleaseAsset(releases, artifactName, commit[:7]); pr != 0 {
+			return asset, pr, nil
+		}
+	}
+	return BuildReleaseAsset{}, 0, fmt.Errorf("%w for commit %s in %s/%s", ErrNoBuildRelease, commit[:7], owner, repo)
+}
+
+func findPRBuildReleaseAsset(releases []*github.RepositoryRelease, artifactName, shortSHA string) (BuildReleaseAsset, int) {
+	zipName := artifactName + "-" + shortSHA + ".zip"
+	checksumsName := "checksums-" + shortSHA + ".txt"
+	for _, release := range releases {
+		number, ok := strings.CutPrefix(release.GetTagName(), "pr-")
+		pr, err := strconv.Atoi(number)
+		if !ok || err != nil || pr <= 0 || release.GetDraft() {
+			continue
+		}
+		asset := BuildReleaseAsset{ShortSHA: shortSHA}
+		for _, file := range release.Assets {
+			switch file.GetName() {
+			case zipName:
+				asset.URL = file.GetBrowserDownloadURL()
+			case checksumsName:
+				asset.ChecksumsURL = file.GetBrowserDownloadURL()
+			}
+		}
+		if asset.URL != "" && asset.ChecksumsURL != "" {
+			return asset, pr
+		}
+	}
+	return BuildReleaseAsset{}, 0
 }

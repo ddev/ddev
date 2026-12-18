@@ -46,25 +46,6 @@ func GetPullRequestHeadSHA(owner, repo string, number int) (string, error) {
 	return sha, nil
 }
 
-// FindPullRequestsWithCommit returns the numbers of the pull requests whose
-// commits include sha, which must be a full SHA. It uses issue search, because
-// the commit's pulls endpoint leaves out open PRs from forks. Like the other
-// lookups, it works without a token.
-func FindPullRequestsWithCommit(owner, repo, sha string) ([]int, error) {
-	query := fmt.Sprintf("%s repo:%s/%s is:pr", sha, owner, repo)
-	result, err := withAuthFallback(func(ctx context.Context, client *Client) (*github.IssuesSearchResult, *github.Response, error) {
-		return client.Search.Issues(ctx, query, &github.SearchOptions{PerPage: 100})
-	})
-	if err != nil {
-		return nil, fmt.Errorf("unable to find pull requests with commit %s in %s/%s: %w", sha, owner, repo, err)
-	}
-	numbers := make([]int, 0, len(result.Issues))
-	for _, issue := range result.Issues {
-		numbers = append(numbers, issue.GetNumber())
-	}
-	return numbers, nil
-}
-
 // FindOpenPullRequestForBranch returns the number of the open pull request
 // whose head branch is branch. Forks can use the same branch name, so the most
 // recently updated one wins.

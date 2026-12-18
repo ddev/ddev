@@ -1966,7 +1966,7 @@ Flags:
 
 Note: Exactly one source flag (`--pr`, `--branch`, `--commit`, `--tag`, `--stable`, or `--head`) is required, and they are mutually exclusive.
 
-Releases and `main` builds are signed; PR and other branch builds are not. No source needs a GitHub token. CI publishes PR and `main` builds as releases in [ddev/ddev-pr-builds](https://github.com/ddev/ddev-pr-builds/releases) and [ddev/ddev-main-builds](https://github.com/ddev/ddev-main-builds/releases). `--branch` finds the open PR for a branch, and `--commit` finds the `main` or PR release that holds a commit. Each release keeps the builds of its 20 newest commits. With a [GitHub token](#add-on), `--pr`, `--head`, and `--commit` can also download a build that has no release, from GitHub Actions artifacts.
+Releases and `main` builds are signed; PR and other branch builds are not. No source needs a GitHub token. CI publishes PR and `main` builds as releases in [ddev/ddev-pr-builds](https://github.com/ddev/ddev-pr-builds/releases) and [ddev/ddev-main-builds](https://github.com/ddev/ddev-main-builds/releases). `--branch` finds the open PR for a branch, and `--commit` finds the `main` or PR release that holds a commit, even if a force-push removed it from the PR. Each release keeps the builds of its 20 newest commits. With a [GitHub token](#add-on), `--pr`, `--head`, `--branch`, and `--commit` can also download a build that has no release, from GitHub Actions artifacts.
 
 Examples:
 

@@ -70,6 +70,23 @@ read-only service account that has access only to that vault. The macOS release
 job downloads the certificate to a temporary file and deletes it when the job
 exits.
 
+## Publishing CI builds for download
+
+The [main build workflow](https://github.com/ddev/ddev/blob/main/.github/workflows/main-build.yml) publishes to the `main` release in [ddev/ddev-main-builds](https://github.com/ddev/ddev-main-builds/releases). The [PR artifacts workflow](https://github.com/ddev/ddev/blob/main/.github/workflows/pr-artifacts-comment.yml) publishes to the `pr-<number>` release in [ddev/ddev-pr-builds](https://github.com/ddev/ddev-pr-builds/releases). Both jobs use a GitHub App because their workflow token has access only to `ddev/ddev`.
+
+### Configure the GitHub App and environment
+
+A DDEV organization owner needs to set this up once.
+
+1. In the organization settings, open **Developer settings** > **GitHub Apps** > **New GitHub App**. Create an organization-only app named `ddev-builds-publisher` or another available name.
+2. Disable the webhook. Under **Repository permissions**, grant **Contents: Read and write**. GitHub grants **Metadata: Read-only** automatically.
+3. Install the app on `ddev/ddev-main-builds` and `ddev/ddev-pr-builds` only.
+4. Copy the app's client ID and generate a private key on the app's settings page.
+5. In `ddev/ddev`, create a GitHub environment named `builds-publish`. Under **Deployment branches and tags**, choose **Selected branches and tags** and allow only the `main` branch. Leave required reviewers unset so publishing can run for every build.
+6. In that environment, set `BUILDS_APP_CLIENT_ID` as a variable. Set `BUILDS_APP_PRIVATE_KEY` as a secret with the full contents of the downloaded PEM file. Delete the local copy of the key after saving the secret.
+
+The workflows exchange the private key for short-lived installation tokens scoped to their respective builds repositories. To rotate the key, generate a new one, update the environment secret, and revoke the old key after a successful publish.
+
 ## Creating a Release
 
 !!!tip "This is completely automated now, so nothing needs to be done unless something goes wrong."
