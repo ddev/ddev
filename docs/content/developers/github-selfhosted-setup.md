@@ -39,5 +39,7 @@ On that Mac or VM:
 
 1. Install the tools by hand, because the job doesn't install anything on a self-hosted runner: `brew install 1password-cli gnu-getopt jq`, and Xcode or its command-line tools, which provide `codesign` and `notarytool`.
 2. Install the GitHub self-hosted runner software using the “Add New” instructions on <https://github.com/organizations/ddev/settings/actions>. Give it the extra label `macos-signer`, and install it as a service.
-3. Put the runner in a runner group that allows only `ddev/ddev` and the `.github/workflows/main-build.yml` workflow.
+3. Put the runner in its own runner group at <https://github.com/organizations/ddev/settings/actions/runner-groups>:
+    * **Repository access:** "Selected repositories", with only `ddev/ddev`. Also check "Allow public repositories", because a runner group serves only private repositories by default.
+    * **Workflow access:** "Selected workflows", with `ddev/ddev/.github/workflows/main-build.yml@refs/heads/main` and `ddev/ddev/.github/workflows/main-build.yml@refs/tags/*`. Releases build from tags, and an entry for `main` alone would keep them off the runner. GitHub's documentation doesn't say whether a ref can contain a wildcard, so check that a tag build reaches the runner before you rely on it.
 4. Test it with `gh workflow run main-build.yml -R ddev/ddev --ref main -f macos_runner=self-hosted`.
