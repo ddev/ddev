@@ -166,7 +166,7 @@ You’ll need a Docker provider on your system before you can [install DDEV](dde
 
         ### Install Apple Container and socktainer
 
-        socktainer 1.6.1 or later is required. Install both with Homebrew, along with the Docker CLI and the [buildx plugin](#docker-buildx):
+        socktainer 1.8.0 or later is required. Install both with Homebrew, along with the Docker CLI and the [buildx plugin](#docker-buildx):
 
         ```bash
         brew install socktainer docker docker-buildx
