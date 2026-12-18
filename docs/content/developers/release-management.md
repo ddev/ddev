@@ -127,7 +127,7 @@ The repository needs a one-time setup first. See [Repository Settings for Immuta
 4. A maintainer listed as a reviewer, who may be the one who started the run, selects **Review deployments** and **Approve and deploy**. If the candidate needs a correction, reject it, fix the notes or code, and start a fresh run.
 5. The publish job creates the tag at the reviewed commit. GoReleaser opens a draft, uploads the reviewed files, and publishes it. The workflow then finishes the downstream publishing and provenance steps.
 
-Verify Homebrew, AUR, and Chocolatey as applicable. Anyone can verify a release and a downloaded asset.
+Check **Verify release distribution** on the workflow run before announcing the release. It verifies the published GitHub assets and checksums, the Docker Hub image tags, Homebrew formula URLs and checksums, and, for stable releases, the GUI cask and Linux packages in Cloudsmith and Gemfury. The summary also reports the outcomes of the publisher, build provenance, and devcontainer jobs. Anyone can verify a release and a downloaded asset.
 
 ```bash
 gh release verify v1.25.6 --repo ddev/ddev
@@ -140,7 +140,9 @@ gh attestation verify ddev_linux-amd64.v1.25.6.tar.gz --repo ddev/ddev
 
 **After approval, before publication.** Rerun failed jobs on the original run. The publish job uses the original candidate, accepts a tag already at the reviewed commit, and can replace assets on its own draft. If the candidate is wrong and the version is already tagged, arrange for a ruleset bypass actor to remove the tag and any draft before starting over.
 
-**Already published.** Finish any work downstream of publication using the published assets.
+**Already published.** Use the **Verify release distribution** summary to identify failed checks or publishing steps. Finish the downstream work using the published assets, then rerun the verification job to recheck the registries. Job outcomes still reflect the original attempt unless those jobs have been rerun.
+
+Set the repository variable `OPEN_RELEASE_DISTRIBUTION_ISSUE` to `true` to open a tracking issue when a published release fails verification. The workflow reuses an existing open issue for the same tag.
 
 * **GoReleaser publishers**: check Homebrew formulas, AUR packages, and the Linux packages on Gemfury and Cloudsmith. Push the missing packages from the release assets.
 * **Attest build provenance**: look for a warning in the job log and regenerate the attestations if needed.

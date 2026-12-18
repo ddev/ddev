@@ -546,6 +546,7 @@ jobs:
       contents: read
     outputs:
       candidate-id: ${{ steps.candidate.outputs.artifact-id }}
+      candidate-checksum: ${{ steps.archive.outputs.checksum }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -668,7 +669,11 @@ jobs:
 
       - name: Archive the prepared release for review
         if: inputs.release_tag != ''
-        run: tar -czf "${RUNNER_TEMP}/release-candidate.tar.gz" dist .gotmp/bin
+        id: archive
+        run: |
+          manifest_digest="$(sha256sum dist/checksums.txt | cut -d ' ' -f 1)"
+          echo "checksum=${manifest_digest}" >> "$GITHUB_OUTPUT"
+          tar -czf "${RUNNER_TEMP}/release-candidate.tar.gz" dist .gotmp/bin
 
       - name: Upload the prepared release
         if: inputs.release_tag != ''
@@ -765,6 +770,8 @@ jobs:
     needs: artifacts
     runs-on: ubuntu-26.04
     environment: production-release
+    outputs:
+      provenance-result: ${{ steps.provenance.outcome }}
     concurrency:
       group: publish-${{ inputs.release_tag }}
       cancel-in-progress: false
@@ -852,6 +859,7 @@ jobs:
           GITHUB_TOKEN: ${{ steps.app.outputs.token }}
 
       - name: Attest build provenance
+        id: provenance
         continue-on-error: true
         uses: actions/attest@v4
         with:
@@ -941,3 +949,45 @@ jobs:
           base-path-to-features: "./containers/devcontainers"
           devcontainer-cli-version: "0.53.0"
           disable-repo-tagging: "true"
+
+
+  verify-release:
+    name: Verify release distribution
+    if: ${{ !cancelled() && inputs.release_tag != '' && needs.publish-release.result != 'skipped' }}
+    needs: [artifacts, publish-release, push-devcontainers]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    concurrency:
+      group: verify-release-${{ inputs.release_tag }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify the published release and downstream channels
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_CHECKSUM: ${{ needs.artifacts.outputs.candidate-checksum }}
+          PUBLISH_RESULT: ${{ needs.publish-release.result }}
+          PROVENANCE_RESULT: ${{ needs.publish-release.outputs.provenance-result }}
+          DEVCONTAINER_RESULT: ${{ needs.push-devcontainers.result }}
+        run: python3 .ci-scripts/verify-release-distribution.py
+
+      - name: Open a release distribution issue
+        if: ${{ failure() && steps.verify.outputs.published == 'true' && vars.OPEN_RELEASE_DISTRIBUTION_ISSUE == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Release ${RELEASE_TAG} distribution incomplete"
+          existing="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues?state=open&per_page=100" |
+            jq -rs --arg title "$title" 'add | first(.[] | select(.title == $title and (.pull_request | not)) | .html_url) // empty')"
+          if [ -n "$existing" ]; then
+            echo "Existing release distribution issue: $existing"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "${RUNNER_TEMP}/release-verification.md"
+          fi
