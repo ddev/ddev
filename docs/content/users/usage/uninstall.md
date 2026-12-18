@@ -8,6 +8,7 @@ A DDEV installation consists of:
 * Each project’s `.ddev` directory.
 * The global `$HOME/.ddev` directory where various global items are stored. (This directory can be [moved](./architecture.md#global-files) to another location.)
 * The `$HOME/.ddev_mutagen_data_directory` directory, if you used DDEV before v1.26.0.
+* The `ddev-mutagen` directory in your user cache directory, if your global directory has a [very long path](./architecture.md#global-files).
 * The associated Docker images, containers and volumes DDEV created.
 * Any entries in `/etc/hosts`.
 

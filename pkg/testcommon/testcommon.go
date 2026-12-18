@@ -293,11 +293,14 @@ func ResetGlobalDdevDir(t *testing.T, tmpXdgConfigHomeDir string) {
 	}
 	// A daemon can't be stopped once its data directory is gone
 	ddevapp.StopMutagenDaemon("")
-	t.Logf("stopped mutagen daemon '%s' with MUTAGEN_DATA_DIRECTORY=%s", globalconfig.GetMutagenPath(), globalconfig.GetMutagenDataDirectory())
+	dataDir := globalconfig.GetMutagenDataDirectory()
+	t.Logf("stopped mutagen daemon '%s' with MUTAGEN_DATA_DIRECTORY=%s", globalconfig.GetMutagenPath(), dataDir)
 	// After the $DDEV_XDG_CONFIG_HOME directory is removed,
 	// globalconfig.GetGlobalDdevDir() should point to ~/.ddev
 	t.Setenv("DDEV_XDG_CONFIG_HOME", "")
 	_ = os.RemoveAll(tmpXdgConfigHomeDir)
+	// A deep global directory keeps it in the user cache directory
+	_ = os.RemoveAll(dataDir)
 	// Make sure that the global config directory is set to ~/.ddev
 	originalGlobalDdevDir := globalconfig.GetGlobalDdevDirLocation()
 	require.Equal(t, originalGlobalDdevDir, globalconfig.GetGlobalDdevDir())

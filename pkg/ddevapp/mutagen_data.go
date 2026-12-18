@@ -69,6 +69,10 @@ func MigrateLegacyMutagenData() {
 			if err := os.RemoveAll(dataDir); err != nil {
 				return err
 			}
+			// Its parent in the user cache directory can be missing
+			if err := os.MkdirAll(filepath.Dir(dataDir), 0755); err != nil {
+				return err
+			}
 			return os.Rename(legacy, dataDir)
 		})
 	}
@@ -114,7 +118,7 @@ func otherMutagenDataDirectory(volumeLabels map[string]string) (string, bool) {
 	if dataDir == "" {
 		dataDir = globalconfig.GetLegacyMutagenDataDirectory()
 		if !fileutil.IsDirectory(dataDir) {
-			dataDir = filepath.Join(globalconfig.GetStandardGlobalDdevDirLocation(), globalconfig.MutagenDataDirectoryName)
+			dataDir = globalconfig.MutagenDataDirectoryFor(globalconfig.GetStandardGlobalDdevDirLocation())
 		}
 	}
 	same, _ := fileutil.IsSameFile(dataDir, globalconfig.GetMutagenDataDirectory())

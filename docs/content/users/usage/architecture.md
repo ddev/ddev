@@ -138,7 +138,7 @@ ddev version | grep global-ddev-dir
 : Files like `global_config.local.yaml` are merged over `global_config.yaml` in alphabetical order, with the same rules as [`config.*.yaml` files](../extend/customization-extendibility.md#extending-configyaml-with-custom-configyaml-files): simple values are replaced and lists are merged, unless the file sets `override_config: true`. DDEV never writes their values into `global_config.yaml`.
 
 `mutagen_data` directory
-: Sync data for [Mutagen](../install/performance.md#mutagen). Run `ddev poweroff` before you move or delete the global directory, because Mutagen keeps using it until then.
+: Sync data for [Mutagen](../install/performance.md#mutagen). Run `ddev poweroff` before you move or delete the global directory, because Mutagen keeps using it until then. If the global directory path is too long for the Mutagen daemon’s socket, the data goes to `ddev-mutagen/<hash>` in your user cache directory instead. Run `ddev mutagen version` to see the directory in use.
 
 `project_list.yaml`
 : This YAML file defines your project list that lets DDEV keep track of the projects you’ve added.

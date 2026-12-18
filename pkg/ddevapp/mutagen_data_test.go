@@ -262,3 +262,22 @@ func TestMutagenOtherGlobalDir(t *testing.T) {
 	require.NoError(t, app.Stop(true, false))
 	requireSessions(t, dataB)
 }
+
+// TestMutagenDeepGlobalDir tests that Mutagen reaches its daemon from a global directory too deep for a Unix socket
+func TestMutagenDeepGlobalDir(t *testing.T) {
+	require.NoError(t, ddevapp.DownloadMutagenIfNeeded())
+	binDir := globalconfig.GetDDEVBinDir()
+	tmpDir := testcommon.CreateTmpDir("Deep_")
+	t.Setenv("MUTAGEN_DATA_DIRECTORY", os.Getenv("MUTAGEN_DATA_DIRECTORY"))
+	t.Setenv("DDEV_XDG_CONFIG_HOME", filepath.Join(tmpDir, strings.Repeat("d", 100)))
+	require.NoError(t, fileutil.CopyDir(binDir, globalconfig.GetDDEVBinDir()))
+	dataDir := globalconfig.GetMutagenDataDirectory()
+	t.Cleanup(func() {
+		ddevapp.StopMutagenDaemon(dataDir)
+		_ = os.RemoveAll(tmpDir)
+		_ = os.RemoveAll(dataDir)
+	})
+	// Autostart waits for the daemon, a separate 'daemon start' doesn't
+	out, err := exec.RunHostCommand(globalconfig.GetMutagenPath(), "sync", "list")
+	require.NoError(t, err, "no daemon for %s: %s", dataDir, out)
+}
