@@ -73,6 +73,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # Fail before any build or approval if the publish job could not
+      # authenticate. The private key is a production-release environment
+      # secret, so only the publish job can check it.
+      - name: Check release App settings
+        if: inputs.release_tag != ''
+        env:
+          RELEASE_APP_ID: ${{ vars.RELEASE_APP_ID }}
+        run: |
+          if [ -z "${RELEASE_APP_ID}" ]; then
+            echo "::error::Repository variable RELEASE_APP_ID is not set on ${GITHUB_REPOSITORY}; set it to the release App's ID before dispatching a release"
+            exit 1
+          fi
+
       - name: Validate release and render notes
         if: inputs.release_tag != ''
         id: notes
@@ -768,6 +781,22 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Check release App settings
+        env:
+          RELEASE_APP_ID: ${{ vars.RELEASE_APP_ID }}
+          HAS_RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY != '' }}
+        run: |
+          missing=0
+          if [ -z "${RELEASE_APP_ID}" ]; then
+            echo "::error::Variable RELEASE_APP_ID is not set on ${GITHUB_REPOSITORY}"
+            missing=1
+          fi
+          if [ "${HAS_RELEASE_APP_PRIVATE_KEY}" != "true" ]; then
+            echo "::error::Secret RELEASE_APP_PRIVATE_KEY is not set on the production-release environment of ${GITHUB_REPOSITORY}"
+            missing=1
+          fi
+          exit "${missing}"
 
       - name: Download the reviewed candidate
         uses: actions/download-artifact@v8
