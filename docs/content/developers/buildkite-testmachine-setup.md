@@ -714,13 +714,14 @@ bring a new dialog. The scripts find these quickly:
   `~/.local/state/ddev-testbot/identity-changes.log`.
 * `sanetestbot.sh` runs `macos-privacy-check.sh` after it has started the
   provider and published a port. The step fails, and names the app and the
-  permission, while a prompt from the last 30 minutes is still waiting. It
-  also reports when macOS blocked Apple Container's port forwarder for lack
-  of Local Network access, which fails a socktainer job. Local Network isn't
-  a TCC permission, so the prompt check can't see it, and access can be lost
-  in the middle of a job.
+  permission, while a prompt from the last 30 minutes is still waiting.
 * The `macos-privacy` [Icinga check](#icinga2-monitoring-for-macos-and-windows-runners)
-  reports all three, every 5 minutes.
+  reports both every 5 minutes. It also goes CRITICAL when macOS blocked
+  Apple Container's port forwarder for lack of Local Network access in the
+  last 15 minutes. Local Network isn't a TCC permission, so the prompt check
+  can't see it, and access can be lost in the middle of a job. The check
+  counts log lines from those 15 minutes, so it stays CRITICAL for up to 15
+  minutes after someone clicks Allow.
 
 macOS ties a grant to the identity of the program that is "responsible" for
 the request: for an app, its bundle ID and signing team; for anything else,
