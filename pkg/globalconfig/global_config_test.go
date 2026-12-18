@@ -143,6 +143,9 @@ func TestConcurrentProjectListWriters(t *testing.T) {
 	t.Setenv("DDEV_XDG_CONFIG_HOME", xdg)
 	t.Cleanup(func() { globalconfig.DdevProjectList = origList })
 	require.NoError(t, os.WriteFile(globalconfig.GetProjectListPath(), nil, 0644))
+	// Otherwise each writer's init() creates global_config.yaml while the
+	// others read it, which Windows refuses with a sharing violation.
+	require.NoError(t, globalconfig.WriteGlobalConfig(globalconfig.New()))
 
 	errs := make(chan error, writers)
 	for w := range writers {
