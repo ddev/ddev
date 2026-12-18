@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/stretchr/testify/require"
 )
@@ -55,6 +56,25 @@ func TestMutagenHostRoot(t *testing.T) {
 	require.NoError(t, os.Symlink(cycleB, cycleA))
 	require.NoError(t, os.Symlink(cycleA, cycleB))
 	require.Equal(t, cycleA, mutagenHostRoot(cycleA))
+}
+
+// TestOtherMutagenDataDirectory tests when a volume's data directory belongs to another daemon
+func TestOtherMutagenDataDirectory(t *testing.T) {
+	t.Setenv("MUTAGEN_DATA_DIRECTORY", "")
+	t.Setenv("DDEV_XDG_CONFIG_HOME", t.TempDir())
+	isOther := func(dataDir string) bool {
+		_, ok := otherMutagenDataDirectory(map[string]string{mutagenDataDirectoryLabelName: dataDir})
+		return ok
+	}
+	own := globalconfig.GetMutagenDataDirectory()
+	require.NoError(t, os.MkdirAll(filepath.Join(own, "sessions"), 0o755))
+	require.False(t, isOther(own))
+
+	other := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(other, "daemon"), 0o755))
+	require.False(t, isOther(other), "the rest of a deleted directory has no sessions")
+	require.NoError(t, os.Mkdir(filepath.Join(other, "sessions"), 0o755))
+	require.True(t, isOther(other))
 }
 
 // TestSessionRootMatches tests when an existing sync session's host path is treated as stale

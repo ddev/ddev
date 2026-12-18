@@ -7,7 +7,6 @@ A DDEV installation consists of:
 * The self-contained `ddev` binary.
 * Each project’s `.ddev` directory.
 * The global `$HOME/.ddev` directory where various global items are stored. (This directory can be [moved](./architecture.md#global-files) to another location.)
-* The global `$HOME/.ddev_mutagen_data_directory` directory where Mutagen sync data may be stored.
 * The associated Docker images, containers and volumes DDEV created.
 * Any entries in `/etc/hosts`.
 
@@ -19,9 +18,7 @@ To uninstall one project, run [`ddev delete <project>`](commands.md#delete). Thi
 
 To remove all DDEV-owned `/etc/hosts` entries: [`ddev hostname --remove-inactive`](commands.md#hostname).
 
-To remove the global `.ddev` directory: `rm -r $HOME/.ddev`.
-
-To remove the global `.ddev_mutagen_data_directory` directory: `ddev poweroff && rm -r $HOME/.ddev_mutagen_data_directory`.
+To remove the global directories: `ddev poweroff && rm -rf $HOME/.ddev $HOME/.ddev_mutagen_data_directory`.
 
 If you installed Docker only for DDEV and want to uninstall it with all containers and images, uninstall it for your version of Docker.
 
@@ -40,3 +37,5 @@ To remove the `ddev` binary:
 * For Linux or other simple installs, remove the binary. If you used the [install script](../install/ddev-installation.md#install-script-linux), use the removal command in “Need to remove a previously-installed variant?” under [Linux installation](../install/ddev-installation.md#linux), which also removes `ddev-hostname`, `mkcert`, and the experimental GUI app. For Linux installed via apt, `sudo apt-get remove ddev`.
 * On macOS, if the install script installed the experimental GUI app, remove it with `rm -rf /Applications/DDEV.app`. If you installed it with the Homebrew cask, use `brew uninstall --cask ddev-gui`.
 * On Windows, if you used the DDEV Windows installer, use the uninstall on the Start Menu or in the “Add or Remove Programs” section of Windows Settings.
+
+Finally, restart your computer. This stops anything DDEV left running, like the Mutagen daemon that syncs your project files.

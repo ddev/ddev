@@ -2,6 +2,7 @@ package ddevapp
 
 import (
 	"github.com/ddev/ddev/pkg/dockerutil"
+	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/util"
 )
 
@@ -35,6 +36,8 @@ func PowerOff() {
 	}
 
 	StopMutagenDaemon("")
+	// Its data moves only when a project uses Mutagen
+	StopMutagenDaemon(globalconfig.GetLegacyMutagenDataDirectory())
 
 	// A concurrent start could otherwise lose its router config or network mid-setup.
 	defer dockerutil.AcquireGlobalLock("poweroff cleanup")()
