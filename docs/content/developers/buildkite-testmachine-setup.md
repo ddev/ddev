@@ -583,7 +583,7 @@ The scripts report:
 | `load-average` | macOS only: 15-minute load average 7 (WARNING) or 10 (CRITICAL) |
 | `buildkite-agent` | Not running (CRITICAL), or a job running 4 hours (WARNING) or 8 hours (CRITICAL) |
 | `docker-providers` | A Docker context whose daemon doesn't answer within 20 seconds (CRITICAL); a stopped provider is normal |
-| `macos-privacy` | macOS only: a privacy prompt from the last 15 minutes still waiting for a click (CRITICAL), or a program that lost its privacy grants in an upgrade (WARNING); see [macOS Privacy Prompts](#macos-privacy-prompts) |
+| `macos-privacy` | macOS only: a privacy prompt from the last 15 minutes still waiting for a click, or Apple Container blocked by Local Network privacy (CRITICAL); or a program that lost its privacy grants in an upgrade (WARNING); see [macOS Privacy Prompts](#macos-privacy-prompts) |
 
 On macOS, `ICINGA_CHECKS` in `~/.config/ddev-icinga/env` limits the checks, as
 on Windows. The Claude Code runner, which has no Buildkite agent, uses
@@ -716,7 +716,12 @@ bring a new dialog. The scripts find these quickly:
   provider and published a port. The step fails, and names the app and the
   permission, while a prompt from the last 30 minutes is still waiting.
 * The `macos-privacy` [Icinga check](#icinga2-monitoring-for-macos-and-windows-runners)
-  reports both, every 5 minutes.
+  reports both every 5 minutes. It also goes CRITICAL when macOS blocked
+  Apple Container's port forwarder for lack of Local Network access in the
+  last 15 minutes. Local Network isn't a TCC permission, so the prompt check
+  can't see it, and access can be lost in the middle of a job. The check
+  counts log lines from those 15 minutes, so it stays CRITICAL for up to 15
+  minutes after someone clicks Allow.
 
 macOS ties a grant to the identity of the program that is "responsible" for
 the request: for an app, its bundle ID and signing team; for anything else,

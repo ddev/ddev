@@ -106,6 +106,19 @@ function macos_privacy_prompt_list {
       }' | sort -u || true
 }
 
+# macos_local_network_blocks <window> prints how many times macOS checked the
+# Local Network permission of Apple Container's port forwarder in the last
+# <window>. It logs that check only while the permission isn't granted, and
+# then every published port resets. TCC doesn't handle Local Network, so
+# macos_privacy_prompt_list doesn't see it.
+function macos_local_network_blocks {
+  [ "$(uname -s)" = "Darwin" ] || { echo 0; return 0; }
+  # The log process is excluded because it logs its own arguments.
+  bounded 60s log show --last "${1:-15m}" --style compact \
+    --predicate 'process != "log" AND eventMessage CONTAINS "LocalNetwork: found bundle id com.apple.container.container-runtime-linux"' 2>/dev/null |
+    grep -c 'LocalNetwork: found bundle id' || true
+}
+
 # macos_privacy_prompts reports macOS privacy (TCC) prompts from the last 15
 # minutes. An unanswered prompt, such as Rancher Desktop asking to access
 # files on a network volume, blocks the VM's file sharing until someone

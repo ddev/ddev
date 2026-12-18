@@ -13,6 +13,9 @@ set -o errexit
 set -o pipefail
 set -o nounset
 
+# shellcheck source=lib-diag.sh
+source "$(dirname "$0")/lib-diag.sh"
+
 PORT=${1:-18765}
 NAME=ddev-published-port-check
 EXPECT=ddev-published-port-check-ok
@@ -70,11 +73,8 @@ if [ "${DOCKER_TYPE:-}" = "socktainer" ]; then
   # testbot's desktop. Until someone answers the prompt, the forwarder can't
   # connect to containers and logs "No route to host" (EHOSTUNREACH), and
   # UserEventAgent logs a Local Network lookup for each attempt. Neither this job
-  # nor SSH can show or answer the prompt. The log process is excluded because
-  # it logs its own arguments, which contain the search text.
-  localnet=$(log show --last 5m --style compact \
-    --predicate 'process != "log" AND eventMessage CONTAINS "LocalNetwork: found bundle id com.apple.container.container-runtime-linux"' 2>/dev/null |
-    grep -c 'LocalNetwork: found bundle id' || true)
+  # nor SSH can show or answer the prompt.
+  localnet=$(macos_local_network_blocks 5m)
   if [ "${localnet:-0}" -gt 0 ]; then
     echo "+++ Local Network permission needed on $(hostname)"
     echo "macOS checked container-runtime-linux's Local Network permission ${localnet} time(s) in the last 5 minutes,"
