@@ -187,25 +187,30 @@ function check_docker_providers {
 }
 
 # check_macos_privacy is CRITICAL while a privacy prompt from the last 15
-# minutes waits for a click on the runner's screen, and WARNING while
-# macos_brew_upgrade.sh has logged programs that lost their privacy grants.
+# minutes waits for a click on the runner's screen, or while macOS blocks
+# Apple Container's port forwarder for lack of Local Network access. It is
+# WARNING while macos_brew_upgrade.sh has logged programs that lost their
+# privacy grants.
 function check_macos_privacy {
   local changes_log=${DDEV_TESTBOT_STATE_DIR:-${HOME}/.local/state/ddev-testbot}/identity-changes.log
-  local waiting="" lost=""
+  local waiting="" lost="" blocks=0
   if ! declare -F macos_privacy_prompt_list >/dev/null; then
     push "macos-privacy" "${UNKNOWN}" "lib-diag.sh is not installed next to $0; rerun install_icinga_push.sh"
     return
   fi
   waiting=$(macos_privacy_prompt_list 15m | awk -F'\t' '$1 == "waiting" { printf "%s%s asked for %s", sep, $2, $3; sep = "; " }')
+  blocks=$(macos_local_network_blocks 15m)
   if [ -s "${changes_log}" ]; then
     lost=$(grep -v '^[0-9]' "${changes_log}" | cut -d' ' -f1 | sort -u | paste -sd, - | sed 's/,/, /g')
   fi
   if [ -n "${waiting}" ]; then
     push "macos-privacy" "${CRITICAL}" "Prompt waiting on the screen: ${waiting}"
+  elif [ "${blocks:-0}" -gt 0 ]; then
+    push "macos-privacy" "${CRITICAL}" "Local Network blocked Apple Container ${blocks} times in 15 minutes: allow container-runtime-linux on the screen or in System Settings"
   elif [ -n "${lost}" ]; then
     push "macos-privacy" "${WARNING}" "Privacy grants lost in an upgrade: ${lost}. Grant them again, then delete ${changes_log}"
   else
-    push "macos-privacy" "${OK}" "No waiting privacy prompt, no lost grants"
+    push "macos-privacy" "${OK}" "No waiting privacy prompt, no Local Network block, no lost grants"
   fi
 }
 
