@@ -1,9 +1,11 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
@@ -157,4 +159,42 @@ func prettyCmd(cmd []string) string {
 		}
 	}
 	return strings.Join(out, " ")
+}
+
+// parseEnvironmentFlag reads the --environment flag of ddev pull and push.
+// The error names the first entry that isn't NAME=value.
+func parseEnvironmentFlag(env string) (map[string]string, error) {
+	envVars := map[string]string{}
+	if env == "" {
+		return envVars, nil
+	}
+	for v := range strings.SplitSeq(env, ",") {
+		split := strings.Split(v, "=")
+		if len(split) != 2 {
+			return nil, errors.New(v)
+		}
+		envVars[split[0]] = split[1]
+	}
+	return envVars, nil
+}
+
+// setWebEnvironment returns the web_environment entries --web-environment sets.
+func setWebEnvironment(value string) []string {
+	env := strings.TrimSpace(value)
+	if env == "" || env == `""` || env == `''` {
+		return []string{}
+	}
+	return strings.Split(env, ",")
+}
+
+// addWebEnvironment returns existing with the entries --web-environment-add
+// adds, without duplicate entries, sorted.
+func addWebEnvironment(existing []string, value string) []string {
+	env := strings.TrimSpace(value)
+	if env == "" {
+		return existing
+	}
+	entries := slices.Concat(existing, strings.Split(env, ","))
+	slices.Sort(entries)
+	return slices.Compact(entries)
 }
