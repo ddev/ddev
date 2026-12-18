@@ -54,6 +54,10 @@ func HandleTerminalExec() {
 		canExecInChild = true
 		return
 	}
+	// The parent's interrupt handler kills this child. If the child died first
+	// from the same signal, the parent could report its exit code and exit
+	// before that handler stops the command in the container.
+	interrupt.Ignore()
 	dir := os.Args[2]
 	exitCode, err := runTerminalExec(filepath.Join(dir, terminalExecOptionsFile))
 	result := terminalExecResult{ExitCode: exitCode}
