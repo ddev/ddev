@@ -392,8 +392,8 @@ jobs:
   # artifacts job releases them: DDEV.app as a zip and a Homebrew cask, the
   # Linux app in the Linux archives and a ddev-gui deb and rpm.
   #
-  # GitHub sometimes has no hosted macOS arm64 runner for it, and the job then
-  # fails after about 15 minutes without starting. macos-runner-hint explains
+  # GitHub sometimes has no hosted macOS arm64 runner for it, and then cancels
+  # the job after about 15 minutes without starting it. macos-runner-hint explains
   # how to move it to our self-hosted Mac with the MACOS_SIGNER_RUNNER
   # variable or the macos_runner input. See docs/content/developers/release-management.md.
   sign-macos:
@@ -534,18 +534,20 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # When sign-macos failed without ever getting a runner, GitHub had no
-  # hosted Mac for it. Say how to move it to the self-hosted Mac. A failure
-  # after the job started is a real failure, so it gets no hint.
+  # When GitHub has no hosted Mac for sign-macos, it cancels the job and
+  # annotates it "The job was not acquired by Runner". Say how to move it to
+  # the self-hosted Mac. The annotation tells that apart from a real failure,
+  # and from someone cancelling the run, so those get no hint.
   macos-runner-hint:
     name: Explain how to sign on the self-hosted Mac
     runs-on: ubuntu-26.04
     needs: sign-macos
-    if: always() && needs.sign-macos.result == 'failure'
+    if: always() && (needs.sign-macos.result == 'failure' || needs.sign-macos.result == 'cancelled')
     permissions:
       actions: read
+      checks: read
     steps:
-      - name: Check whether sign-macos got a runner
+      - name: Check whether GitHub had no runner for sign-macos
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -555,12 +557,11 @@ jobs:
           SERVER_URL: ${{ github.server_url }}
         run: |
           set -eu -o pipefail
-          job=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100" \
-            --jq '[.jobs[] | select(.name | startswith("Sign and notarize ddev"))][0]')
-          runner=$(jq -r '.runner_name // ""' <<<"${job}")
-          steps=$(jq -r '.steps | length' <<<"${job}")
-          if [ -n "${runner}" ] || [ "${steps}" != "0" ]; then
-            echo "sign-macos ran on '${runner}' and failed there, so this is not a runner shortage."
+          job_id=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name | startswith("Sign and notarize ddev"))][0].id')
+          annotations=$(gh api "repos/${REPO}/check-runs/${job_id}/annotations" --jq '.[].message')
+          if ! grep -q 'was not acquired by Runner' <<<"${annotations}"; then
+            echo "sign-macos didn't end for lack of a runner, so this is not a runner shortage."
             exit 0
           fi
           vars_url="${SERVER_URL}/${REPO}/settings/variables/actions"
@@ -568,7 +569,7 @@ jobs:
           cat >>"${GITHUB_STEP_SUMMARY}" <<EOF
           ### No macOS runner for signing
 
-          GitHub never started **Sign and notarize ddev and DDEV.app on macOS**. It ran out of hosted macOS capacity. To sign on the self-hosted Mac:
+          GitHub cancelled **Sign and notarize ddev and DDEV.app on macOS** without starting it, because it had no hosted Mac for it. To sign on the self-hosted Mac:
 
           1. Set the repository variable \`MACOS_SIGNER_RUNNER\` to \`self-hosted\` at ${vars_url}.
           2. Use **Re-run failed jobs** on this run within a day, while the build artifacts exist.
