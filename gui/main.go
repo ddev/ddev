@@ -60,6 +60,8 @@ run from the ddev it finds. "ddev gui" starts it with the current project.
 
   --project <name>      select this project
   --wsl-distro <name>   on Windows, run ddev in this WSL2 distro
+  -h, --help            on Linux and macOS, print this help
+  -v, --version         on Linux and macOS, print the version
 
 Environment: DDEV_BINARY (the ddev to run), DDEV_GUI_MODE (native or wsl),
 DDEV_GUI_DEBUG=true (log the window's requests).
@@ -70,6 +72,10 @@ func main() {
 	for _, a := range os.Args[1:] {
 		if a == "-h" || a == "--help" {
 			fmt.Println(usage)
+			return
+		}
+		if a == "-v" || a == "--version" {
+			fmt.Println("ddev-gui version " + version)
 			return
 		}
 	}
