@@ -322,13 +322,6 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
         winget uninstall DDEV --all-versions
         ```
 
-    ??? tip "Install using Chocolatey (Traditional Windows AMD64 only)"
-        [Chocolatey](https://chocolatey.org/) has had DDEV support for years and remains an option for Traditional Windows on AMD64:
-
-        ```powershell
-        choco install ddev
-        ```
-
     ??? tip "Installer in Silent Mode"
         The Windows installer supports silent mode for automated installations and testing:
 
