@@ -119,6 +119,8 @@ The trailing `// <branch>-<hash>` comment on each tag keeps naming the branch ra
 Published releases are [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases).
 GitHub locks their assets and tags, while the title and notes remain editable.
 
+The repository needs a one-time setup first. See [Repository Settings for Immutable Releases](#repository-settings-for-immutable-releases).
+
 1. Merge the release-prep PR into `main`. Prepare the release notes in the release issue under `## Installation`.
 2. On the [signed build and release workflow](https://github.com/ddev/ddev/actions/workflows/main-build.yml), click **Run workflow**, select `main`, and enter the release tag and notes issue number. Leave the previous tag blank to use the latest published stable release for a stable cut or the latest published release for a prerelease. If several comments contain notes, enter the intended comment ID.
 3. Actions checks the image tags at the run's commit, renders the issue notes and GitHub changelog, and builds and signs the packages. Open the `release-notes` and `release-candidate` artifacts on the run to review the notes, packages, SBOMs, and checksums. The version tag and release draft are still absent from GitHub.
@@ -150,12 +152,70 @@ If a published asset is wrong, explain the issue in the release notes, remove th
 
 ### Repository Settings for Immutable Releases
 
-Set these up on `ddev/ddev` and `ddev-test/ddev` before dispatching a release.
+An organization owner sets these up once in each organization that releases: `ddev` for `ddev/ddev`, and `ddev-test` for `ddev-test/ddev`. Do all of it before the first dispatch. GitHub creates a missing environment with no reviewers, so the publish job would then run without approval. A missing App setting fails the run in **Prepare release notes** or at the start of **Publish release**.
 
-* Enable release immutability in **Settings → General → Releases**.
-* Create the `production-release` environment with required reviewers, **Prevent self-review**, and admin bypass disabled. Allow deployments from `main` on `ddev/ddev` and the selected trial branch on `ddev-test/ddev`.
-* Install the release GitHub App on `ddev`, `homebrew-ddev`, and `homebrew-ddev-edge` in the relevant organization with Contents write access. Set `RELEASE_APP_ID` and store `RELEASE_APP_PRIVATE_KEY` as a secret scoped to the `production-release` environment.
-* Restrict creation, updates, and deletion of `refs/tags/v*` and give the release App the only bypass. This prevents manual publication when GitHub would need to create a new tag. Users with Write access can still publish from the web UI against an existing tag. Use the Actions candidate artifacts for review and leave release drafts to the publish job.
+The examples use `ddev`. Replace it with `ddev-test` when setting up the test organization.
+
+#### 1. Create the release GitHub App
+
+Each organization needs its own App, because an organization-only App can be installed only in the organization that owns it.
+
+1. Open the organization's GitHub Apps page, `https://github.com/organizations/ddev/settings/apps`, also reached through **Organization settings** > **Developer settings** > **GitHub Apps**. If a release App already exists there, select it and continue at step 5.
+2. Select **New GitHub App**. Name it `ddev-release-publisher`, or `ddev-test-release-publisher` in `ddev-test`, or another available name. Enter `https://github.com/ddev/ddev` as the homepage URL.
+3. Under **Webhook**, clear **Active**.
+4. Under **Repository permissions**, set **Contents** to **Read and write**. GitHub adds **Metadata: Read-only**. Under **Where can this GitHub App be installed?**, choose **Only on this account**. Select **Create GitHub App**.
+5. On the App's **General** page, note the **App ID** near the top, under **About**. It is a number such as `1234567`. This is the value for `RELEASE_APP_ID`. It is not the **Client ID** that starts with `Iv`.
+6. Further down the same page, under **Private keys**, select **Generate a private key**. The browser downloads a `.pem` file.
+7. Select **Install App** in the left sidebar, then **Install** next to the organization. Choose **Only select repositories** and pick `ddev`, `homebrew-ddev`, and `homebrew-ddev-edge`.
+
+#### 2. Create the `production-release` environment
+
+1. In the repository, open **Settings** > **Environments** > **New environment**, at `https://github.com/ddev/ddev/settings/environments`. Name it `production-release`.
+2. Check **Required reviewers** and add the maintainers who may approve releases. Check **Prevent self-review**.
+3. Clear **Allow administrators to bypass configured protection rules**.
+4. Under **Deployment branches and tags**, choose **Selected branches and tags** and add `main`. On `ddev-test/ddev`, add the trial branch instead.
+5. Select **Save protection rules**.
+
+#### 3. Store the App ID and private key
+
+1. Open **Settings** > **Secrets and variables** > **Actions** > **Variables** > **New repository variable**. Add `RELEASE_APP_ID` with the App ID from step 1.5. It must be a repository variable, not a secret and not an environment variable, because the **Prepare release notes** job checks it before any approval.
+2. Open **Settings** > **Environments** > `production-release`. Under **Environment secrets**, select **Add environment secret**. Add `RELEASE_APP_PRIVATE_KEY` and paste the whole `.pem` file, including the `BEGIN` and `END` lines.
+3. Delete the downloaded `.pem` file.
+
+Or set both with `gh`:
+
+```bash
+gh variable set RELEASE_APP_ID -R ddev/ddev --body 1234567
+gh secret set RELEASE_APP_PRIVATE_KEY -R ddev/ddev -e production-release < ~/Downloads/ddev-release-publisher.2026-12-18.private-key.pem
+```
+
+#### 4. Protect version tags
+
+1. Open **Settings** > **Rules** > **Rulesets** > **New ruleset** > **New tag ruleset**. Name it `release tags` and set **Enforcement status** to **Active**.
+2. Under **Bypass list**, select **Add bypass** and add the release App only.
+3. Under **Target tags**, select **Add target** > **Include by pattern** and enter `v*`.
+4. Check **Restrict creations**, **Restrict updates**, and **Restrict deletions**. Select **Create**.
+
+This prevents manual publication when GitHub would need to create a new tag. Users with Write access can still publish from the web UI against an existing tag. Use the Actions candidate artifacts for review and leave release drafts to the publish job.
+
+#### 5. Enable release immutability
+
+Open **Settings** > **General**, and under **Releases** check **Enable release immutability**.
+
+#### 6. Check the settings
+
+```bash
+gh variable list -R ddev/ddev
+# Expect RELEASE_APP_ID
+gh secret list -R ddev/ddev -e production-release
+# Expect RELEASE_APP_PRIVATE_KEY
+gh api repos/ddev/ddev/environments/production-release --jq '{can_admins_bypass, rules: [.protection_rules[] | {type, prevent_self_review, reviewers: [.reviewers[]?.reviewer.login]}]}'
+# Expect can_admins_bypass: false, and a required_reviewers rule with prevent_self_review: true
+gh api repos/ddev/ddev/rulesets --jq '.[] | select(.target == "tag") | .name'
+# Expect the tag ruleset
+```
+
+To rotate the key, generate a new one on the App's **General** page, replace `RELEASE_APP_PRIVATE_KEY`, and delete the old key after a successful release.
 
 ## Automatic Image Build and Push
 
@@ -358,7 +418,7 @@ rpm -qlp dist/ddev_*_linux_amd64.rpm
 
 [ddev-test/ddev](https://github.com/ddev-test/ddev) is now set up for actual release testing. It has all or most of the environment variables set up already. It also acts against `ddev-test/homebrew-ddev` and `ddev-test/homebrew-ddev-edge` so you can test Homebrew publishing.
 
-1. Create a branch on `ddev-test/ddev`.
+1. Create a branch on `ddev-test/ddev`. Complete the [repository settings](#repository-settings-for-immutable-releases) in the `ddev-test` organization, and allow that branch in the `production-release` environment.
 2. Prepare the version's image tags on that branch and add release notes to an issue on `ddev-test/ddev`. Use a valid v1 prerelease tag so the test stays on the edge distribution channels.
 3. Dispatch the signed build and release workflow on the test branch. Wait for the approval request, inspect the candidate and notes, and confirm the tag and release draft are absent.
 4. Have a second maintainer approve the publish job. Check that the release is immutable, verify its signatures and attestations, and try the published artifacts.
