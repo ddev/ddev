@@ -9,6 +9,7 @@
 /.env.local
 /.global.lock
 /.global.lock.info
+/.mutagen_data
 /.remote-config
 /.router-compose.yaml
 /.router-compose-full.yaml
@@ -18,7 +19,6 @@
 /.state.yaml
 /.update
 /bin
-/mutagen_data
 /testcache
 /global_config.yaml
 /global_config.local.y*ml

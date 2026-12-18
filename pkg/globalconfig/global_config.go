@@ -31,7 +31,7 @@ const DdevGlobalConfigName = "global_config.yaml"
 const DdevProjectListFileName = "project_list.yaml"
 
 // MutagenDataDirectoryName is the Mutagen data directory in a global directory.
-const MutagenDataDirectoryName = "mutagen_data"
+const MutagenDataDirectoryName = ".mutagen_data"
 
 var (
 	// DdevGlobalConfig is the currently active global configuration struct

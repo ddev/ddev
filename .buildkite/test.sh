@@ -211,7 +211,7 @@ unset MUTAGEN_DATA_DIRECTORY
 if [ -f ~/.ddev/bin/mutagen -o -f ~/.ddev/bin/mutagen.exe ]; then
   MUTAGEN_DATA_DIRECTORY=~/.mutagen ~/.ddev/bin/mutagen daemon stop || true
   # Branches from before v1.26.0 still use ~/.ddev_mutagen_data_directory
-  for dir in ~/.ddev/mutagen_data ~/.ddev_mutagen_data_directory; do
+  for dir in ~/.ddev/.mutagen_data ~/.ddev_mutagen_data_directory; do
     [ -d "${dir}" ] || continue
     MUTAGEN_DATA_DIRECTORY="${dir}" ~/.ddev/bin/mutagen sync terminate -a || true
     MUTAGEN_DATA_DIRECTORY="${dir}" ~/.ddev/bin/mutagen daemon stop || true

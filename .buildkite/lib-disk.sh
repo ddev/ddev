@@ -53,7 +53,7 @@ function provider_fstrim {
 function host_disk_cleanup {
   # Mutagen keeps a cache per sync session; with no sessions left, they are orphans.
   local mutagen_dir
-  for mutagen_dir in ~/.ddev/mutagen_data ~/.ddev_mutagen_data_directory; do
+  for mutagen_dir in ~/.ddev/.mutagen_data ~/.ddev_mutagen_data_directory; do
     if [ -d "${mutagen_dir}/caches" ] && [ -z "$(ls -A "${mutagen_dir}/sessions" 2>/dev/null)" ]; then
       echo "Removing orphaned Mutagen caches in ${mutagen_dir}/caches"
       rm -rf "${mutagen_dir}/caches"

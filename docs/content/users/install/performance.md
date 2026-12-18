@@ -183,7 +183,7 @@ Mutagen is enabled by default on Mac and traditional Windows, and it can be disa
     * Rename your project's `.ddev/mutagen/mutagen.yml` file to `.ddev/mutagen/mutagen.yml.bak` and run `ddev restart`. This ensures you'll have a fresh version in case the file has been changed and `#ddev-generated` removed.
     * Avoid having Mutagen sync large binaries, which can cause `ddev start` to take a long time. The `.tarballs` directory is automatically excluded, so Mutagen will ignore anything you move there. To see what Mutagen is trying to sync, run `ddev mutagen status -l` in another window.
     * `DDEV_DEBUG=true ddev start` will provide more information about what’s going on with Mutagen.
-    * DDEV’s Mutagen daemon keeps its data in a DDEV-only `MUTAGEN_DATA_DIRECTORY` in `$HOME/.ddev/mutagen_data` (see [global configuration directory](../usage/architecture.md#global-files)).
+    * DDEV’s Mutagen daemon keeps its data in a DDEV-only `MUTAGEN_DATA_DIRECTORY` in `$HOME/.ddev/.mutagen_data` (see [global configuration directory](../usage/architecture.md#global-files)).
     * DDEV’s private Mutagen binary is installed in `$HOME/.ddev/bin/mutagen` (see [global configuration directory](../usage/architecture.md#global-files)). You can use all the features of Mutagen with `ddev utility mutagen`. For example:
 
         ```bash

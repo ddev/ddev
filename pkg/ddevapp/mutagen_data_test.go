@@ -109,7 +109,7 @@ func TestMutagenLegacyMigration(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("DDEV_XDG_CONFIG_HOME", "")
 	dataDir := globalconfig.GetMutagenDataDirectory()
-	require.Equal(t, filepath.Join(home, ".ddev", "mutagen_data"), dataDir)
+	require.Equal(t, filepath.Join(home, ".ddev", ".mutagen_data"), dataDir)
 	legacy := globalconfig.GetLegacyMutagenDataDirectory()
 
 	app := startMutagenProject(t)
@@ -198,7 +198,7 @@ func TestMutagenOtherGlobalDir(t *testing.T) {
 	mutagenA := globalconfig.GetMutagenPath()
 
 	dirB := testcommon.CreateTmpDir("HomeB_")
-	dataB := filepath.Join(dirB, "ddev", "mutagen_data")
+	dataB := filepath.Join(dirB, "ddev", ".mutagen_data")
 	t.Cleanup(func() {
 		_, _ = mutagenIn(mutagenA, dataB, "daemon", "stop")
 		_ = os.RemoveAll(dirB)
@@ -207,7 +207,7 @@ func TestMutagenOtherGlobalDir(t *testing.T) {
 		t.Helper()
 		t.Setenv("DDEV_XDG_CONFIG_HOME", dir)
 		globalconfig.EnsureGlobalConfig()
-		require.Equal(t, filepath.Join(dir, "ddev", "mutagen_data"), globalconfig.GetMutagenDataDirectory())
+		require.Equal(t, filepath.Join(dir, "ddev", ".mutagen_data"), globalconfig.GetMutagenDataDirectory())
 	}
 
 	app := startMutagenProject(t)

@@ -709,11 +709,11 @@ func TestMutagenDataDirectory(t *testing.T) {
 // TestMutagenDataDirectoryLongSocketPath tests the data directory of a global directory too deep for a Unix socket
 func TestMutagenDataDirectoryLongSocketPath(t *testing.T) {
 	short := filepath.Join(string(filepath.Separator)+"d", "ddev")
-	require.Equal(t, filepath.Join(short, "mutagen_data"), globalconfig.MutagenDataDirectoryFor(short))
+	require.Equal(t, filepath.Join(short, ".mutagen_data"), globalconfig.MutagenDataDirectoryFor(short))
 	deep := filepath.Join(short, strings.Repeat("d", 120), "ddev")
 	deepDataDir := globalconfig.MutagenDataDirectoryFor(deep)
 	if nodeps.IsWindows() {
-		require.Equal(t, filepath.Join(deep, "mutagen_data"), deepDataDir)
+		require.Equal(t, filepath.Join(deep, ".mutagen_data"), deepDataDir)
 		return
 	}
 	require.Less(t, len(filepath.Join(deepDataDir, "daemon", "daemon.sock")), 104)
