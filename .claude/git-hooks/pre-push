@@ -19,7 +19,7 @@ case "$url" in
 esac
 
 input=$(cat)
-while read -r local_ref local_sha remote_ref remote_sha; do
+while read -r local_ref local_sha remote_ref _; do
   if [[ -z $local_ref ]]; then
     continue
   fi
@@ -34,7 +34,4 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 done <<<"$input"
 
 # core.hooksPath hides the repository's own hooks, so run its pre-push too.
-hook="$(git rev-parse --git-common-dir)/hooks/pre-push"
-if [[ -x $hook ]]; then
-  printf '%s\n' "$input" | "$hook" "$@"
-fi
+printf '%s\n' "$input" | "$(dirname "$0")/chain" pre-push "$@"

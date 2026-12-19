@@ -41,18 +41,38 @@ hook, since the `Makefile` prepends the dev-tools directories itself.
 
 ## Pushes
 
-The `ask` rule makes Claude prompt for every `git push`, in every permission
-mode including auto and bypass. It cannot see forms like `git -C dir push` or
-`bash -c "git push"`, so `git-hooks/pre-push` is the backstop: it refuses
-pushes to `ddev/ddev` under any remote name, tag pushes, deletions, and
-non-fast-forwards, whatever command started the push.
+The `ask` rules make Claude prompt for every `git push`, in every permission
+mode including auto and bypass. They match `git push`, `git -C <dir> push`
+and `git -c <key>=<value> push`, but not a push inside a script such as
+`bash -c "git push"`. So `git-hooks/pre-push` is the backstop: it refuses
+pushes to `ddev/ddev` under any remote name, tag pushes, and deletions,
+whatever command started the push. It allows non-fast-forward pushes, since
+every remote left is a fork; the deny rules turn away `--force`, `-f` and
+`+<refspec>` so that Claude uses `--force-with-lease`.
 
 A second SessionStart hook sets `core.hooksPath` to `.claude/git-hooks`
 through `GIT_CONFIG_*` variables, so it applies only to Claude's shells and
-leaves `.git/config` alone. While it is set, git skips the repository's own
-`.git/hooks` other than `pre-push`, which the hook chains to. The deny rules on
-`--no-verify` and `core.hooksPath` keep Claude from switching the backstop
-off by accident; they are not a security boundary.
+leaves `.git/config` alone. It applies in every repository the session works
+in, not only this one. So every client-side hook in `git-hooks/` passes
+through to `chain`, which runs the repository's own hook of that name: from
+the repository's local `core.hooksPath`, as husky or lefthook set it, or
+otherwise from `.git/hooks`. The deny rules on `--no-verify` and
+`core.hooksPath` keep Claude from switching the backstop off by accident;
+they are not a security boundary. They also block reading or setting
+`core.hooksPath` in other repositories.
+
+## Scope across repositories
+
+Settings, hooks and SessionStart variables from this file apply to the whole
+session, including other repositories the session clones or works in. Only
+`Edit(/...)` and `Write(/...)` patterns, rules' `paths:`, and hooks that
+check their `cwd` stay inside this checkout. Keep that in mind for anything
+meant only for DDEV itself:
+
+- `explain-go-build-deny.sh` blocks `go build` only when its `cwd` is in this
+  checkout, because a deny rule would block it in every repository.
+- PATH from `.envrc` and the `env` block apply everywhere, so in another
+  repository `ddev` is this checkout's build once `make` has run.
 
 The `ask` rule only helps if the person can judge the command. `AGENTS.md`
 therefore asks for one plain `git push <remote> <branch>` per approval, with

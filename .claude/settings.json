@@ -50,7 +50,9 @@
       "WebFetch(domain:code.claude.com)"
     ],
     "ask": [
-      "Bash(git push *)"
+      "Bash(git push *)",
+      "Bash(git -C * push *)",
+      "Bash(git -c * push *)"
     ],
     "deny": [
       "Bash(git push *--no-verify*)",
@@ -61,9 +63,16 @@
       "Bash(git push * -f)",
       "Bash(git push * -f *)",
       "Bash(git push * +*)",
+      "Bash(git -C * push *--no-verify*)",
+      "Bash(git -C * push --force *)",
+      "Bash(git -C * push * --force)",
+      "Bash(git -C * push * --force *)",
+      "Bash(git -C * push -f *)",
+      "Bash(git -C * push * -f)",
+      "Bash(git -C * push * -f *)",
+      "Bash(git -C * push * +*)",
       "Bash(git *core.hooksPath*)",
       "Bash(docker push *)",
-      "Bash(go build *)",
       "Bash(GOTEST_SHORT= *)",
       "Bash(env -u GOTEST_SHORT *)",
       "Bash(env --unset=GOTEST_SHORT *)",

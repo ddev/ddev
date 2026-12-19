@@ -33,15 +33,23 @@ rules below by hand. With it:
 - Every test variable in the Testing table below is preset.
 - Editing a `.go` file runs `make golangci-lint-fix` on its package, which can
   change other files there. Editing a `.md` file lints and fixes that file.
-- `git push` asks for approval every time, and a `pre-push` hook in
-  `.claude/git-hooks/` refuses pushes to `ddev/ddev`, deletions, and
-  anything but a branch. Force-pushes to a fork pass the hook; plain
-  `--force`, `-f`, and `+<refspec>` are denied, so use `--force-with-lease`.
-- Common forms of `docker push`, `go build`, and clearing `GOTEST_SHORT` are
-  denied; the rules below still apply to any other form. A denied `go build`
-  returns a message that says to use `make` instead.
+- `git push` and `git -C <path> push` ask for approval every time, and a
+  `pre-push` hook in `.claude/git-hooks/` refuses pushes to `ddev/ddev`,
+  deletions, and anything but a branch. Force-pushes to a fork pass the hook;
+  plain `--force`, `-f`, and `+<refspec>` are denied, so use
+  `--force-with-lease`.
+- Settings, hooks, and the PATH below apply to every repository the session
+  works in, not only this checkout. The `pre-push` hook passes each
+  repository's own git hooks through, so they still run.
+- Common forms of `docker push` and clearing `GOTEST_SHORT` are denied; the
+  rules below still apply to any other form.
+- A hook blocks `go build` run in this checkout, with a message that says to
+  use `make` instead. `go build` in other repositories in the same session is
+  allowed.
 - The PATH from `.envrc`, with the built `ddev` and the docs tools, applies to
-  every Bash call.
+  every Bash call. In another repository, such as an add-on, `ddev` is
+  therefore this checkout's build. Put another build first on PATH to test
+  with it.
 
 ## Building
 
@@ -203,12 +211,12 @@ a push must read the way they would type it by hand:
   `git remote -v`. If there is none, add it alone, named for its owner:
   `git remote add <owner> <fork URL>`. Use whatever URL scheme the
   environment's instructions name. Otherwise, use the scheme `origin` uses.
-- Push with one plain command that names the remote and branch, run from the
-  checkout: `git push -u <remote> <branch>` for a new branch, then
+- Push with one plain command that names the remote and branch:
+  `git push -u <remote> <branch>` for a new branch, then
   `git push <remote> <branch>`, or `git push --force-with-lease <remote>
-  <branch>` after a rebase or amend. Don't use `&&`, `;`, pipes, loops,
-  `sleep`, variables, subshells, `cd`, `bash -c`, or `git -C`, which the
-  `ask` rule can't see.
+  <branch>` after a rebase or amend. When the shell isn't in the checkout,
+  use `git -C <path> push ...`. Don't use `&&`, `;`, pipes, loops, `sleep`,
+  variables, subshells, `cd`, or `bash -c`, which the `ask` rules can't see.
 - Right before the push, say in a line or two which branch is going to which
   remote URL, list the commits (from a separate
   `git log --oneline <remote>/<branch>..HEAD`, or against the base for a new
