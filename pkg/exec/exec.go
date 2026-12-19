@@ -3,12 +3,14 @@ package exec
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/ddev/ddev/pkg/globalconfig"
@@ -109,7 +111,13 @@ func RunInteractiveCommandWithCapture(command string, args []string) (string, er
 	// output and colors reach the terminal unchanged.
 	cmd.Stdout = io.MultiWriter(os.Stdout, &capturedStdout)
 	cmd.Stderr = io.MultiWriter(os.Stderr, &capturedStderr)
+	// A backgrounded child, as in an exec-host hook's "./watch.sh &", inherits
+	// the pipes and would keep Run() waiting until it exits.
+	cmd.WaitDelay = time.Second
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil
+	}
 	return capturedStdout.String() + "\n" + capturedStderr.String(), err
 }
 
