@@ -27,7 +27,7 @@ on:
       - "containers/**"
       - ".github/workflows/image-build-push.yml"
   push:
-    branches: [main]
+    branches: [main, '*_release_trial']
     paths:
       - "containers/**"
       - ".github/workflows/image-build-push.yml"
@@ -45,6 +45,7 @@ permissions:
 jobs:
   detect:
     name: Detect changed images
+    if: github.event_name != 'push' || github.ref_name == 'main' || github.repository == 'ddev-test/ddev'
     runs-on: ubuntu-26.04
     outputs:
       build_matrix: ${{ steps.detect.outputs.build_matrix }}
@@ -83,11 +84,20 @@ jobs:
             repo="${DOCKER_ORG}/${repo_suffix}"
             release_tag="$(containers/release-marker.sh "$make_dir")"
             if tag_exists "$repo" "$tag"; then
-              if [ -z "$release_tag" ] || tag_exists "$repo" "$release_tag"; then
+              missing_release_repo=""
+              if [ -n "$release_tag" ]; then
+                for suffix in "$repo_suffix" $extra_repo_suffixes; do
+                  if ! tag_exists "${DOCKER_ORG}/${suffix}" "$release_tag"; then
+                    missing_release_repo="${DOCKER_ORG}/${suffix}"
+                    break
+                  fi
+                done
+              fi
+              if [ -z "$missing_release_repo" ]; then
                 echo "detect: ${repo}:${tag} already exists (${state}), nothing to build"
                 continue
               fi
-              echo "detect: ${repo}:${tag} exists but ${release_tag} does not; rebuilding to publish it"
+              echo "detect: ${missing_release_repo}:${release_tag} is missing; rebuilding to publish it"
             fi
             echo "detect: ${repo}:${tag} needs building (${state}) for arches: ${arches}"
             for arch in $arches; do
