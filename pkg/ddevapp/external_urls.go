@@ -9,6 +9,7 @@ import (
 	"github.com/ddev/ddev/pkg/netutil"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/util"
+	"github.com/moby/moby/api/types/container"
 )
 
 // externalURLPortPlaceholder is replaced by a router HTTP port in external_url_template.
@@ -64,11 +65,19 @@ func (app *DdevApp) GetExternalURL(routerHTTPPort string) string {
 
 // GetPrimaryExternalURL returns the external URL of the primary web app, or "".
 func (app *DdevApp) GetPrimaryExternalURL() string {
+	var webContainer *container.Summary
+	if app.HasExternalURLs() && IsRouterDisabled(app) {
+		webContainer, _ = app.FindContainerByType("web")
+	}
+	return app.getPrimaryExternalURL(webContainer)
+}
+
+func (app *DdevApp) getPrimaryExternalURL(webContainer *container.Summary) string {
 	if !app.HasExternalURLs() {
 		return ""
 	}
 	if IsRouterDisabled(app) {
-		port, err := app.GetWebContainerDirectHTTPPort()
+		port, err := app.webContainerDirectHTTPPort(webContainer)
 		if err != nil {
 			return app.GetExternalURL(app.HostWebserverPort)
 		}

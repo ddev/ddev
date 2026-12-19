@@ -57,8 +57,6 @@ ddev exec -s db -u root ls -la /root`,
 			util.Failed("No running container found for service '%s' in '%s' project", serviceType, app.Name)
 		}
 
-		_ = app.DockerEnv()
-
 		// An explicit -u wins over the service's configured container-user.
 		user := serviceUser
 		if !cmd.Flag("user").Changed {

@@ -660,6 +660,28 @@ func (app *DdevApp) describeServiceImage(name, image string) string {
 	return image
 }
 
+// containersByService fetches the project's containers once and indexes them by compose service name.
+func (app *DdevApp) containersByService() (map[string]*container.Summary, error) {
+	containers, err := dockerutil.GetAppContainers(app.GetName())
+	if err != nil {
+		return nil, err
+	}
+	return indexContainersByService(containers), nil
+}
+
+func indexContainersByService(containers []container.Summary) map[string]*container.Summary {
+	byService := make(map[string]*container.Summary, len(containers))
+	for i := range containers {
+		svc := containers[i].Labels["com.docker.compose.service"]
+		if svc != "" {
+			if _, exists := byService[svc]; !exists {
+				byService[svc] = &containers[i]
+			}
+		}
+	}
+	return byService
+}
+
 // GetPublishedPort returns the host-exposed public port of a container.
 func (app *DdevApp) GetPublishedPort(serviceName string) (int, error) {
 	exposedPort := GetInternalPort(app, serviceName)
@@ -668,6 +690,18 @@ func (app *DdevApp) GetPublishedPort(serviceName string) (int, error) {
 		return -1, err
 	}
 	return app.GetPublishedPortForPrivatePort(serviceName, uint16(exposedPortInt))
+}
+
+func (app *DdevApp) publishedPortForContainer(c *container.Summary, serviceName string) (int, error) {
+	if c == nil {
+		return -1, fmt.Errorf("failed to find container of type %s", serviceName)
+	}
+	exposedPort := GetInternalPort(app, serviceName)
+	exposedPortInt, err := strconv.Atoi(exposedPort)
+	if err != nil {
+		return -1, err
+	}
+	return dockerutil.GetPublishedPort(uint16(exposedPortInt), *c), nil
 }
 
 // GetPublishedPortForPrivatePort returns the host-exposed public port of a container for a given private port.
@@ -1387,15 +1421,17 @@ func (app *DdevApp) SiteStatus() (string, string) {
 		statuses["db"] = ""
 	}
 
+	byService, err := app.containersByService()
+	if err != nil {
+		return "", ""
+	}
+
 	for service := range statuses {
-		c, err := app.FindContainerByType(service)
-		if err != nil {
-			return "", ""
-		}
+		c := byService[service]
 		if c == nil {
 			statuses[service] = SiteStopped
 		} else {
-			status, _ := dockerutil.GetContainerHealth(c)
+			status := dockerutil.GetContainerHealthStatus(c)
 
 			switch status {
 			case "exited":
@@ -3320,11 +3356,15 @@ func (app *DdevApp) DockerEnv() map[string]string {
 		isWSL2 = "true"
 	}
 
+	byService, _ := app.containersByService()
+	dbContainer := byService["db"]
+	webContainer := byService["web"]
+
 	// DDEV_HOST_DB_PORT is actually used for 2 things.
 	// 1. To specify via base docker-compose file the value of host_db_port config. And it's expected to be empty
 	//    there if the host_db_port is empty.
 	// 2. To tell custom commands the db port. And it's expected always to be populated for them.
-	dbPort, err := app.GetPublishedPort("db")
+	dbPort, err := app.publishedPortForContainer(dbContainer, "db")
 	dbPortStr := strconv.Itoa(dbPort)
 	if dbPortStr == "-1" || err != nil {
 		dbPortStr = ""
@@ -3335,7 +3375,7 @@ func (app *DdevApp) DockerEnv() map[string]string {
 
 	// Figure out what the host-webserver (host-http) port is
 	// First we try to see if there's an existing webserver container and use that
-	hostHTTPPort, err := app.GetPublishedPort("web")
+	hostHTTPPort, err := app.publishedPortForContainer(webContainer, "web")
 	hostHTTPPortStr := ""
 	// Otherwise we'll use the configured value from app.HostWebserverPort
 	if hostHTTPPort > 0 && err == nil {
@@ -3347,9 +3387,12 @@ func (app *DdevApp) DockerEnv() map[string]string {
 	// Figure out what the host-webserver https port is
 	// the https port is rarely used because ddev-router does termination
 	// for the vast majority of applications
-	hostHTTPSPort, err := app.GetPublishedPortForPrivatePort("web", 443)
+	hostHTTPSPort := 0
+	if webContainer != nil {
+		hostHTTPSPort = dockerutil.GetPublishedPort(443, *webContainer)
+	}
 	hostHTTPSPortStr := ""
-	if hostHTTPSPort > 0 && err == nil {
+	if hostHTTPSPort > 0 {
 		hostHTTPSPortStr = strconv.Itoa(hostHTTPSPort)
 	} else {
 		hostHTTPSPortStr = app.HostHTTPSPort
@@ -3367,7 +3410,7 @@ func (app *DdevApp) DockerEnv() map[string]string {
 	// see https://stackoverflow.com/questions/78865612/ddev-mkcert-install-fails-or-hangs-when-java-home-misconfigured
 	_ = os.Unsetenv("JAVA_HOME")
 
-	primaryURL := app.GetPrimaryURL()
+	primaryURL := app.getPrimaryURL(webContainer)
 	scheme, primaryURLWithoutPort, primaryURLPort := nodeps.ParseURL(primaryURL)
 
 	envVars := map[string]string{
@@ -3413,7 +3456,7 @@ func (app *DdevApp) DockerEnv() map[string]string {
 		"DDEV_XDEBUG_ENABLED":            strconv.FormatBool(app.XdebugEnabled),
 		"DDEV_XHPROF_MODE":               app.GetXHProfMode(),
 		"DDEV_PRIMARY_URL":               primaryURL,
-		"DDEV_PRIMARY_EXTERNAL_URL":      app.GetPrimaryExternalURL(),
+		"DDEV_PRIMARY_EXTERNAL_URL":      app.getPrimaryExternalURL(webContainer),
 		"DDEV_MAILPIT_EXTERNAL_URL":      app.GetMailpitExternalURL(),
 		"DDEV_PRIMARY_URL_PORT":          primaryURLPort,
 		"DDEV_PRIMARY_URL_WITHOUT_PORT":  primaryURLWithoutPort,
@@ -4113,6 +4156,11 @@ func (app *DdevApp) GetWebExtraExposedURLs() []WebExtraExposedURL {
 
 // GetAllURLs returns an array of all the URLs for the project
 func (app *DdevApp) GetAllURLs() (httpURLs []string, httpsURLs []string, allURLs []string) {
+	webContainer, _ := app.FindContainerByType("web")
+	return app.getAllURLs(webContainer)
+}
+
+func (app *DdevApp) getAllURLs(webContainer *container.Summary) (httpURLs []string, httpsURLs []string, allURLs []string) {
 	// Get configured URLs
 	for _, name := range app.GetHostnames() {
 		httpPort := app.GetPrimaryRouterHTTPPort()
@@ -4130,11 +4178,11 @@ func (app *DdevApp) GetAllURLs() (httpURLs []string, httpsURLs []string, allURLs
 	}
 
 	if !IsRouterDisabled(app) && !app.CanUseHTTPOnly() {
-		if directHTTPSURL := app.GetWebContainerDirectHTTPSURL(); directHTTPSURL != "" {
+		if directHTTPSURL := app.webContainerDirectHTTPSURL(webContainer); directHTTPSURL != "" {
 			httpsURLs = append(httpsURLs, directHTTPSURL)
 		}
 	}
-	if directHTTPURL := app.GetWebContainerDirectHTTPURL(); directHTTPURL != "" {
+	if directHTTPURL := app.webContainerDirectHTTPURL(webContainer); directHTTPURL != "" {
 		httpURLs = append(httpURLs, directHTTPURL)
 	}
 
@@ -4144,13 +4192,18 @@ func (app *DdevApp) GetAllURLs() (httpURLs []string, httpsURLs []string, allURLs
 
 // GetPrimaryURL returns the primary URL that can be used, https or http
 func (app *DdevApp) GetPrimaryURL() string {
+	webContainer, _ := app.FindContainerByType("web")
+	return app.getPrimaryURL(webContainer)
+}
+
+func (app *DdevApp) getPrimaryURL(webContainer *container.Summary) string {
 	// In Codespaces, DDEV_PRIMARY_URL is the URL a browser uses.
 	if nodeps.IsCodespaces() {
-		if u := app.GetPrimaryExternalURL(); u != "" {
+		if u := app.getPrimaryExternalURL(webContainer); u != "" {
 			return u
 		}
 	}
-	httpURLs, httpsURLs, _ := app.GetAllURLs()
+	httpURLs, httpsURLs, _ := app.getAllURLs(webContainer)
 	urlList := httpsURLs
 	// If no mkcert trusted https, use the httpURLs instead
 	if app.CanUseHTTPOnly() {
@@ -4165,11 +4218,15 @@ func (app *DdevApp) GetPrimaryURL() string {
 
 // GetWebContainerDirectHTTPURL returns the URL that can be used without the router to get to web container.
 func (app *DdevApp) GetWebContainerDirectHTTPURL() string {
+	webContainer, _ := app.FindContainerByType("web")
+	return app.webContainerDirectHTTPURL(webContainer)
+}
+
+func (app *DdevApp) webContainerDirectHTTPURL(webContainer *container.Summary) string {
 	// Get direct address of web container
 	dockerIP, _ := dockerutil.GetDockerIP()
 
-	port, err := app.GetWebContainerDirectHTTPPort()
-
+	port, err := app.webContainerDirectHTTPPort(webContainer)
 	if err != nil {
 		return ""
 	}
@@ -4179,11 +4236,15 @@ func (app *DdevApp) GetWebContainerDirectHTTPURL() string {
 
 // GetWebContainerDirectHTTPSURL returns the URL that can be used without the router to get to web container via https.
 func (app *DdevApp) GetWebContainerDirectHTTPSURL() string {
+	webContainer, _ := app.FindContainerByType("web")
+	return app.webContainerDirectHTTPSURL(webContainer)
+}
+
+func (app *DdevApp) webContainerDirectHTTPSURL(webContainer *container.Summary) string {
 	// Get direct address of web container
 	dockerIP, _ := dockerutil.GetDockerIP()
 
-	port, err := app.GetWebContainerDirectHTTPSPort()
-
+	port, err := app.webContainerDirectHTTPSPort(webContainer)
 	if err != nil {
 		return ""
 	}
@@ -4197,10 +4258,16 @@ func (app *DdevApp) GetWebContainerDirectHTTPPort() (int, error) {
 	if err != nil || webContainer == nil {
 		return -1, fmt.Errorf("unable to find web container for app: %s, err %v", app.Name, err)
 	}
+	return app.webContainerDirectHTTPPort(webContainer)
+}
+
+func (app *DdevApp) webContainerDirectHTTPPort(webContainer *container.Summary) (int, error) {
+	if webContainer == nil {
+		return -1, fmt.Errorf("unable to find web container for app: %s", app.Name)
+	}
 
 	// Try getting the published port for the standard HTTP port first
-	port, err := app.GetPublishedPortForPrivatePort("web", 80)
-	if err == nil && port != 0 {
+	if port := dockerutil.GetPublishedPort(80, *webContainer); port != 0 {
 		return port, nil
 	}
 
@@ -4209,8 +4276,7 @@ func (app *DdevApp) GetWebContainerDirectHTTPPort() (int, error) {
 	// because a busy router port replaces it with a substitute port on start.
 	if app.WebserverType == nodeps.WebserverGeneric && len(app.WebExtraExposedPorts) > 0 {
 		containerPort := uint16(app.WebExtraExposedPorts[0].WebContainerPort)
-		publishedPort, err := app.GetPublishedPortForPrivatePort("web", containerPort)
-		if err == nil && publishedPort != 0 {
+		if publishedPort := dockerutil.GetPublishedPort(containerPort, *webContainer); publishedPort != 0 {
 			return publishedPort, nil
 		}
 	}
@@ -4224,10 +4290,16 @@ func (app *DdevApp) GetWebContainerDirectHTTPSPort() (int, error) {
 	if err != nil || webContainer == nil {
 		return -1, fmt.Errorf("unable to find web container for app: %s, err %v", app.Name, err)
 	}
+	return app.webContainerDirectHTTPSPort(webContainer)
+}
+
+func (app *DdevApp) webContainerDirectHTTPSPort(webContainer *container.Summary) (int, error) {
+	if webContainer == nil {
+		return -1, fmt.Errorf("unable to find web container for app: %s", app.Name)
+	}
 
 	// Try getting the published port for the standard HTTPS port
-	port, err := app.GetPublishedPortForPrivatePort("web", 443)
-	if err == nil && port != 0 {
+	if port := dockerutil.GetPublishedPort(443, *webContainer); port != 0 {
 		return port, nil
 	}
 

@@ -69,7 +69,7 @@ func List(settings ListCommandSettings) {
 				RenderAppRow(t, desc)
 			}
 
-			routerStatus, _ := GetRouterStatus()
+			routerStatus := getRouterHealthStatus()
 			routerURL := globalconfig.GetRouterURL()
 			if routerStatus == SiteStopped {
 				routerURL = ""
