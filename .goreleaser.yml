@@ -170,17 +170,28 @@ archives:
     formats:
     - zip
   wrap_in_directory: false
+  # The commit date, not each file's mtime, so a rebuild makes the same archive.
+  builds_info:
+    mtime: "{{ .CommitDate }}"
   # Files, not builds, so GoReleaser doesn't add .exe to them on Windows.
   # Homebrew and AUR install them from the archive by name.
   files:
-  - LICENSE
+  - src: LICENSE
+    info:
+      mtime: "{{ .CommitDate }}"
   - src: .gotmp/bin/completions/ddev_*_completion.sh
     strip_parent: true
+    info:
+      mtime: "{{ .CommitDate }}"
   # For the GUI AUR packages. An empty src adds nothing to other archives.
   - src: '{{ if eq .Os "linux" }}gui/packaging/com.ddev.gui.desktop{{ end }}'
     strip_parent: true
+    info:
+      mtime: "{{ .CommitDate }}"
   - src: '{{ if eq .Os "linux" }}pkg/webui/assets/favicon.svg{{ end }}'
     dst: com.ddev.gui.svg
+    info:
+      mtime: "{{ .CommitDate }}"
   allow_different_binary_count: true
 
 - id: completions-tarball
@@ -353,6 +364,7 @@ brews:
 nfpms:
 - maintainer: DDEV Maintainers
   license: "Apache-2.0"
+  mtime: "{{ .CommitDate }}"
   homepage: https://github.com/ddev/ddev
   description: |
     Open-source local web development tool
@@ -368,10 +380,12 @@ nfpms:
     dst: /usr/share/bash-completion/completions/ddev
     file_info:
       mode: 0644
+      mtime: "{{ .CommitDate }}"
   - src: .gotmp/bin/completions/ddev_fish_completion.sh
     dst: /usr/share/fish/vendor_completions.d/ddev.fish
     file_info:
       mode: 0644
+      mtime: "{{ .CommitDate }}"
   # Debian's zsh reads only vendor-completions, Fedora's and openSUSE's only
   # site-functions.
   - src: .gotmp/bin/completions/ddev_zsh_completion.sh
@@ -379,11 +393,13 @@ nfpms:
     packager: deb
     file_info:
       mode: 0644
+      mtime: "{{ .CommitDate }}"
   - src: .gotmp/bin/completions/ddev_zsh_completion.sh
     dst: /usr/share/zsh/site-functions/_ddev
     packager: rpm
     file_info:
       mode: 0644
+      mtime: "{{ .CommitDate }}"
   recommends:
     - xdg-utils
   suggests:
@@ -406,6 +422,7 @@ nfpms:
 - id: ddev-gui
   maintainer: DDEV Maintainers
   license: "Apache-2.0"
+  mtime: "{{ .CommitDate }}"
   homepage: https://github.com/ddev/ddev
   description: |
     Experimental GUI app for DDEV, with a window and a tray menu
@@ -423,16 +440,19 @@ nfpms:
     dst: /usr/share/applications/com.ddev.gui.desktop
     file_info:
       mode: 0644
+      mtime: "{{ .CommitDate }}"
   # The mark without the macOS tile, which desktops draw sharp at any size.
   - src: pkg/webui/assets/favicon.svg
     dst: /usr/share/icons/hicolor/scalable/apps/com.ddev.gui.svg
     file_info:
       mode: 0644
+      mtime: "{{ .CommitDate }}"
   - src: gui/packaging/ddev-gui.apparmor
     dst: /etc/apparmor.d/ddev-gui
     packager: deb
     file_info:
       mode: 0644
+      mtime: "{{ .CommitDate }}"
   # The first release with `ddev gui --desktop`; GoReleaser cannot template
   # dependencies. "~" sorts before any suffix, so prereleases such as
   # 1.25.7~alpha1 qualify. Raise it if the app ships in a later release.
@@ -459,6 +479,7 @@ nfpms:
 - id: ddev-wsl2
   maintainer: DDEV Maintainers
   license: "Apache-2.0"
+  mtime: "{{ .CommitDate }}"
   homepage: https://github.com/ddev/ddev
   description: |
     WSL2 components for DDEV (Windows-side ddev-hostname.exe and mkcert.exe)

@@ -4,8 +4,15 @@
 # GitHub Actions, the run URL (with the PR number appended when triggered by
 # a pull_request event). Otherwise, who built it and from which branch, since
 # there's no CI run to point to. Invoked by the Makefile via -ldflags.
+# Prints nothing when the version argument is a release tag, so a rebuild of
+# that tag produces the same binary. Keep the pattern in step with
+# unreleasedVersionPattern in pkg/versionconstants/versionconstants.go.
 
 set -eu -o pipefail
+
+if [ -n "${1:-}" ] && ! [[ "$1" =~ -[0-9]+-g[0-9a-f]{6,}|-dirty$|^g?[0-9a-f]{6,}$ ]]; then
+  exit 0
+fi
 
 if [ -n "${GITHUB_RUN_ID:-}" ]; then
   url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
