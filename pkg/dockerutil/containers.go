@@ -396,7 +396,7 @@ func ContainerWait(waittime int, labels map[string]string) (string, error) {
 			desc := ""
 			c, err := FindContainerByLabels(labels)
 			if err == nil && c != nil {
-				health, _ := GetContainerHealth(c)
+				health := GetContainerHealthStatus(c)
 				if health != string(container.Healthy) {
 					name, suggestedCommand := getSuggestedCommandForContainerLog(c, waittime)
 					desc = desc + fmt.Sprintf(" %s:%s\n%s", name, health, suggestedCommand)
@@ -413,7 +413,12 @@ func ContainerWait(waittime int, labels map[string]string) (string, error) {
 			if len(c.Names) > 0 {
 				cName = strings.TrimPrefix(c.Names[0], "/")
 			}
-			health, logOutput := GetContainerHealth(c)
+			health, logOutput := "", ""
+			if s, ok := containerHealthFromSummary(c); ok && (s == string(container.Starting) || s == string(container.StateExited)) {
+				health = s
+			} else {
+				health, logOutput = GetContainerHealth(c)
+			}
 
 			// Status changes are routine (DDEV_VERBOSE); a stall is what DDEV_DEBUG should surface.
 			elapsed := time.Since(startTime).Round(time.Millisecond)
@@ -466,7 +471,7 @@ func ContainersWait(waittime int, labels map[string]string, filterServices ...st
 					if len(filterServices) > 0 && !slices.Contains(filterServices, c.Labels["com.docker.compose.service"]) {
 						continue
 					}
-					health, _ := GetContainerHealth(&c)
+					health := GetContainerHealthStatus(&c)
 					if health != string(container.Healthy) {
 						name, suggestedCommand := getSuggestedCommandForContainerLog(&c, waittime)
 						desc = desc + fmt.Sprintf(" %s:%s\n%s", name, health, suggestedCommand)
@@ -488,7 +493,12 @@ func ContainersWait(waittime int, labels map[string]string, filterServices ...st
 					continue
 				}
 				totalCount++
-				health, logOutput := GetContainerHealth(&c)
+				health, logOutput := "", ""
+				if s, ok := containerHealthFromSummary(&c); ok && s != string(container.Unhealthy) {
+					health = s
+				} else {
+					health, logOutput = GetContainerHealth(&c)
+				}
 
 				switch health {
 				case string(container.Healthy):
@@ -597,6 +607,36 @@ func ContainerName(c *container.Summary) string {
 		return c.ID
 	}
 	return c.Names[0][1:]
+}
+
+func containerHealthFromSummary(c *container.Summary) (string, bool) {
+	if c == nil {
+		return "no container", true
+	}
+	if c.State == container.StateExited || c.State == container.StateRestarting {
+		return string(c.State), true
+	}
+	if c.State == container.StateRunning && c.Health != nil {
+		switch c.Health.Status {
+		case container.Healthy, container.NoHealthcheck:
+			return string(container.Healthy), true
+		case container.Starting, container.Unhealthy:
+			return string(c.Health.Status), true
+		}
+	}
+	return "", false
+}
+
+// GetContainerHealthStatus returns the container's health status from the
+// provided summary when the engine populates Health, falling back to
+// GetContainerHealth otherwise. Unlike GetContainerHealth, it trusts the
+// summary without inspecting the container for a health-check log.
+func GetContainerHealthStatus(c *container.Summary) string {
+	if status, ok := containerHealthFromSummary(c); ok {
+		return status
+	}
+	status, _ := GetContainerHealth(c)
+	return status
 }
 
 // GetContainerHealth retrieves the health status of a given container.

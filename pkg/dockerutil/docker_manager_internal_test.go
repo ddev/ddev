@@ -1,0 +1,136 @@
+package dockerutil
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/moby/moby/client"
+	"github.com/stretchr/testify/require"
+)
+
+func TestFetchServerVersionAndInfo(t *testing.T) {
+	t.Run("unpinned negotiates once and runs version and info concurrently", func(t *testing.T) {
+		t.Setenv(client.EnvOverrideAPIVersion, "")
+		var pings, versions, infos atomic.Int32
+		bothArrived := make(chan struct{})
+		var inFlight atomic.Int32
+		waitBoth := func() bool {
+			if inFlight.Add(1) == 2 {
+				close(bothArrived)
+				return true
+			}
+			select {
+			case <-bothArrived:
+				return true
+			case <-time.After(2 * time.Second):
+				return false
+			}
+		}
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/_ping"):
+				pings.Add(1)
+				w.Header().Set("API-Version", "1.52")
+				w.WriteHeader(http.StatusOK)
+			case strings.HasSuffix(r.URL.Path, "/version"):
+				versions.Add(1)
+				if !waitBoth() {
+					http.Error(w, "requests were not concurrent", http.StatusRequestTimeout)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"Version":"29.10.2","ApiVersion":"1.52"}`))
+			case strings.HasSuffix(r.URL.Path, "/info"):
+				infos.Add(1)
+				if !waitBoth() {
+					http.Error(w, "requests were not concurrent", http.StatusRequestTimeout)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"ServerVersion":"29.10.2"}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+
+		apiClient, err := client.New(client.WithHost(srv.URL), client.WithAPIVersionFromEnv())
+		require.NoError(t, err)
+		defer apiClient.Close()
+
+		ver, info, err := fetchServerVersionAndInfo(context.Background(), apiClient, srv.URL)
+		require.NoError(t, err)
+		require.Equal(t, "29.10.2", ver.Version)
+		require.Equal(t, "29.10.2", info.ServerVersion)
+		require.Equal(t, int32(1), pings.Load())
+		require.Equal(t, int32(1), versions.Load())
+		require.Equal(t, int32(1), infos.Load())
+	})
+
+	t.Run("pinned DOCKER_API_VERSION skips ping", func(t *testing.T) {
+		t.Setenv(client.EnvOverrideAPIVersion, "1.52")
+		var pings, versions, infos atomic.Int32
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/_ping"):
+				pings.Add(1)
+				w.WriteHeader(http.StatusOK)
+			case strings.HasSuffix(r.URL.Path, "/version"):
+				versions.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"Version":"29.10.2"}`))
+			case strings.HasSuffix(r.URL.Path, "/info"):
+				infos.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"ServerVersion":"29.10.2"}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+
+		apiClient, err := client.New(client.WithHost(srv.URL), client.WithAPIVersionFromEnv())
+		require.NoError(t, err)
+		defer apiClient.Close()
+
+		_, _, err = fetchServerVersionAndInfo(context.Background(), apiClient, srv.URL)
+		require.NoError(t, err)
+		require.Equal(t, int32(0), pings.Load())
+		require.Equal(t, int32(1), versions.Load())
+		require.Equal(t, int32(1), infos.Load())
+	})
+
+	t.Run("ssh host stays sequential", func(t *testing.T) {
+		t.Setenv(client.EnvOverrideAPIVersion, "1.52")
+		var active, maxActive atomic.Int32
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			cur := active.Add(1)
+			for {
+				prev := maxActive.Load()
+				if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			defer active.Add(-1)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{}`))
+		}))
+		defer srv.Close()
+
+		apiClient, err := client.New(client.WithHost(srv.URL), client.WithAPIVersionFromEnv())
+		require.NoError(t, err)
+		defer apiClient.Close()
+
+		_, _, err = fetchServerVersionAndInfo(context.Background(), apiClient, "ssh://user@example.com")
+		require.NoError(t, err)
+		require.Equal(t, int32(1), maxActive.Load())
+	})
+}
