@@ -532,14 +532,16 @@ func HostnamesMatch(existingHostnames, neededHostnames []string) bool {
 func RenderRouterStatus() (string, string) {
 	var renderedStatus, errorInfo string
 	if !nodeps.ArrayContainsString(globalconfig.DdevGlobalConfig.OmitContainersGlobal, globalconfig.DdevRouterContainer) {
-		status, logOutput := GetRouterStatus()
+		status := getRouterHealthStatus()
 
 		switch status {
 		case "exited", string(container.Unhealthy):
 			errorInfo = "The router is not healthy, your projects may not be accessible, " +
 				"if it doesn't become healthy, run 'ddev poweroff && ddev start' on a project to recreate it."
-			if logOutput != "" {
-				errorInfo = errorInfo + "\n" + logOutput
+			if status == string(container.Unhealthy) {
+				if _, logOutput := GetRouterStatus(); logOutput != "" {
+					errorInfo = errorInfo + "\n" + logOutput
+				}
 			}
 		case string(container.Healthy):
 			// If there are router configuration errors, show them
@@ -552,6 +554,14 @@ func RenderRouterStatus() (string, string) {
 		renderedStatus = "disabled"
 	}
 	return renderedStatus, errorInfo
+}
+
+func getRouterHealthStatus() string {
+	c, err := FindDdevRouter()
+	if err != nil || c == nil {
+		return SiteStopped
+	}
+	return dockerutil.GetContainerHealthStatus(c)
 }
 
 // GetRouterStatus returns router status and warning if not
