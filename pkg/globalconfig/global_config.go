@@ -2,6 +2,8 @@ package globalconfig
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"os"
@@ -27,6 +29,9 @@ const DdevGlobalConfigName = "global_config.yaml"
 
 // DdevProjectListFileName is the name of the global projects file.
 const DdevProjectListFileName = "project_list.yaml"
+
+// MutagenDataDirectoryName is the Mutagen data directory in a global directory.
+const MutagenDataDirectoryName = ".mutagen_data"
 
 var (
 	// DdevGlobalConfig is the currently active global configuration struct
@@ -167,28 +172,61 @@ func checkMutagenSocketPathLength() {
 		checkedMutagenSocketPathLength = true
 		return
 	}
-	socketPathLength := len(filepath.Join(GetMutagenDataDirectory(), "daemon", "daemon.sock"))
-	// Limit from https://unix.stackexchange.com/a/367012
-	limit := 104
-	if nodeps.IsLinux() {
-		limit = 108
-	}
+	socketPathLength := len(mutagenSocketPath(GetMutagenDataDirectory()))
+	limit := mutagenSocketPathLimit()
 	if socketPathLength >= limit {
-		output.UserErr.Warning(fmt.Sprintf("Path to DDEV Mutagen socket is %d characters long.\nMutagen may fail, socket path must contain less than %d characters.", limit, socketPathLength))
+		output.UserErr.Warning(fmt.Sprintf("Path to DDEV Mutagen socket is %d characters long.\nMutagen may fail, socket path must contain less than %d characters.", socketPathLength, limit))
 	}
 	checkedMutagenSocketPathLength = true
 }
 
-// GetMutagenDataDirectory gets the full path to the MUTAGEN_DATA_DIRECTORY
-// As a side-effect, it sets MUTAGEN_DATA_DIRECTORY if it's not set
+func mutagenSocketPath(mutagenDataDirectory string) string {
+	return filepath.Join(mutagenDataDirectory, "daemon", "daemon.sock")
+}
+
+// mutagenSocketPathLimit returns the length a Unix socket path must stay under.
+// Limit from https://unix.stackexchange.com/a/367012
+func mutagenSocketPathLimit() int {
+	if nodeps.IsLinux() {
+		return 108
+	}
+	return 104
+}
+
+// GetMutagenDataDirectory returns the Mutagen data directory and sets MUTAGEN_DATA_DIRECTORY to it.
 func GetMutagenDataDirectory() string {
+	mutagenDataDirectory := MutagenDataDirectoryFor(GetGlobalDdevDirLocation())
+	_ = os.Setenv("MUTAGEN_DATA_DIRECTORY", mutagenDataDirectory)
+	return mutagenDataDirectory
+}
+
+// MutagenDataDirectoryFor returns the Mutagen data directory of a global directory.
+// If the daemon socket path would be too long there, it returns a directory
+// in the user cache directory, named by a hash of the global directory.
+func MutagenDataDirectoryFor(globalDdevDir string) string {
+	dataDir := filepath.Join(globalDdevDir, MutagenDataDirectoryName)
+	if nodeps.IsWindows() || len(mutagenSocketPath(dataDir)) < mutagenSocketPathLimit() {
+		return dataDir
+	}
+	base, err := os.UserCacheDir()
+	if err != nil {
+		base = os.TempDir()
+	}
+	sum := sha256.Sum256([]byte(filepath.Clean(globalDdevDir)))
+	shortDir := filepath.Join(base, "ddev-mutagen", hex.EncodeToString(sum[:])[:12])
+	if len(mutagenSocketPath(shortDir)) < mutagenSocketPathLimit() {
+		return shortDir
+	}
+	return dataDir
+}
+
+// GetLegacyMutagenDataDirectory returns the Mutagen data directory from before v1.26.0.
+func GetLegacyMutagenDataDirectory() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		output.UserErr.Fatalf("Could not get home directory for current user. Is it set? err=%v", err)
 	}
-	mutagenDataDirectory := filepath.Join(home, ".ddev_mutagen_data_directory")
-	_ = os.Setenv("MUTAGEN_DATA_DIRECTORY", mutagenDataDirectory)
-	return mutagenDataDirectory
+	return filepath.Join(home, ".ddev_mutagen_data_directory")
 }
 
 // GetDockerBuildxDestination gets the full path to the docker-buildx binary
@@ -902,7 +940,6 @@ func GetGlobalDdevDirLocation() string {
 	if err != nil {
 		output.UserErr.Fatalf("Could not get home directory for current user. Is it set? err=%v", err)
 	}
-	userHomeDotDdev := filepath.Join(userHome, ".ddev")
 
 	// If $DDEV_XDG_CONFIG_HOME is set, use $DDEV_XDG_CONFIG_HOME/ddev (all platforms).
 	// Handle ~/xxx without failure.
@@ -913,6 +950,16 @@ func GetGlobalDdevDirLocation() string {
 	if ddevXdgConfigHome != "" {
 		return filepath.Join(ddevXdgConfigHome, "ddev")
 	}
+	return GetStandardGlobalDdevDirLocation()
+}
+
+// GetStandardGlobalDdevDirLocation returns the global directory without $DDEV_XDG_CONFIG_HOME.
+func GetStandardGlobalDdevDirLocation() string {
+	userHome, err := os.UserHomeDir()
+	if err != nil {
+		output.UserErr.Fatalf("Could not get home directory for current user. Is it set? err=%v", err)
+	}
+	userHomeDotDdev := filepath.Join(userHome, ".ddev")
 
 	// If Linux and ~/.ddev doesn't exist and
 	// ~/.config/ddev exists, use it,

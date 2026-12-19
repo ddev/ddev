@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -673,4 +674,48 @@ func TestReadProjectListUnparseable(t *testing.T) {
 
 	require.NoError(t, globalconfig.ReadProjectList())
 	require.NotNil(t, globalconfig.DdevProjectList)
+}
+
+// TestMutagenDataDirectory tests that every global directory has its own Mutagen data directory
+func TestMutagenDataDirectory(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("DDEV_XDG_CONFIG_HOME", "")
+	t.Setenv("MUTAGEN_DATA_DIRECTORY", "preset")
+
+	requireDataDirectory := func(globalDir string) {
+		t.Helper()
+		// A long temporary directory, as on macOS, uses the user cache directory
+		want := globalconfig.MutagenDataDirectoryFor(globalDir)
+		require.Equal(t, want, globalconfig.GetMutagenDataDirectory())
+		require.Equal(t, want, os.Getenv("MUTAGEN_DATA_DIRECTORY"))
+	}
+	requireDataDirectory(filepath.Join(home, ".ddev"))
+
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".config", "ddev"), 0755))
+	if nodeps.IsLinux() {
+		requireDataDirectory(filepath.Join(home, ".config", "ddev"))
+	}
+	require.NoError(t, os.Mkdir(filepath.Join(home, ".ddev"), 0755))
+	requireDataDirectory(filepath.Join(home, ".ddev"))
+
+	t.Setenv("DDEV_XDG_CONFIG_HOME", filepath.Join(home, "custom"))
+	requireDataDirectory(filepath.Join(home, "custom", "ddev"))
+	require.Equal(t, filepath.Join(home, ".ddev"), globalconfig.GetStandardGlobalDdevDirLocation())
+	require.Equal(t, filepath.Join(home, ".ddev_mutagen_data_directory"), globalconfig.GetLegacyMutagenDataDirectory())
+}
+
+// TestMutagenDataDirectoryLongSocketPath tests the data directory of a global directory too deep for a Unix socket
+func TestMutagenDataDirectoryLongSocketPath(t *testing.T) {
+	short := filepath.Join(string(filepath.Separator)+"d", "ddev")
+	require.Equal(t, filepath.Join(short, ".mutagen_data"), globalconfig.MutagenDataDirectoryFor(short))
+	deep := filepath.Join(short, strings.Repeat("d", 120), "ddev")
+	deepDataDir := globalconfig.MutagenDataDirectoryFor(deep)
+	if nodeps.IsWindows() {
+		require.Equal(t, filepath.Join(deep, ".mutagen_data"), deepDataDir)
+		return
+	}
+	require.Less(t, len(filepath.Join(deepDataDir, "daemon", "daemon.sock")), 104)
+	require.NotEqual(t, deepDataDir, globalconfig.MutagenDataDirectoryFor(deep+"2"))
 }

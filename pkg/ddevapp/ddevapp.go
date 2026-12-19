@@ -1755,9 +1755,19 @@ func (app *DdevApp) start(o StartOptions) error {
 
 	app.CreateUploadDirsIfNecessary()
 
+	// The checks below run Mutagen
+	err = DownloadMutagenIfNeededAndEnabled(app)
+	if err != nil {
+		return err
+	}
+
 	if app.IsMutagenEnabled() {
 		if globalconfig.DdevGlobalConfig.NoBindMounts {
 			util.Warning("Mutagen is enabled because `no_bind_mounts: true` is set.\n`ddev config global --no-bind-mounts=false` if you do not intend that.")
+		}
+		// Two daemons syncing one project can delete files on the host
+		if err = endOtherMutagenSync(app, "terminate"); err != nil {
+			return fmt.Errorf("unable to end the Mutagen sync that another global DDEV directory started for project %s: %v\nRun `ddev mutagen reset` and `ddev start` to sync again from the files on the host", app.Name, err)
 		}
 		err = app.GenerateMutagenYml()
 		if err != nil {
@@ -1794,8 +1804,9 @@ func (app *DdevApp) start(o StartOptions) error {
 			signature, _ := GetDefaultMutagenVolumeSignature(app)
 			util.Debug("Creating new docker volume '%s' with signature '%v'", GetMutagenVolumeName(app), signature)
 			_, err = dockerutil.CreateVolume(GetMutagenVolumeName(app), "local", nil, map[string]string{
-				mutagenSignatureLabelName:    signature,
-				"com.docker.compose.project": app.GetComposeProjectName(),
+				mutagenSignatureLabelName:     signature,
+				mutagenDataDirectoryLabelName: globalconfig.GetMutagenDataDirectory(),
+				"com.docker.compose.project":  app.GetComposeProjectName(),
 			})
 			if err != nil {
 				return fmt.Errorf("unable to create new Mutagen Docker volume %s: %v", GetMutagenVolumeName(app), err)
@@ -1853,11 +1864,6 @@ func (app *DdevApp) start(o StartOptions) error {
 
 	// The .ddev directory may still need to be populated, especially in tests
 	err = PopulateExamplesCommandsHomeadditions(app.Name)
-	if err != nil {
-		return err
-	}
-
-	err = DownloadMutagenIfNeededAndEnabled(app)
 	if err != nil {
 		return err
 	}
@@ -3923,6 +3929,9 @@ func (app *DdevApp) Stop(removeData bool, createSnapshot bool) error {
 	// Remove data/database/projectInfo/hosts entry if we need to.
 	if removeData {
 		if app.IsMutagenEnabled() {
+			if err = endOtherMutagenSync(app, "terminate"); err != nil {
+				util.Warning("Unable to terminate Mutagen session %s of another global DDEV directory: %v", MutagenSyncName(app.Name), err)
+			}
 			err = TerminateMutagenSync(app)
 			if err != nil {
 				util.Warning("Unable to terminate Mutagen session %s: %v", MutagenSyncName(app.Name), err)

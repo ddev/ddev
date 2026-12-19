@@ -131,6 +131,9 @@ func syncAndPauseMutagenSession(app *DdevApp) error {
 	if app.Name == "" {
 		return fmt.Errorf("no app.Name provided to SyncAndPauseMutagenSession")
 	}
+	if err := endOtherMutagenSync(app, "pause"); err != nil {
+		return err
+	}
 	syncName := MutagenSyncName(app.Name)
 
 	projStatus, _ := app.SiteStatus()
@@ -162,7 +165,13 @@ func syncAndPauseMutagenSession(app *DdevApp) error {
 // Docker because 'mutagen sync list' starts the Mutagen daemon, see
 // https://github.com/ddev/ddev/pull/5868
 func endLeftoverMutagenSession(app *DdevApp) error {
-	if app.IsMutagenEnabled() || !webContainerMountsMutagenVolume(app) || !MutagenSyncExists(app) {
+	if app.IsMutagenEnabled() || !webContainerMountsMutagenVolume(app) {
+		return nil
+	}
+	if err := endOtherMutagenSync(app, "terminate"); err != nil {
+		return err
+	}
+	if !MutagenSyncExists(app) {
 		return nil
 	}
 	util.Warning("Terminating Mutagen sync session '%s' because Mutagen is no longer enabled for this project", MutagenSyncName(app.Name))
@@ -687,7 +696,7 @@ func (app *DdevApp) mutagenSyncFlush() error {
 	}
 	syncName := MutagenSyncName(app.Name)
 	if !MutagenSyncExists(app) {
-		return fmt.Errorf("mutagen sync session '%s' does not exist", syncName)
+		return fmt.Errorf("mutagen sync session '%s' does not exist, please run `ddev restart`", syncName)
 	}
 	if status, shortResult, session, err := app.MutagenStatus(); err == nil {
 		util.Verbose("Mutagen sync %s status='%s', shortResult='%v', session='%v', err='%v'", syncName, status, shortResult, session, err)
@@ -742,8 +751,9 @@ func MutagenSyncExists(app *DdevApp) bool {
 // DownloadMutagen gets the Mutagen binary and related and puts it into
 // ~/.ddev/.bin
 func DownloadMutagen() error {
-	// Stop our existing daemon, assuming we have a binary
+	// Stop our existing daemons, assuming we have a binary
 	StopMutagenDaemon("")
+	StopMutagenDaemon(globalconfig.GetLegacyMutagenDataDirectory())
 	flavor := runtime.GOOS + "_" + runtime.GOARCH
 	globalMutagenDir := filepath.Dir(globalconfig.GetMutagenPath())
 	destFile := filepath.Join(globalMutagenDir, "mutagen.tgz")
@@ -787,7 +797,8 @@ func StopMutagenDaemon(mutagenDataDirectory string) {
 	if mutagenDataDirectory == "" {
 		mutagenDataDirectory = globalconfig.GetMutagenDataDirectory()
 	}
-	if fileutil.FileExists(globalconfig.GetMutagenPath()) {
+	// 'daemon stop' would create a missing data directory
+	if fileutil.FileExists(globalconfig.GetMutagenPath()) && fileutil.IsDirectory(mutagenDataDirectory) {
 		env := []string{"MUTAGEN_DATA_DIRECTORY=" + mutagenDataDirectory, "HOME=" + os.Getenv("HOME"), "PWD=" + os.Getenv("PWD")}
 		out, err := exec.RunHostCommandWithOptions(globalconfig.GetMutagenPath(), []exec.CmdOption{exec.WithEnv(env)}, "daemon", "stop")
 		if err != nil && !strings.Contains(out, "unable to connect to daemon") {
@@ -830,6 +841,7 @@ func DownloadMutagenIfNeeded() error {
 			return err
 		}
 	}
+	MigrateLegacyMutagenData()
 	return nil
 }
 
@@ -844,19 +856,24 @@ func MutagenReset(app *DdevApp) error {
 			return fmt.Errorf("failed to stop project %s: %v", app.Name, err)
 		}
 	}
-	err := dockerutil.RemoveVolume(GetMutagenVolumeName(app))
-	if err != nil {
-		util.Warning("Failed to remove Docker volume '%s': %v", GetMutagenVolumeName(app), err)
-		return err
-	}
-	util.Debug("Removed Docker volume %s", GetMutagenVolumeName(app))
+	// End the session first, so it can't sync an empty volume to the host.
 	// Without the IsMutagenEnabled() check, so a session left over from before a switch
 	// to performance_mode none ends too
+	err := endOtherMutagenSync(app, "terminate")
+	if err != nil {
+		return err
+	}
 	err = terminateMutagenSync(app)
 	if err != nil {
 		return err
 	}
 	util.Debug("Terminated Mutagen sync session %s", MutagenSyncName(app.Name))
+	err = dockerutil.RemoveVolume(GetMutagenVolumeName(app))
+	if err != nil {
+		util.Warning("Failed to remove Docker volume '%s': %v", GetMutagenVolumeName(app), err)
+		return err
+	}
+	util.Debug("Removed Docker volume %s", GetMutagenVolumeName(app))
 	return nil
 }
 

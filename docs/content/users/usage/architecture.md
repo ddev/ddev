@@ -127,6 +127,7 @@ ddev version | grep global-ddev-dir
     On Linux/WSL2, you can also move the directory to `$HOME/.config/ddev` without setting the variable:
 
     ```bash
+    ddev poweroff
     mv $HOME/.ddev $HOME/.config/ddev
     ```
 
@@ -167,6 +168,9 @@ Again, these files are mostly regenerated on every `ddev start` so it’s best t
 `.global.lock.info`
 : Which `ddev` command holds `.global.lock`, so another command waiting for it can say what it’s waiting for. See [Waiting for Another DDEV Process](troubleshooting.md#waiting-for-another-ddev-process).
 
+`.mutagen_data` directory
+: Sync data for [Mutagen](../install/performance.md#mutagen). Run `ddev poweroff` before you move or delete the global directory, because Mutagen keeps using it until then. If the global directory path is too long for the Mutagen daemon’s socket, the data goes to `ddev-mutagen/<hash>` in your user cache directory instead. Run `ddev mutagen version` to see the directory in use.
+
 `.router-compose-full.yaml`
 : The complete, generated docker-compose directive used for DDEV’s router.
 
@@ -188,8 +192,10 @@ Again, these files are mostly regenerated on every `ddev start` so it’s best t
 `.update`
 : An empty file whose purpose is mysterious and intriguing.
 
-!!!tip "`.ddev_mutagen_data_directory`"
-    DDEV uses a global `$HOME/.ddev_mutagen_data_directory` for storing [Mutagen](../install/performance.md#mutagen) sync data.
+!!!tip "`$HOME/.ddev_mutagen_data_directory`"
+    DDEV before v1.26.0 kept Mutagen sync data here. Newer versions move it to `.mutagen_data` in the global directory, unless you set `$DDEV_XDG_CONFIG_HOME`.
+
+    Before you go back to an older version, see [how to downgrade](./faq.md#how-can-i-install-a-specific-version-of-ddev).
 
 ## Container Architecture
 

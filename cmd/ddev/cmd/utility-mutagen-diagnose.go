@@ -7,6 +7,7 @@ import (
 
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/dockerutil"
+	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/output"
 	"github.com/ddev/ddev/pkg/util"
 	"github.com/ddev/ddev/pkg/version"
@@ -54,6 +55,7 @@ func registerUtilityMutagenDiagnoseCmd() {
 // Returns exit code: 0 if no issues, 1 if issues found
 func runMutagenDiagnose(showAll bool) int {
 	hasIssues := false
+	output.UserOut.Printf("Mutagen binary: %s\nMutagen data directory: %s\n", globalconfig.GetMutagenPath(), globalconfig.GetMutagenDataDirectory())
 
 	// Try to load app from current directory (optional)
 	app, _ := ddevapp.GetActiveApp("")

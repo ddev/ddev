@@ -9,6 +9,7 @@
 /.env.local
 /.global.lock
 /.global.lock.info
+/.mutagen_data
 /.remote-config
 /.router-compose.yaml
 /.router-compose-full.yaml
