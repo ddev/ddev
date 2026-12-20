@@ -384,7 +384,7 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
         Custom hostnames with a non-default [TLD](../configuration/config.md#project_tld) (non `ddev.site`) are managed via the Windows hosts file at `C:\Windows\System32\drivers\etc\hosts`, not within WSL2.
 
     ??? "What if my browser (especially Firefox) doesn’t trust `https` URLs?"
-        DDEV uses [mkcert](https://github.com/ddev/mkcert), its maintained fork of [FiloSottile/mkcert](https://github.com/FiloSottile/mkcert), to generate a local certificate authority (CA), and `mkcert -install` registers it with most browsers automatically. Firefox and some other browsers manage their own certificate stores and require a manual import.
+        DDEV uses [mkcert](https://github.com/ddev/mkcert), its maintained fork of [upstream mkcert](https://github.com/FiloSottile/mkcert), to generate a local certificate authority (CA), and `mkcert -install` registers it with most browsers automatically. Firefox and some other browsers manage their own certificate stores and require a manual import.
 
         To diagnose certificate trust issues, run `ddev utility tls-diagnose`.
 
