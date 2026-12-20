@@ -255,7 +255,7 @@ brews:
   # ddev brew will only be uploaded on non-prerelease
   skip_upload: auto
   dependencies:
-    - name: mkcert
+    - name: ddev/ddev/ddev-mkcert
 
   custom_block: |
     head do
@@ -315,7 +315,7 @@ brews:
   # ddev-edge brew will always be uploaded
   skip_upload: "false"
   dependencies:
-    - name: mkcert
+    - name: ddev/ddev/ddev-mkcert
   custom_block: |
     head do
       url "https://github.com/{{ .Env.REPOSITORY_OWNER }}/ddev.git", branch: "main"
@@ -519,7 +519,7 @@ aurs:
   depends:
   - docker
   - docker-buildx
-  - mkcert
+  - ddev-mkcert-bin
   optdepends:
   - 'bash-completion: subcommand completion support'
   - 'cloudflared: ddev share --provider=cloudflared'
@@ -566,7 +566,7 @@ aurs:
   depends:
   - docker
   - docker-buildx
-  - mkcert
+  - ddev-mkcert-bin
   optdepends:
   - 'bash-completion: subcommand completion support'
   - 'cloudflared: ddev share --provider=cloudflared'
