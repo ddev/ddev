@@ -365,9 +365,12 @@ RUN <<EOF
     set -eu -o pipefail
     gh_tag() { curl -fsSL --retry 2 -H 'Accept: application/json' "https://github.com/$1/releases/latest" | jq -er .tag_name; }
 
-    # Install mkcert
-    tag=$(gh_tag FiloSottile/mkcert)
-    curl --fail -sSL "https://github.com/FiloSottile/mkcert/releases/download/${tag}/mkcert-${tag}-linux-${TARGETARCH}" --output /usr/local/bin/mkcert
+    # Install mkcert from DDEV's fork of FiloSottile/mkcert, checked against
+    # the release's SHA256SUMS.
+    tag=$(gh_tag ddev/mkcert)
+    asset="mkcert-${tag}-linux-${TARGETARCH}"
+    curl --fail -sSL "https://github.com/ddev/mkcert/releases/download/${tag}/${asset}" --output /usr/local/bin/mkcert
+    curl --fail -sSL "https://github.com/ddev/mkcert/releases/download/${tag}/SHA256SUMS" | awk -v f="${asset}" '$2 == f { print $1 "  /usr/local/bin/mkcert"; found=1 } END { exit !found }' | sha256sum -c -
     chmod +x /usr/local/bin/mkcert
 
 EOF
