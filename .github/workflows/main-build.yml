@@ -164,11 +164,14 @@ jobs:
             done
             return 1
           }
+          # mkcert.exe isn't signed here: ddev/mkcert releases it already
+          # signed by the DDEV Foundation, and shipping it unchanged keeps it
+          # matching that release's SHA256SUMS and attestation. The next step
+          # still verifies its signature.
           for arch in amd64 arm64; do
             sign \
               "bin/windows_${arch}/ddev.exe" \
               "bin/windows_${arch}/ddev-hostname.exe" \
-              "bin/windows_${arch}/mkcert.exe" \
               "bin/windows_${arch}/ddev_gen_autocomplete.exe" \
               "bin/windows_${arch}/ddev-gui.exe"
           done
