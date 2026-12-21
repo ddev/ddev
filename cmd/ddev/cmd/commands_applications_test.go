@@ -459,6 +459,30 @@ func TestBundledMacOSLaunchUsesHostApp(t *testing.T) {
 	}
 }
 
+func TestBundledHeidiSQLLinuxOmitsEmptyArguments(t *testing.T) {
+	binDir := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "heidisql.log")
+	fakePath := writeFakeHostCommand(t, binDir, "heidisql", `for arg in "$@"; do printf '%s\0' "$arg"; done > "$HEIDISQL_LOG"`)
+
+	output := runBundledHostCommand(t, "heidisql", "linux", map[string]string{
+		"DDEV_PROJECT_STATUS": "running",
+		"DDEV_PROJECT":        "test",
+		"DDEV_DATABASE":       "mysql:8.0",
+		"DDEV_HOST_DB_PORT":   "3306",
+		"DDEV_HOST_APP":       fakePath,
+		"HEIDISQL_LOG":        logPath,
+	})
+	require.Empty(t, output)
+	require.Equal(t, []string{
+		"--nettype=0",
+		"--host=127.0.0.1",
+		"--port=3306",
+		"--user=root",
+		"--password=root",
+		"--description=ddev-test",
+	}, strings.Split(strings.TrimSuffix(readEventually(t, logPath), "\x00"), "\x00"))
+}
+
 func TestBundledDBeaverMacOSLaunchesBundleExecutable(t *testing.T) {
 	appPath := filepath.Join(t.TempDir(), "DBeaver.app")
 	executablePath := filepath.Join(appPath, "Contents", "MacOS", "dbeaver")
