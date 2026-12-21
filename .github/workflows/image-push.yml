@@ -129,9 +129,9 @@ jobs:
 
           # Everything under artifacts/ was written by a job that may have run
           # fork-authored content, so the tag and every repository name is
-          # validated before it reaches a `docker push`.
+          # validated, and the tag looked up in the registry, for every
+          # artifact before the first `docker push`.
           while IFS= read -r dir; do
-            arch="$(cat "$dir/arch.txt")"
             tag="$(cat "$dir/tag.txt")"
 
             if ! containers/validate-image-tag.sh "$tag"; then
@@ -148,13 +148,23 @@ jobs:
               # A well-formed tag can still name an image that is already
               # published, and `detect` only builds tags that aren't. The
               # non-fork path (image-build-push.yml's create-manifests)
-              # leaves an existing tag alone; this path has nothing to
-              # add to one, so it stops before the first `docker push`.
+              # re-points its aliases at an existing tag and moves on; here
+              # tag.txt came from the fork's build, so an existing tag is
+              # not assumed to hold the same image, and the job fails. A
+              # re-run after a partial push fails the same way until the
+              # tag is deleted on Docker Hub. This is a check, not a lock:
+              # a build of the same tag finishing between it and the
+              # manifest below is not caught.
               if tag_exists "$repo" "$tag"; then
-                echo "image-push: refusing to push - ${repo}:${tag} already exists in the registry, and an existing tag is never overwritten" >&2
+                echo "image-push: refusing to push - ${repo}:${tag} already exists in the registry, and an existing tag is not overwritten" >&2
                 exit 1
               fi
             done < "$dir/repos.txt"
+          done < <(find artifacts -name tag.txt -printf '%h\n' | sort)
+
+          while IFS= read -r dir; do
+            arch="$(cat "$dir/arch.txt")"
+            tag="$(cat "$dir/tag.txt")"
 
             docker load -i "$dir/image.tar"
 
@@ -188,10 +198,14 @@ jobs:
             done
             names=(-t "${repo}:${TAG}")
             alias_tag="${SANITIZED_BRANCH}-${TAG}"
-            if containers/validate-image-tag.sh "$alias_tag"; then
-              names+=(-t "${repo}:${alias_tag}")
-            else
+            # The alias embeds the tag, so it is new whenever the tag is;
+            # one left behind by a deleted tag is not moved either.
+            if ! containers/validate-image-tag.sh "$alias_tag"; then
               echo "Alias '${alias_tag}' rejected; publishing only ${TAG}" >&2
+            elif tag_exists "$repo" "$alias_tag"; then
+              echo "Alias '${alias_tag}' already exists; publishing only ${TAG}" >&2
+            else
+              names+=(-t "${repo}:${alias_tag}")
             fi
             read -r -a annotations <<< "$(containers/image-metadata.sh annotations "$TAG")"
             docker buildx imagetools create "${annotations[@]}" "${names[@]}" "${arch_tags[@]}"
