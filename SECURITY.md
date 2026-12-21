@@ -18,11 +18,14 @@ from trusted project configuration, and serving a site on a network interface
 the developer explicitly enabled are expected behaviors.
 
 Report vulnerabilities specific to an application running in DDEV or to a
-third-party add-on to that project's maintainers. For a vulnerability in a
-dependency shipped with DDEV, include the advisory ID if available, the
-affected component and version, and how the issue affects a DDEV user. For
-container findings, include the image tag. If you're unsure whether a finding
-is in scope, report it privately and describe the potential impact.
+third-party add-on or tool to its maintainers. If DDEV's own configuration or
+integration causes the security impact, report it privately to DDEV.
+
+For a vulnerability in a dependency shipped with DDEV, include the advisory ID
+if available, the affected component and version, and how the issue affects a
+DDEV user. For container findings, include the image tag. If you're unsure
+whether a finding is in scope, report it privately and describe the potential
+impact.
 
 ## Reporting a vulnerability
 
