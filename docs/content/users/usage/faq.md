@@ -193,7 +193,7 @@ You can use the [`ddev self-upgrade`](../usage/commands.md#self-upgrade) command
 ### How can I install a specific version of DDEV?
 
 !!!warning "Run `ddev poweroff` before you downgrade"
-    It stops everything the newer version started. If you already downgraded, restart your computer. Otherwise the newer version’s [Mutagen](../install/performance.md#mutagen) can keep syncing your projects, and deleted files can come back or new files can disappear.
+    It stops everything the newer version started. If you already downgraded, restart your computer. Otherwise [Mutagen](../install/performance.md#mutagen) from the newer version can keep syncing your projects, and deleted files can come back or new files can disappear.
 
 #### Debian, Ubuntu, or WSL2
 
