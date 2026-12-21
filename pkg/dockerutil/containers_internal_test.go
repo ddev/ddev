@@ -21,6 +21,21 @@ func TestCacheContainersOverlap(t *testing.T) {
 	require.Nil(t, cachedContainers.Load())
 }
 
+func TestEnsureCachedContainersReusesActive(t *testing.T) {
+	first := CacheContainers()
+	firstPtr := cachedContainers.Load()
+	require.NotNil(t, firstPtr)
+
+	second := EnsureCachedContainers()
+	require.Same(t, firstPtr, cachedContainers.Load(), "EnsureCachedContainers should reuse the active snapshot")
+
+	first()
+	require.Same(t, firstPtr, cachedContainers.Load(), "reused snapshot stays active until all callers release")
+
+	second()
+	require.Nil(t, cachedContainers.Load())
+}
+
 func TestGetContainerHealthStatus(t *testing.T) {
 	tests := []struct {
 		name       string

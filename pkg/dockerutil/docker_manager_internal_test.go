@@ -133,4 +133,59 @@ func TestFetchServerVersionAndInfo(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, int32(1), maxActive.Load())
 	})
+
+	t.Run("version error cancels stalled info request", func(t *testing.T) {
+		t.Setenv(client.EnvOverrideAPIVersion, "")
+		infoStarted := make(chan struct{})
+		infoCanceled := make(chan struct{})
+		releaseInfo := make(chan struct{})
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/_ping"):
+				w.Header().Set("API-Version", "1.52")
+				w.WriteHeader(http.StatusOK)
+			case strings.HasSuffix(r.URL.Path, "/version"):
+				select {
+				case <-infoStarted:
+				case <-time.After(2 * time.Second):
+				}
+				http.Error(w, "version boom", http.StatusInternalServerError)
+			case strings.HasSuffix(r.URL.Path, "/info"):
+				close(infoStarted)
+				select {
+				case <-r.Context().Done():
+					close(infoCanceled)
+				case <-releaseInfo:
+				}
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+		defer close(releaseInfo)
+
+		apiClient, err := client.New(client.WithHost(srv.URL), client.WithAPIVersionFromEnv())
+		require.NoError(t, err)
+		defer apiClient.Close()
+
+		done := make(chan error, 1)
+		go func() {
+			_, _, fetchErr := fetchServerVersionAndInfo(context.Background(), apiClient, srv.URL)
+			done <- fetchErr
+		}()
+
+		select {
+		case err = <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("fetchServerVersionAndInfo blocked on stalled /info after /version error")
+		}
+		require.ErrorContains(t, err, "version boom")
+
+		select {
+		case <-infoCanceled:
+		case <-time.After(2 * time.Second):
+			t.Fatal("expected /info request to be canceled after /version error")
+		}
+	})
 }

@@ -175,12 +175,27 @@ func CacheContainers() func() {
 	defer cacheUsersMu.Unlock()
 	cacheUsers++
 	cachedContainers.Store(&containers)
-	return func() {
-		cacheUsersMu.Lock()
-		defer cacheUsersMu.Unlock()
-		if cacheUsers--; cacheUsers == 0 {
-			cachedContainers.Store(nil)
-		}
+	return releaseCachedContainers
+}
+
+// EnsureCachedContainers reuses an active CacheContainers snapshot if one is
+// already held, or starts a new one otherwise.
+func EnsureCachedContainers() func() {
+	cacheUsersMu.Lock()
+	if cacheUsers > 0 {
+		cacheUsers++
+		cacheUsersMu.Unlock()
+		return releaseCachedContainers
+	}
+	cacheUsersMu.Unlock()
+	return CacheContainers()
+}
+
+func releaseCachedContainers() {
+	cacheUsersMu.Lock()
+	defer cacheUsersMu.Unlock()
+	if cacheUsers--; cacheUsers == 0 {
+		cachedContainers.Store(nil)
 	}
 }
 
@@ -396,7 +411,7 @@ func ContainerWait(waittime int, labels map[string]string) (string, error) {
 			desc := ""
 			c, err := FindContainerByLabels(labels)
 			if err == nil && c != nil {
-				health := GetContainerHealthStatus(c)
+				health, _ := GetContainerHealth(c)
 				if health != string(container.Healthy) {
 					name, suggestedCommand := getSuggestedCommandForContainerLog(c, waittime)
 					desc = desc + fmt.Sprintf(" %s:%s\n%s", name, health, suggestedCommand)
@@ -413,12 +428,7 @@ func ContainerWait(waittime int, labels map[string]string) (string, error) {
 			if len(c.Names) > 0 {
 				cName = strings.TrimPrefix(c.Names[0], "/")
 			}
-			health, logOutput := "", ""
-			if s, ok := containerHealthFromSummary(c); ok && (s == string(container.Starting) || s == string(container.StateExited)) {
-				health = s
-			} else {
-				health, logOutput = GetContainerHealth(c)
-			}
+			health, logOutput := GetContainerHealth(c)
 
 			// Status changes are routine (DDEV_VERBOSE); a stall is what DDEV_DEBUG should surface.
 			elapsed := time.Since(startTime).Round(time.Millisecond)
@@ -471,7 +481,7 @@ func ContainersWait(waittime int, labels map[string]string, filterServices ...st
 					if len(filterServices) > 0 && !slices.Contains(filterServices, c.Labels["com.docker.compose.service"]) {
 						continue
 					}
-					health := GetContainerHealthStatus(&c)
+					health, _ := GetContainerHealth(&c)
 					if health != string(container.Healthy) {
 						name, suggestedCommand := getSuggestedCommandForContainerLog(&c, waittime)
 						desc = desc + fmt.Sprintf(" %s:%s\n%s", name, health, suggestedCommand)
@@ -493,12 +503,7 @@ func ContainersWait(waittime int, labels map[string]string, filterServices ...st
 					continue
 				}
 				totalCount++
-				health, logOutput := "", ""
-				if s, ok := containerHealthFromSummary(&c); ok && s != string(container.Unhealthy) {
-					health = s
-				} else {
-					health, logOutput = GetContainerHealth(&c)
-				}
+				health, logOutput := GetContainerHealth(&c)
 
 				switch health {
 				case string(container.Healthy):

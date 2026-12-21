@@ -128,23 +128,26 @@ func fetchServerVersionAndInfo(ctx context.Context, apiClient client.APIClient, 
 		}
 	}
 
+	infoCtx, cancelInfo := context.WithCancel(ctx)
+	defer cancelInfo()
+
 	var (
-		wg         sync.WaitGroup
-		versionRes client.ServerVersionResult
-		versionErr error
-		infoRes    client.SystemInfoResult
-		infoErr    error
+		wg      sync.WaitGroup
+		infoRes client.SystemInfoResult
+		infoErr error
 	)
 	wg.Go(func() {
-		versionRes, versionErr = apiClient.ServerVersion(ctx, client.ServerVersionOptions{})
+		infoRes, infoErr = apiClient.Info(infoCtx, client.InfoOptions{})
 	})
-	wg.Go(func() {
-		infoRes, infoErr = apiClient.Info(ctx, client.InfoOptions{})
-	})
-	wg.Wait()
+
+	versionRes, versionErr := apiClient.ServerVersion(ctx, client.ServerVersionOptions{})
 	if versionErr != nil {
+		cancelInfo()
+		wg.Wait()
 		return client.ServerVersionResult{}, system.Info{}, versionErr
 	}
+
+	wg.Wait()
 	if infoErr != nil {
 		return client.ServerVersionResult{}, system.Info{}, infoErr
 	}
