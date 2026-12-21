@@ -129,13 +129,25 @@ jobs:
 
           # Everything under artifacts/ was written by a job that may have run
           # fork-authored content, so the tag and every repository name is
-          # validated, and the tag looked up in the registry, for every
-          # artifact before the first `docker push`.
+          # validated, and the tag looked up in the registry, before the
+          # first `docker push`.
           while IFS= read -r dir; do
             tag="$(cat "$dir/tag.txt")"
 
             if ! containers/validate-image-tag.sh "$tag"; then
               echo "image-push: refusing to push - invalid tag '$tag' from $dir" >&2
+              exit 1
+            fi
+
+            # The job handles one image, so its arch artifacts name one tag
+            # and one repository list; the manifest below is made from the
+            # first artifact's, so a later one that differs is refused
+            # rather than pushed under names that were never looked up.
+            if [ -z "$TAG" ]; then
+              TAG="$tag"
+              REPOS="$(cat "$dir/repos.txt")"
+            elif [ "$tag" != "$TAG" ] || [ "$(cat "$dir/repos.txt")" != "$REPOS" ]; then
+              echo "image-push: refusing to push - $dir names a tag or repositories that differ from the first artifact's" >&2
               exit 1
             fi
 
@@ -145,41 +157,38 @@ jobs:
                 echo "image-push: refusing to push - disallowed repository '$repo' from $dir" >&2
                 exit 1
               fi
-              # tag.txt came from the fork's build, so unlike the non-fork
-              # path an existing tag is not assumed to hold the same image:
-              # the job fails, on a re-run after a partial push too, until
-              # the tag is deleted on Docker Hub. `detect` builds a fork's
-              # tag only when it is missing ("Refuse a release marker on a
-              # fork" stops its one rebuild of an existing hash). A check,
-              # not a lock: a build of the same tag landing between it and
-              # the manifest below is not caught.
-              if tag_exists "$repo" "$tag"; then
-                echo "image-push: refusing to push - ${repo}:${tag} already exists in the registry, and an existing tag is not overwritten" >&2
-                exit 1
-              fi
             done < "$dir/repos.txt"
-          done < <(find artifacts -name tag.txt -printf '%h\n' | sort)
-
-          while IFS= read -r dir; do
-            arch="$(cat "$dir/arch.txt")"
-            tag="$(cat "$dir/tag.txt")"
-
-            docker load -i "$dir/image.tar"
-
-            while IFS= read -r repo; do
-              [ -z "$repo" ] && continue
-              docker push "${repo}:${tag}-${arch}"
-            done < "$dir/repos.txt"
-
-            TAG="$tag"
-            ARCHES="${ARCHES} ${arch}"
-            [ -n "$REPOS" ] || REPOS="$(cat "$dir/repos.txt")"
           done < <(find artifacts -name tag.txt -printf '%h\n' | sort)
 
           if [ -z "$TAG" ]; then
             echo "image-push: the matrix named an image with no artifact" >&2
             exit 1
           fi
+
+          # tag.txt came from the fork's build, so an existing tag is not
+          # assumed to hold the same image: the job fails (a re-run after a
+          # partial push too, until the tag is deleted on Docker Hub) rather
+          # than overwrite it. A check, not a lock.
+          while IFS= read -r repo; do
+            [ -z "$repo" ] && continue
+            if tag_exists "$repo" "$TAG"; then
+              echo "image-push: refusing to push - ${repo}:${TAG} already exists in the registry, and an existing tag is not overwritten" >&2
+              exit 1
+            fi
+          done <<< "$REPOS"
+
+          while IFS= read -r dir; do
+            arch="$(cat "$dir/arch.txt")"
+
+            docker load -i "$dir/image.tar"
+
+            while IFS= read -r repo; do
+              [ -z "$repo" ] && continue
+              docker push "${repo}:${TAG}-${arch}"
+            done < "$dir/repos.txt"
+
+            ARCHES="${ARCHES} ${arch}"
+          done < <(find artifacts -name tag.txt -printf '%h\n' | sort)
 
           # Docker Hub token for deleting the intermediary per-arch tags below,
           # same cleanup push-tagged-image.yml/push-tagged-dbimage.yml already do.
@@ -197,7 +206,9 @@ jobs:
             names=(-t "${repo}:${TAG}")
             alias_tag="${SANITIZED_BRANCH}-${TAG}"
             # The alias embeds the tag, so it is new whenever the tag is;
-            # one left behind by a deleted tag is not moved either.
+            # one left behind by a deleted tag is not moved either. Looked
+            # up after the per-arch pushes: a registry error here leaves
+            # only those tags behind, and a re-run pushes them again.
             if ! containers/validate-image-tag.sh "$alias_tag"; then
               echo "Alias '${alias_tag}' rejected; publishing only ${TAG}" >&2
             elif tag_exists "$repo" "$alias_tag"; then
