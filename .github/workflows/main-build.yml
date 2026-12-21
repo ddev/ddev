@@ -566,6 +566,10 @@ jobs:
           args: release --clean
         env:
           CGO_ENABLED: 0
+          # Without this, GoReleaser picks one of the tags on the commit, so
+          # v1.25.4 tagged on the commit of v1.25.4-rc1 would be released as
+          # v1.25.4-rc1.
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
 
       # goreleaser attached DDEV.app.zip to the release; the cask installs it
       # into /Applications and brings the ddev formula along.
