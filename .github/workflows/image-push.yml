@@ -168,12 +168,24 @@ jobs:
           # tag.txt came from the fork's build, so an existing tag is not
           # assumed to hold the same image: the job fails (a re-run after a
           # partial push too, until the tag is deleted on Docker Hub) rather
-          # than overwrite it. A check, not a lock.
+          # than overwrite it. A check, not a lock. The alias embeds the tag,
+          # so it is new whenever the tag is; one left behind by a deleted
+          # tag is not moved either, and only that repository goes without.
+          ALIAS_TAG="${SANITIZED_BRANCH}-${TAG}"
+          if ! containers/validate-image-tag.sh "$ALIAS_TAG"; then
+            echo "Alias '${ALIAS_TAG}' rejected; publishing only ${TAG}" >&2
+            ALIAS_TAG=""
+          fi
+          ALIAS_EXISTS=""
           while IFS= read -r repo; do
             [ -z "$repo" ] && continue
             if tag_exists "$repo" "$TAG"; then
               echo "image-push: refusing to push - ${repo}:${TAG} already exists in the registry, and an existing tag is not overwritten" >&2
               exit 1
+            fi
+            if [ -n "$ALIAS_TAG" ] && tag_exists "$repo" "$ALIAS_TAG"; then
+              echo "Alias '${ALIAS_TAG}' already exists in ${repo}; publishing only ${TAG} there" >&2
+              ALIAS_EXISTS="${ALIAS_EXISTS} ${repo}"
             fi
           done <<< "$REPOS"
 
@@ -204,18 +216,10 @@ jobs:
               arch_tags+=("${repo}:${TAG}-${arch}")
             done
             names=(-t "${repo}:${TAG}")
-            alias_tag="${SANITIZED_BRANCH}-${TAG}"
-            # The alias embeds the tag, so it is new whenever the tag is;
-            # one left behind by a deleted tag is not moved either. Looked
-            # up after the per-arch pushes: a registry error here leaves
-            # only those tags behind, and a re-run pushes them again.
-            if ! containers/validate-image-tag.sh "$alias_tag"; then
-              echo "Alias '${alias_tag}' rejected; publishing only ${TAG}" >&2
-            elif tag_exists "$repo" "$alias_tag"; then
-              echo "Alias '${alias_tag}' already exists; publishing only ${TAG}" >&2
-            else
-              names+=(-t "${repo}:${alias_tag}")
-            fi
+            case " ${ALIAS_EXISTS} " in
+              *" ${repo} "*) ;;
+              *) [ -z "$ALIAS_TAG" ] || names+=(-t "${repo}:${ALIAS_TAG}") ;;
+            esac
             read -r -a annotations <<< "$(containers/image-metadata.sh annotations "$TAG")"
             docker buildx imagetools create "${annotations[@]}" "${names[@]}" "${arch_tags[@]}"
             # See the same note in image-build-push.yml: a Docker manifest
