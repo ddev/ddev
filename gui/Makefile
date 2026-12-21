@@ -6,8 +6,9 @@ GOTMP ?= ../.gotmp
 GOOS ?= $(shell go env GOOS)
 GOARCH ?= $(shell go env GOARCH)
 OUT := $(GOTMP)/bin/$(GOOS)_$(GOARCH)
-# A tag build in GitHub Actions uses its tag, as in the root Makefile.
-VERSION ?= $(if $(filter tag,$(GITHUB_REF_TYPE)),$(GITHUB_REF_NAME),$(shell git describe --tags --always --dirty))
+# A release build uses its RELEASE_TAG and a tag build in GitHub Actions uses
+# its tag, as in the root Makefile.
+VERSION ?= $(or $(RELEASE_TAG),$(if $(filter tag,$(GITHUB_REF_TYPE)),$(GITHUB_REF_NAME),$(shell git describe --tags --always --dirty)))
 # macOS wants a bundle version of up to three numbers, such as 1.25.3 from
 # v1.25.3-12-gabcdef; DDEVVersion in Info.plist keeps the full version.
 BUNDLE_VERSION := $(or $(shell echo '$(VERSION)' | sed -nE 's/^v?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/p'),0.0.0)

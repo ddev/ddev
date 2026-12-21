@@ -59,10 +59,10 @@ DdevVersion ?= $(VERSION)
 
 # This version-strategy uses git tags to set the version string
 # VERSION can be overridden on make commandline: make VERSION=0.9.1 push
-# A tag build in GitHub Actions uses the tag that triggered it: with several
-# tags on one commit, such as v1.25.4-rc1 and v1.25.4, `git describe` can
-# pick the prerelease tag.
-VERSION := $(if $(filter tag,$(GITHUB_REF_TYPE)),$(GITHUB_REF_NAME),$(shell git describe --tags --always --dirty))
+# A release build uses its RELEASE_TAG and a tag build in GitHub Actions uses
+# the tag that triggered it: with several tags on one commit, such as
+# v1.25.4-rc1 and v1.25.4, `git describe` can pick the prerelease tag.
+VERSION := $(or $(RELEASE_TAG),$(if $(filter tag,$(GITHUB_REF_TYPE)),$(GITHUB_REF_NAME),$(shell git describe --tags --always --dirty)))
 
 # BuildSource ties an unreleased `ddev version` build back to where it came
 # from: a GitHub Actions run when the GITHUB_* variables Actions sets are
