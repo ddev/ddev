@@ -8,7 +8,8 @@ defaults:
 # image-push.yml that lives on the default branch - never the fork's copy,
 # and this workflow never checks out or executes the triggering PR's code.
 # It only loads the artifact "Image build" produced (an inert tarball plus
-# metadata) and pushes it, after re-validating the tag.
+# metadata) and pushes it, after re-validating the tag and checking that
+# nothing is already published under it.
 #
 # By the time an artifact exists to push, image-build-push.yml's `approve`
 # job has already required maintainer sign-off (or PR-author authorization)
@@ -108,6 +109,13 @@ jobs:
           ALIAS_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -eu -o pipefail
+          # A bare `if` would read exit 3 (the registry didn't answer) as
+          # "missing" - the same wrapper image-build-push.yml uses.
+          tag_exists() {
+            containers/registry-tag-exists.sh "$1" "$2" && return 0
+            [ $? -eq 1 ] || exit 1
+            return 1
+          }
           SANITIZED_BRANCH="$(echo "$ALIAS_BRANCH" | sed -E 's/[^A-Za-z0-9_.-]+/-/g')"
           # The revision is this workflow's own checkout (the default branch),
           # not the fork's, so record the commit the artifact was built from.
@@ -135,6 +143,15 @@ jobs:
               [ -z "$repo" ] && continue
               if ! containers/validate-image-repo.sh "$repo"; then
                 echo "image-push: refusing to push - disallowed repository '$repo' from $dir" >&2
+                exit 1
+              fi
+              # A well-formed tag can still name an image that is already
+              # published, and `detect` only builds tags that aren't. The
+              # non-fork path (image-build-push.yml's create-manifests)
+              # leaves an existing tag alone; this path has nothing to
+              # add to one, so it stops before the first `docker push`.
+              if tag_exists "$repo" "$tag"; then
+                echo "image-push: refusing to push - ${repo}:${tag} already exists in the registry, and an existing tag is never overwritten" >&2
                 exit 1
               fi
             done < "$dir/repos.txt"
