@@ -145,16 +145,14 @@ jobs:
                 echo "image-push: refusing to push - disallowed repository '$repo' from $dir" >&2
                 exit 1
               fi
-              # A well-formed tag can still name an image that is already
-              # published, and `detect` only builds tags that aren't. The
-              # non-fork path (image-build-push.yml's create-manifests)
-              # re-points its aliases at an existing tag and moves on; here
-              # tag.txt came from the fork's build, so an existing tag is
-              # not assumed to hold the same image, and the job fails. A
-              # re-run after a partial push fails the same way until the
-              # tag is deleted on Docker Hub. This is a check, not a lock:
-              # a build of the same tag finishing between it and the
-              # manifest below is not caught.
+              # tag.txt came from the fork's build, so unlike the non-fork
+              # path an existing tag is not assumed to hold the same image:
+              # the job fails, on a re-run after a partial push too, until
+              # the tag is deleted on Docker Hub. `detect` builds a fork's
+              # tag only when it is missing ("Refuse a release marker on a
+              # fork" stops its one rebuild of an existing hash). A check,
+              # not a lock: a build of the same tag landing between it and
+              # the manifest below is not caught.
               if tag_exists "$repo" "$tag"; then
                 echo "image-push: refusing to push - ${repo}:${tag} already exists in the registry, and an existing tag is not overwritten" >&2
                 exit 1
