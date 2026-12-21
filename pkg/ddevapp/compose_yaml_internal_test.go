@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,6 +94,55 @@ func TestFixupComposeYamlAssignsUnspecifiedHostPorts(t *testing.T) {
 	require.Equal(t, "23456", ports[2].Published)
 }
 
+// TestFixupComposeYamlHostPortsAvoidRouterPorts gives the router all but the
+// last 100 ports of DDEV's range, so a chosen port can only be one of those.
+func TestFixupComposeYamlHostPortsAvoidRouterPorts(t *testing.T) {
+	if !dockerutil.CanCheckHostPortsLocally() {
+		t.Skip("DDEV leaves host port choice to the engine here")
+	}
+	app, err := NewApp(t.TempDir(), true)
+	require.NoError(t, err)
+
+	firstAllowed := MaxHostPort - 99
+	var exposed []string
+	for port := MinHostPort; port < firstAllowed; port++ {
+		exposed = append(exposed, strconv.Itoa(port)+":8025")
+	}
+	half := len(exposed) / 2
+	httpExpose, httpsExpose := strings.Join(exposed[:half], ","), strings.Join(exposed[half:], ",")
+	require.NoError(t, os.MkdirAll(app.AppConfDir(), 0o755))
+	require.NoError(t, os.WriteFile(app.GetConfigPath(".env.web"), []byte("HTTPS_EXPOSE="+httpsExpose+"\n"), 0o644))
+
+	project := &composeTypes.Project{
+		Networks: composeTypes.Networks{},
+		Services: composeTypes.Services{
+			"db": {
+				Name:        "db",
+				Networks:    map[string]*composeTypes.ServiceNetworkConfig{},
+				Environment: composeTypes.MappingWithEquals{},
+				Ports:       []composeTypes.ServicePortConfig{{Target: 3306, Protocol: "tcp"}},
+			},
+			"web": {
+				Name:        "web",
+				Networks:    map[string]*composeTypes.ServiceNetworkConfig{},
+				Environment: composeTypes.MappingWithEquals{"HTTP_EXPOSE": &httpExpose},
+				Ports:       []composeTypes.ServicePortConfig{{Target: 80, Protocol: "tcp"}, {Target: 443, Protocol: "tcp"}},
+			},
+		},
+	}
+	project, err = fixupComposeYaml(project, app)
+	require.NoError(t, err)
+
+	for name, service := range project.Services {
+		for _, p := range service.Ports {
+			published, err := strconv.Atoi(p.Published)
+			require.NoError(t, err)
+			require.GreaterOrEqual(t, published, firstAllowed, "%s port %d got a router port", name, p.Target)
+			require.LessOrEqual(t, published, MaxHostPort)
+		}
+	}
+}
+
 // TestFixupComposeYamlDdevConfigVolume checks that with no_bind_mounts a bind
 // mount of the project .ddev directory becomes the ddev-config volume.
 func TestFixupComposeYamlDdevConfigVolume(t *testing.T) {
@@ -147,7 +197,7 @@ func TestFixupComposeYamlDdevConfigVolume(t *testing.T) {
 func TestExistingContainerHostPortStopped(t *testing.T) {
 	app, err := NewApp(t.TempDir(), true)
 	require.NoError(t, err)
-	a := newHostPortAllocator(app)
+	a := newHostPortAllocator(app, &composeTypes.Project{})
 	if !a.localPorts {
 		t.Skip("DDEV leaves host port choice to the engine here")
 	}
@@ -178,6 +228,10 @@ func TestExistingContainerHostPortStopped(t *testing.T) {
 
 	p := composeTypes.ServicePortConfig{Target: 80, Protocol: "tcp", HostIP: hostIP}
 	require.Equal(t, port, a.existingContainerHostPort("web", p))
+
+	a.routerPorts = map[string]bool{port: true}
+	require.Empty(t, a.existingContainerHostPort("web", p), "the router needs this port now")
+	a.routerPorts = nil
 
 	l, err := net.Listen("tcp", net.JoinHostPort(hostIP, port))
 	require.NoError(t, err)

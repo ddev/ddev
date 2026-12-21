@@ -85,6 +85,13 @@ ddev utility port-diagnose --allow-sudo
 
 The `--allow-sudo` flag is useful in scripts or when you know elevated detection will be needed and want to avoid the interactive prompt. When running non-interactively (CI, pipes) without `--allow-sudo`, sudo escalation is skipped.
 
+DDEV normally chooses ports from two separate ranges, so they don't conflict with each other:
+
+* 20000–29999 for ports that project containers publish on the host, such as [`host_db_port`](../configuration/config.md#host_db_port), when they aren't configured.
+* 30000–32000 for the router's substitute ports, such as `30001` in the message above.
+
+If you configure your own router ports, choose them outside both ranges.
+
 If port-diagnose doesn't resolve it, the methods below explain how to stop the competing application or configure DDEV to use different ports.
 
 If you do get messages like:
