@@ -75,7 +75,7 @@ NO_V_VERSION=$(shell echo $(VERSION) | awk -F"-" '{ OFS="-"; sub(/^./, "", $$1);
 GITHUB_ORG := ddev
 # DDEV's fork of FiloSottile/mkcert, compatible with it.
 MKCERT_REPO := ddev/mkcert
-MKCERT_VERSION := v1.4.7
+MKCERT_VERSION := $(shell sed -n 's/^ARG MKCERT_VERSION=//p' containers/ddev-webserver/Dockerfile)
 MKCERT_DOWNLOAD_URL := https://github.com/$(MKCERT_REPO)/releases/download/$(MKCERT_VERSION)
 
 BUILD_OS = $(shell go env GOHOSTOS)
