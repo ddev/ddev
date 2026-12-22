@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ddev/ddev/pkg/exec"
 	"github.com/ddev/ddev/pkg/util"
@@ -169,6 +170,32 @@ func TestRunInteractiveCommandWithCapture(t *testing.T) {
 		// Unlike RunInteractiveCommandWithOutput(), colors and carriage returns survive.
 		// stdout-only command: captured is "<stdout>\n<empty stderr>".
 		require.Equal(t, "\x1b[31mred\x1b[0m\rprogress\n", captured)
+	})
+
+	t.Run("returns when the command exits, not when its background children do", func(t *testing.T) {
+		restoreStdout := util.CaptureStdOut()
+		restoreStderr := captureStdErr()
+		start := time.Now()
+		captured, err := exec.RunInteractiveCommandWithCapture(bashPath, []string{"-c", `echo before-exit; sleep 10 &`})
+		elapsed := time.Since(start)
+		_ = restoreStdout()
+		_ = restoreStderr()
+		require.NoError(t, err)
+		require.Contains(t, captured, "before-exit")
+		require.Less(t, elapsed, 5*time.Second)
+	})
+
+	t.Run("reports a failure despite background children", func(t *testing.T) {
+		restoreStdout := util.CaptureStdOut()
+		restoreStderr := captureStdErr()
+		start := time.Now()
+		captured, err := exec.RunInteractiveCommandWithCapture(bashPath, []string{"-c", `sleep 10 & echo why-it-failed >&2; exit 3`})
+		elapsed := time.Since(start)
+		_ = restoreStdout()
+		_ = restoreStderr()
+		require.Error(t, err)
+		require.Contains(t, captured, "why-it-failed")
+		require.Less(t, elapsed, 5*time.Second)
 	})
 }
 

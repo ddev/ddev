@@ -148,6 +148,14 @@ hooks:
     - exec-host: "command to run"
 ```
 
+To leave a process running in the background, redirect its output. DDEV stops reading the hook's output once the hook command exits, so a background process is killed the next time it writes there. `nohup` alone doesn't help, because it only redirects output that goes to a terminal.
+
+```yaml
+hooks:
+  post-start:
+    - exec-host: "./watch.sh > watch.log 2>&1 &"
+```
+
 ### `composer`: Execute a Composer command in the web container
 
 Value: string providing the Composer command to run.
