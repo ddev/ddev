@@ -20,7 +20,7 @@ We are using GitHub Self-Hosted Agents for Windows and macOS testing. The build 
 8. Enable `gd`, `fileinfo`, and `curl` extensions in `/c/tools/php*/php.ini`.
 9. If a laptop, set the “lid closing” setting in settings to do nothing.
 10. Set the “Sleep after time” setting in settings to never.
-11. Install [`winaero tweaker`](https://winaero.com/request.php?1796) and “Enable user autologin checkbox”. Set up the machine to [automatically log in on boot](https://www.cnet.com/how-to/automatically-log-in-to-your-windows-10-pc/).  Then run `netplwiz`, provide the password for the main user, uncheck the “require a password to log in”.
+11. Run [Microsoft Sysinternals Autologon](https://learn.microsoft.com/en-us/sysinternals/downloads/autologon), enter the credentials for the main Windows user, and select **Enable** to log in automatically at startup.
 12. Add the path `C:\Program Files\git\bin` to the very front of the *system* environment variables. Otherwise Windows will try to use its own `bash.exe` or PowerShell.
 13. Install the GitHub self-hosted runner software using the “Add New” instructions on <https://github.com/organizations/ddev/settings/actions>. When it asks if you want it as a service: yes, you do.
 14. Run `.buildkite/sanetestbot.sh` to check your work.
