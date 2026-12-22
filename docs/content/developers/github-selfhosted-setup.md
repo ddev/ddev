@@ -30,16 +30,30 @@ We are using GitHub Self-Hosted Agents for Windows and macOS testing. The build 
 
 The `sign-macos` job in `main-build.yml` normally runs on a GitHub-hosted `macos-latest` runner. When GitHub has no hosted Mac for it, a release can move the job to a self-hosted runner labeled `macos-signer`, as [Release Management](release-management.md#environment-variables-required) describes.
 
-That runner receives the Developer ID certificate and the push secrets, so it must not share a user or a machine with code from forked pull requests. Buildkite macOS testbots run such code as `testbot`, which could read the runner's registration credentials or replace the `op`, `jq`, or `getopt` that the job runs. Use one of these:
+That runner receives the Developer ID certificate and the push secrets. A workflow changed in a forked pull request can also ask for the `macos-signer` label, and anything it leaves on the machine could read the secrets of a later signing job. So the runner is a macOS virtual machine that takes one job and is then deleted.
 
-* A Mac that runs nothing else.
-* A macOS virtual machine, for example with `tart`, on a testbot. The VM shares no user or files with `testbot`.
+Run the VM, for example with `tart`, on a Mac that runs nothing else, or on a testbot under its own macOS user. Don't use the `testbot` user: Buildkite runs code from forked pull requests as `testbot`, which could change the VM's disk image.
 
-On that Mac or VM:
+Set up the runner group once, at <https://github.com/organizations/ddev/settings/actions/runner-groups>:
 
-1. Install the tools by hand, because the job doesn't install anything on a self-hosted runner: `brew install 1password-cli gnu-getopt jq`, and Xcode or its command-line tools, which provide `codesign` and `notarytool`.
-2. Install the GitHub self-hosted runner software using the “Add New” instructions on <https://github.com/organizations/ddev/settings/actions>. Give it the extra label `macos-signer`, and install it as a service.
-3. Put the runner in its own runner group at <https://github.com/organizations/ddev/settings/actions/runner-groups>:
-    * **Repository access:** "Selected repositories", with only `ddev/ddev`. Also check "Allow public repositories", because a runner group serves only private repositories by default.
-    * **Workflow access:** "Selected workflows", with `ddev/ddev/.github/workflows/main-build.yml@refs/heads/main` and `ddev/ddev/.github/workflows/main-build.yml@refs/tags/*`. Releases build from tags, and an entry for `main` alone would keep them off the runner. GitHub's documentation doesn't say whether a ref can contain a wildcard, so check that a tag build reaches the runner before you rely on it.
-4. Test it with `gh workflow run main-build.yml -R ddev/ddev --ref main -f macos_runner=self-hosted`.
+1. Create a group named `macos-signer`.
+2. For **Repository access**, choose "Selected repositories", with only `ddev/ddev`. Also check "Allow public repositories", because a runner group serves only private repositories by default.
+3. If the page has a **Workflow access** setting, choose "Selected workflows", with `ddev/ddev/.github/workflows/main-build.yml@refs/heads/main` and an entry for the release tag, such as `ddev/ddev/.github/workflows/main-build.yml@refs/tags/v1.25.0`. GitHub documents this setting only for Enterprise Cloud. Its documentation also says to pin a workflow like this one to a branch, so check that a tag build reaches the runner before you rely on it.
+
+Prepare a base VM image once. Don't register a runner in it, so that the image holds no credentials:
+
+1. Install the tools by hand, because the job doesn't install anything on a self-hosted runner: `brew install 1password-cli gnu-getopt jq`, and Xcode or its command-line tools, which provide `codesign`, `notarytool`, and `stapler`.
+2. Download and unpack the GitHub self-hosted runner software, using the “Add New” instructions on <https://github.com/organizations/ddev/settings/actions>. Don't run its `config.sh` yet.
+
+For each signing job:
+
+1. Clone the base image and start the clone.
+2. In the clone, register the runner with the token from the “Add New” page, then start it. Don't install it as a service. `--ephemeral` makes GitHub remove the runner after one job:
+
+    ```bash
+    ./config.sh --url https://github.com/ddev --token <token> --runnergroup macos-signer --labels macos-signer --ephemeral
+    ./run.sh
+    ```
+
+3. Start the signing job, as [Release Management](release-management.md#environment-variables-required) describes. To test the runner, use `gh workflow run main-build.yml -R ddev/ddev --ref main -f macos_runner=self-hosted`.
+4. Delete the clone when `run.sh` exits, whichever job it ran. If that job wasn't the signing job, start again with a new clone.
