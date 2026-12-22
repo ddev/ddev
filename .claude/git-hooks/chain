@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Runs the repository's own hook named $1 with the remaining arguments and
+# stdin. SessionStart points core.hooksPath at this directory for every
+# repository Claude works in, which hides each repository's own hooks.
+# Usage: chain <hook-name> [args...]
+set -euo pipefail
+
+name=$1
+shift
+here=$(cd "$(dirname "$0")" && pwd -P)
+
+# --local skips the session's GIT_CONFIG_* setting, so this finds the
+# repository's own hooks path, as husky or lefthook set it.
+dir=$(git config --local --type=path --get core.hooksPath 2>/dev/null || true)
+if [[ -z $dir ]]; then
+  dir="$(git rev-parse --git-common-dir)/hooks"
+fi
+if [[ ! -d $dir ]] || [[ $(cd "$dir" && pwd -P) == "$here" ]]; then
+  exit 0
+fi
+if [[ -x $dir/$name ]]; then
+  exec "$dir/$name" "$@"
+fi

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Runs the repository's own pre-commit hook; see chain.
+exec "$(dirname "$0")/chain" pre-commit "$@"
