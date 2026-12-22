@@ -121,12 +121,13 @@ ddev composer create-project --prefer-dist --no-interaction --no-dev psr/log .
 		checkForComposerCreateAllowedPaths(app)
 
 		output.UserOut.Printf("Executing Composer command: %v\n", composerCmd)
+		composerEnv := ddevapp.GetComposerCreateProjectEnv()
 		stdout, stderr, err := app.Exec(&ddevapp.ExecOpts{
 			Service: "web",
 			RawCmd:  composerCmd,
 			Dir:     "/var/www/html",
 			Tty:     isatty.IsTerminal(os.Stdin.Fd()),
-			Env:     []string{"XDEBUG_MODE=off"},
+			Env:     composerEnv,
 		})
 
 		if err != nil {
@@ -181,8 +182,6 @@ ddev composer create-project --prefer-dist --no-interaction --no-dev psr/log .
 		if err != nil {
 			util.Failed("Failed to read composer.json: %v", err)
 		}
-
-		composerEnv := ddevapp.GetComposerCreateProjectEnv()
 
 		// runStep runs a Composer command with the options it accepts, then
 		// updates the DDEV settings that the next step may read.
