@@ -32,7 +32,7 @@ However, since this is a custom CA, web browsers display an ERR_CERT_AUTHORITY_I
 
 To eliminate this warning, you can install the custom root CA into your browser.
 
-For default browsers, this works automatically using the [mkcert](https://github.com/FiloSottile/mkcert) utility.
+For default browsers, this works automatically using the [mkcert](https://github.com/ddev/mkcert) utility.
 
 For custom browsers (such as Firefox Developer Edition, Vivaldi, etc.), manual steps may be required.
 
