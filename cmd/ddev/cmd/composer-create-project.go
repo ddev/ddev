@@ -20,8 +20,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var composerDirectoryArg = ""
-
 // ComposerCreateProjectCmd handles ddev composer create-project
 var ComposerCreateProjectCmd = &cobra.Command{
 	DisableFlagParsing: true,
@@ -179,162 +177,57 @@ ddev composer create-project --prefer-dist --no-interaction --no-dev psr/log .
 			util.Warning("Stdin is still open, so Composer scripts get no piped input. Close stdin after writing the answers.")
 		}
 
-		composerManifest, err := composer.NewManifest(filepath.Join(composerRoot, composerDirectoryArg, "composer.json"))
+		composerManifest, err := composer.NewManifest(filepath.Join(composerRoot, "composer.json"))
 		if err != nil {
 			util.Failed("Failed to read composer.json: %v", err)
 		}
-		var validRunScriptArgs []string
 
-		if !noScriptsPresent && composerManifest.HasPostRootPackageInstallScript() {
-			// Try to run post-root-package-install.
-			composerCmd = []string{
-				"composer",
-				"run-script",
-				"post-root-package-install",
-			}
+		composerEnv := ddevapp.GetComposerCreateProjectEnv()
 
-			for i, validCreateArg := range validCreateArgs {
-				if isValidComposerOption(app, "run-script", validCreateArg) {
-					validRunScriptArgs = append(validRunScriptArgs, validCreateArg)
-				} else if strings.HasPrefix(validCreateArg, "-") && i+1 < len(validCreateArgs) && !strings.HasPrefix(validCreateArgs[i+1], "-") {
-					// If this is an option with a value, add it.
-					if isValidComposerOption(app, "run-script", validCreateArg+" "+validCreateArgs[i+1]) {
-						validRunScriptArgs = append(validRunScriptArgs, validCreateArg, validCreateArgs[i+1])
-					}
-				}
-			}
-
-			composerCmd = append(composerCmd, validRunScriptArgs...)
-
+		// runStep runs a Composer command with the options it accepts, then
+		// updates the DDEV settings that the next step may read.
+		runStep := func(command ...string) {
+			composerCmd := append([]string{"composer"}, command...)
+			composerCmd = append(composerCmd, getValidComposerOptions(app, command[0], validCreateArgs)...)
 			output.UserOut.Printf("Executing Composer command: %v\n", composerCmd)
 
 			rawCmd, inputEnv := wrapWithPipedInput(inputData, containerInputFile, composerCmd)
-			stdout, stderr, err = app.Exec(&ddevapp.ExecOpts{
+			stdout, stderr, err := app.Exec(&ddevapp.ExecOpts{
 				Service: "web",
-				Dir:     getComposerRootInContainer(app),
+				Dir:     app.GetComposerRoot(true, false),
 				RawCmd:  rawCmd,
 				Tty:     isatty.IsTerminal(os.Stdin.Fd()),
-				Env:     append([]string{"XDEBUG_MODE=off"}, inputEnv...),
+				Env:     append(inputEnv, composerEnv...),
 			})
-
 			if len(stdout) > 0 {
 				output.UserOut.Println(stdout)
 			}
-
 			if len(stderr) > 0 {
 				output.UserErr.Println(stderr)
 			}
-
 			if err != nil {
-				util.Failed("Failed to run post-root-package-install: %v", err)
+				util.Failed("Failed to run %v: %v", composerCmd, err)
 			}
-
 			prepareAppForComposer(app)
 		}
 
-		// If --no-install was not provided by the user, call composer install
-		// now to finish the installation in the project root folder.
+		if !noScriptsPresent && composerManifest.HasPostRootPackageInstallScript() {
+			runStep("run-script", "post-root-package-install")
+		}
+
 		if !noInstallPresent {
-			composerCmd = []string{
-				"composer",
-				"install",
-			}
-
-			for i, validCreateArg := range validCreateArgs {
-				if isValidComposerOption(app, "install", validCreateArg) {
-					composerCmd = append(composerCmd, validCreateArg)
-				} else if strings.HasPrefix(validCreateArg, "-") && i+1 < len(validCreateArgs) && !strings.HasPrefix(validCreateArgs[i+1], "-") {
-					// If this is an option with a value, add it.
-					if isValidComposerOption(app, "install", validCreateArg+" "+validCreateArgs[i+1]) {
-						composerCmd = append(composerCmd, validCreateArg, validCreateArgs[i+1])
-					}
-				}
-			}
-
-			// Run install command.
-			output.UserOut.Printf("Executing Composer command: %v\n", composerCmd)
-
-			rawCmd, inputEnv := wrapWithPipedInput(inputData, containerInputFile, composerCmd)
-			stdout, stderr, err = app.Exec(&ddevapp.ExecOpts{
-				Service: "web",
-				RawCmd:  rawCmd,
-				Dir:     getComposerRootInContainer(app),
-				Tty:     isatty.IsTerminal(os.Stdin.Fd()),
-				// Disable security blocking to allow installing any packages,
-				// this is a new feature in Composer 2.9+
-				Env: append([]string{"XDEBUG_MODE=off", "COMPOSER_NO_BLOCKING=1", "COMPOSER_NO_SECURITY_BLOCKING=1"}, inputEnv...),
-			})
-
-			if len(stdout) > 0 {
-				output.UserOut.Println(stdout)
-			}
-
-			if len(stderr) > 0 {
-				output.UserErr.Println(stderr)
-			}
-
-			if err != nil {
-				util.Failed("Failed to install project: %v", err)
-			}
-
-			prepareAppForComposer(app)
+			runStep("install")
 		}
 
 		// Reload composer.json if it has changed in the meantime.
-		composerManifest, err = composer.NewManifest(filepath.Join(composerRoot, composerDirectoryArg, "composer.json"))
+		composerManifest, err = composer.NewManifest(filepath.Join(composerRoot, "composer.json"))
 		if err != nil {
 			util.Failed("Failed to read composer.json: %v", err)
 		}
 
 		if (!noScriptsPresent && composerManifest.HasPostCreateProjectCmdScript()) ||
 			(!noPluginsPresent && hasPostCreateProjectCmdEvent(app)) {
-			// Try to run post-create-project-cmd.
-			composerCmd = []string{
-				"composer",
-				"run-script",
-				"post-create-project-cmd",
-			}
-
-			// If the flags for "run-script" were already validated, don't validate them again.
-			if validRunScriptArgs == nil {
-				for i, validCreateArg := range validCreateArgs {
-					if isValidComposerOption(app, "run-script", validCreateArg) {
-						validRunScriptArgs = append(validRunScriptArgs, validCreateArg)
-					} else if strings.HasPrefix(validCreateArg, "-") && i+1 < len(validCreateArgs) && !strings.HasPrefix(validCreateArgs[i+1], "-") {
-						// If this is an option with a value, add it.
-						if isValidComposerOption(app, "run-script", validCreateArg+" "+validCreateArgs[i+1]) {
-							validRunScriptArgs = append(validRunScriptArgs, validCreateArg, validCreateArgs[i+1])
-						}
-					}
-				}
-			}
-
-			composerCmd = append(composerCmd, validRunScriptArgs...)
-
-			output.UserOut.Printf("Executing Composer command: %v\n", composerCmd)
-
-			rawCmd, inputEnv := wrapWithPipedInput(inputData, containerInputFile, composerCmd)
-			stdout, stderr, err = app.Exec(&ddevapp.ExecOpts{
-				Service: "web",
-				Dir:     getComposerRootInContainer(app),
-				RawCmd:  rawCmd,
-				Tty:     isatty.IsTerminal(os.Stdin.Fd()),
-				Env:     append([]string{"XDEBUG_MODE=off"}, inputEnv...),
-			})
-
-			if len(stdout) > 0 {
-				output.UserOut.Println(stdout)
-			}
-
-			if len(stderr) > 0 {
-				output.UserErr.Println(stderr)
-			}
-
-			if err != nil {
-				util.Failed("Failed to run post-create-project-cmd: %v", err)
-			}
-
-			prepareAppForComposer(app)
+			runStep("run-script", "post-create-project-cmd")
 		}
 
 		if len(inputData) > 0 {
@@ -356,7 +249,7 @@ ddev composer create-project --prefer-dist --no-interaction --no-dev psr/log .
 // checkForComposerCreateAllowedPaths ensures that the project does not contain any paths that are not allowed to be present in the composer create-project command
 func checkForComposerCreateAllowedPaths(app *ddevapp.DdevApp) {
 	appRoot := app.GetAbsAppRoot(false)
-	composerRoot := filepath.Join(app.GetComposerRoot(false, false), composerDirectoryArg)
+	composerRoot := app.GetComposerRoot(false, false)
 	skipDirs := []string{".claude", ".ddev", ".devcontainer", ".DS_Store", ".git", ".idea", ".tarballs", ".vscode"}
 	composerCreateAllowedPaths, _ := app.GetComposerCreateAllowedPaths()
 	err := filepath.Walk(composerRoot,
@@ -406,16 +299,15 @@ func appendAllArgsAtTheEnd(args []string, containerInstallPath string, app *ddev
 			if !strings.HasPrefix(absComposerDirectory, appRoot) {
 				util.Failed("Failed to create project: directory '%s' is outside the project root '%s'", absComposerDirectory, appRoot)
 			}
-			composerDirectoryArg = strings.TrimPrefix(absComposerDirectory, appRoot)
-			composerDirectoryArg = strings.TrimPrefix(composerDirectoryArg, "/")
+			subdirectory := strings.TrimPrefix(strings.TrimPrefix(absComposerDirectory, appRoot), "/")
 			// Don't allow to create a project in a subdirectory
-			if composerDirectoryArg != "" {
-				util.Warning("Installing the project in the '%s' subdirectory is unsupported.", composerDirectoryArg)
+			if subdirectory != "" {
+				util.Warning("Installing the project in the '%s' subdirectory is unsupported.", subdirectory)
 				util.Warning("Replace the subdirectory with a dot '.' and try again.")
 				util.Warning("Or use 'ddev ssh' to run 'composer create-project' in the web container.")
 				os.Exit(1)
 			}
-			composerArgs = append(composerArgs, path.Join(containerInstallPath, composerDirectoryArg))
+			composerArgs = append(composerArgs, containerInstallPath)
 		} else {
 			// Else add it without changes
 			composerArgs = append(composerArgs, arg)
@@ -425,7 +317,7 @@ func appendAllArgsAtTheEnd(args []string, containerInstallPath string, app *ddev
 	}
 	// If there was no directory argument, add one
 	if len(composerArgs) == 1 {
-		composerArgs = append(composerArgs, path.Join(containerInstallPath, composerDirectoryArg))
+		composerArgs = append(composerArgs, containerInstallPath)
 	}
 	// Filter out the empty arguments
 	var filteredArgs []string
@@ -479,6 +371,23 @@ func getListOfComposerOptionsThatCanHaveValues(app *ddevapp.DdevApp) []string {
 	return options
 }
 
+// getValidComposerOptions returns the options in args, with their values, that
+// are valid for a given command
+func getValidComposerOptions(app *ddevapp.DdevApp, command string, args []string) []string {
+	var options []string
+	for i, arg := range args {
+		if isValidComposerOption(app, command, arg) {
+			options = append(options, arg)
+		} else if strings.HasPrefix(arg, "-") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+			// If this is an option with a value, add it.
+			if isValidComposerOption(app, command, arg+" "+args[i+1]) {
+				options = append(options, arg, args[i+1])
+			}
+		}
+	}
+	return options
+}
+
 // isValidComposerOption checks if a Composer option is valid for a given command
 func isValidComposerOption(app *ddevapp.DdevApp, command string, option string) bool {
 	// All arguments are valid for "create-project" and not valid for other commands.
@@ -493,7 +402,7 @@ func isValidComposerOption(app *ddevapp.DdevApp, command string, option string) 
 	// the Composer root, which may not be in the container yet (see
 	// getListOfComposerOptionsThatCanHaveValues). The other commands need
 	// the Composer root, because --dry-run reads its composer.json.
-	dir := getComposerRootInContainer(app)
+	dir := app.GetComposerRoot(true, false)
 	if command == "create-project" {
 		dir = "/var/www/html"
 	}
@@ -528,7 +437,7 @@ func hasPostCreateProjectCmdEvent(app *ddevapp.DdevApp) bool {
 	userOutFunc := util.CaptureUserOut()
 	_, _, err := app.Exec(&ddevapp.ExecOpts{
 		Service: "web",
-		Dir:     getComposerRootInContainer(app),
+		Dir:     app.GetComposerRoot(true, false),
 		Cmd: `
 			composer run-script --list -vvv 2>&1 |
 			grep -i 'Loading plugin' |
@@ -550,11 +459,6 @@ func hasPostCreateProjectCmdEvent(app *ddevapp.DdevApp) bool {
 	})
 	_ = userOutFunc()
 	return err == nil
-}
-
-// getComposerRootInContainer returns the composer root in the container
-func getComposerRootInContainer(app *ddevapp.DdevApp) string {
-	return path.Join(app.GetComposerRoot(true, false), composerDirectoryArg)
 }
 
 // prepareAppForComposer creates docroot, if needed, and restarts the app.
