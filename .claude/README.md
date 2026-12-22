@@ -50,6 +50,10 @@ whatever command started the push. It allows non-fast-forward pushes, since
 every remote left is a fork; the deny rules turn away `--force`, `-f` and
 `+<refspec>` so that Claude uses `--force-with-lease`.
 
+The `git -C` and `git -c` rules match "push" as a word anywhere later in the
+command, so `git -C <dir> stash push` and a commit message with that word ask
+for approval too.
+
 A second SessionStart hook sets `core.hooksPath` to `.claude/git-hooks`
 through `GIT_CONFIG_*` variables, so it applies only to Claude's shells and
 leaves `.git/config` alone. It applies in every repository the session works
@@ -61,19 +65,6 @@ otherwise from `.git/hooks`. The deny rules on `--no-verify` and
 they are not a security boundary. They also block reading or setting
 `core.hooksPath` in other repositories.
 
-## Scope across repositories
-
-Settings, hooks and SessionStart variables from this file apply to the whole
-session, including other repositories the session clones or works in. Only
-`Edit(/...)` and `Write(/...)` patterns, rules' `paths:`, and hooks that
-check their `cwd` stay inside this checkout. Keep that in mind for anything
-meant only for DDEV itself:
-
-- `explain-go-build-deny.sh` blocks `go build` only when its `cwd` is in this
-  checkout, because a deny rule would block it in every repository.
-- PATH from `.envrc` and the `env` block apply everywhere, so in another
-  repository `ddev` is this checkout's build once `make` has run.
-
 The `ask` rule only helps if the person can judge the command. `AGENTS.md`
 therefore asks for one plain `git push <remote> <branch>` per approval, with
 remote setup and retries kept out of it. Before it, Claude names the
@@ -82,10 +73,27 @@ one-liner such as `git remote get-url rfay || git remote add …; git push …`
 hides what is about to happen, and so does a retry loop or a `bash -c`
 wrapper.
 
+## Scope across repositories
+
+Settings, hooks and SessionStart variables from this file apply to the whole
+session, including other repositories the session clones or works in. Only
+`Edit(/...)` and `Write(/...)` patterns, rules' `paths:`, and hooks that
+check their `cwd` stay inside this checkout. Keep that in mind for anything
+meant only for DDEV itself:
+
+- `explain-go-build-deny.sh` blocks `go build` only when it runs in this
+  checkout, because a deny rule would block it in every repository. The hook's
+  `cwd` is from before the command, so it also follows a leading
+  `cd <dir> &&`.
+- PATH from `.envrc` and the `env` block apply everywhere, so in another
+  repository `ddev` is this checkout's build once `make` has run.
+
 ## Permissions
 
 Every rule has a space before its `*`: `Bash(tr *)` matches only `tr`, while
-`Bash(tr*)` would also match `truncate`. Fetching is allowed per
+`Bash(tr*)` would also match `truncate`. In a rule with an earlier `*`, the
+final ` *` needs an argument, so `Bash(git -C * push *)` misses a bare
+`git -C <dir> push` and `Bash(git -C * push)` covers it. Fetching is allowed per
 `WebFetch(domain:...)` rather than by `curl` argument patterns, which a
 reordered flag or a URL in a variable defeats.
 

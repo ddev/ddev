@@ -10,16 +10,32 @@
 input=$(cat)
 command=$(jq -r '.tool_input.command // empty' <<<"$input" 2>/dev/null) || exit 0
 cwd=$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null) || exit 0
-# `go build` at the start of the command, of a subcommand, or of a quoted
-# `bash -c` script, after optional VAR=value assignments.
-start='(^|[;&|({"'"'"']|\$\()[[:space:]]*'
+# `go build` at the start of the command or of a subcommand, after optional
+# VAR=value assignments.
+start='(^|[;&|({]|\$\()[[:space:]]*'
 assignments='([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
 if ! grep -Eq "${start}${assignments}go[[:space:]]+build([[:space:]]|$)" <<<"$command"; then
   exit 0
 fi
-# Only block when the command runs in this checkout.
-project=$(realpath -m "${CLAUDE_PROJECT_DIR:-.}")
-here=$(realpath -m "${cwd:-.}")
+# Only block when the command runs in this checkout. macOS realpath has no -m,
+# so resolve paths with cd.
+project=$(cd "${CLAUDE_PROJECT_DIR:-.}" && pwd -P) || exit 0
+cd "${cwd:-.}" || exit 0
+# cwd is from before the command runs, so follow a leading `cd <dir> &&`.
+# A directory that can't be resolved leaves cwd in charge.
+cd_re='^[[:space:]]*cd[[:space:]]+([^;&|[:cntrl:]]*[^;&|[:space:]])[[:space:]]*(&&|;|'$'\n'')'
+if [[ $command =~ $cd_re ]]; then
+  dir=${BASH_REMATCH[1]}
+  case "$dir" in
+  \"*\" | \'*\') dir=${dir:1:${#dir}-2} ;;
+  esac
+  case "$dir" in
+  \~ | \~/*) dir=$HOME${dir:1} ;;
+  "\$HOME" | "\$HOME/"*) dir=$HOME${dir:5} ;;
+  esac
+  cd "$dir" >/dev/null 2>&1 || true
+fi
+here=$(pwd -P)
 case "$here/" in
 "$project"/*) ;;
 *) exit 0 ;;

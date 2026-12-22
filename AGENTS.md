@@ -39,8 +39,8 @@ rules below by hand. With it:
   plain `--force`, `-f`, and `+<refspec>` are denied, so use
   `--force-with-lease`.
 - Settings, hooks, and the PATH below apply to every repository the session
-  works in, not only this checkout. The `pre-push` hook passes each
-  repository's own git hooks through, so they still run.
+  works in, not only this checkout. Each repository's own git hooks still
+  run, through `.claude/git-hooks/chain`.
 - Common forms of `docker push` and clearing `GOTEST_SHORT` are denied; the
   rules below still apply to any other form.
 - A hook blocks `go build` run in this checkout, with a message that says to

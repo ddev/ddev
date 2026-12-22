@@ -34,4 +34,5 @@ while read -r local_ref local_sha remote_ref _; do
 done <<<"$input"
 
 # core.hooksPath hides the repository's own hooks, so run its pre-push too.
-printf '%s\n' "$input" | "$(dirname "$0")/chain" pre-push "$@"
+# A pipe would fail with SIGPIPE when nothing reads a long ref list.
+"$(dirname "$0")/chain" pre-push "$@" <<<"$input"

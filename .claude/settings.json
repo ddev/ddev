@@ -51,7 +51,9 @@
     ],
     "ask": [
       "Bash(git push *)",
+      "Bash(git -C * push)",
       "Bash(git -C * push *)",
+      "Bash(git -c * push)",
       "Bash(git -c * push *)"
     ],
     "deny": [
@@ -64,9 +66,11 @@
       "Bash(git push * -f *)",
       "Bash(git push * +*)",
       "Bash(git -C * push *--no-verify*)",
+      "Bash(git -C * push --force)",
       "Bash(git -C * push --force *)",
       "Bash(git -C * push * --force)",
       "Bash(git -C * push * --force *)",
+      "Bash(git -C * push -f)",
       "Bash(git -C * push -f *)",
       "Bash(git -C * push * -f)",
       "Bash(git -C * push * -f *)",
