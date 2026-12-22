@@ -67,3 +67,15 @@ func getComposerEnv() []string {
 	// Prevent Composer from debugging when Xdebug is enabled
 	return append([]string{"XDEBUG_MODE=off"}, util.HostEnv(composerEnvVars...)...)
 }
+
+// GetComposerCreateProjectEnv is getComposerEnv with blocking off by default,
+// because older releases can have every version blocked. A host value wins.
+func GetComposerCreateProjectEnv() []string {
+	env := getComposerEnv()
+	if len(util.HostEnv(composerEnvVars...)) == 0 {
+		for _, name := range composerEnvVars {
+			env = append(env, name+"=1")
+		}
+	}
+	return env
+}
