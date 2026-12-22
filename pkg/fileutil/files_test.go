@@ -169,6 +169,20 @@ func TestListFilesInDirNoSubdirsFullPath(t *testing.T) {
 	require.Contains(t, fileList[1], "two.txt")
 }
 
+// TestShortHomeJoin checks that only paths at or below the home directory
+// are shortened, not sibling paths sharing its name as a prefix.
+func TestShortHomeJoin(t *testing.T) {
+	home := t.TempDir()
+	testcommon.SetTestHome(t, home)
+
+	require.Equal(t, "~", fileutil.ShortHomeJoin(home))
+	require.Equal(t, "~/project", fileutil.ShortHomeJoin(home, "project"))
+
+	sibling := home + "2"
+	require.Equal(t, filepath.ToSlash(sibling), fileutil.ShortHomeJoin(sibling))
+	require.Equal(t, filepath.ToSlash(filepath.Join(sibling, "project")), fileutil.ShortHomeJoin(sibling, "project"))
+}
+
 // TestReplaceStringInFile tests the ReplaceStringInFile utility function.
 func TestReplaceStringInFile(t *testing.T) {
 	assert := asrt.New(t)

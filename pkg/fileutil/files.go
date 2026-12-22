@@ -717,10 +717,17 @@ func ShortHomeJoin(path ...string) string {
 	if err != nil {
 		util.Failed("Could not get home directory for current user. Is it set? err=%v", err)
 	}
-	homeSlash := filepath.ToSlash(home)
+	homeSlash := filepath.ToSlash(filepath.Clean(home))
 	joined := filepath.ToSlash(filepath.Join(path...))
-	if strings.HasPrefix(joined, homeSlash) {
-		return "~" + joined[len(homeSlash):]
+	if joined == homeSlash {
+		return "~"
+	}
+	prefix := homeSlash
+	if !strings.HasSuffix(prefix, "/") {
+		prefix += "/"
+	}
+	if strings.HasPrefix(joined, prefix) {
+		return "~" + joined[len(strings.TrimSuffix(prefix, "/")):]
 	}
 	return joined
 }
