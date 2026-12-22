@@ -104,6 +104,10 @@ func githubChecks() ([]githubCheck, error) {
 	if err != nil {
 		return nil, err
 	}
+	mkcert, err := repoMatch("containers/ddev-webserver/Dockerfile", `(?m)^ARG MKCERT_VERSION=v([0-9.]+)$`)
+	if err != nil {
+		return nil, err
+	}
 	return []githubCheck{
 		{repo: "socktainer/socktainer", name: "socktainer", baseline: versionconstants.SocktainerMinVersion, depth: 3,
 			where: "`SocktainerMinVersion` in `pkg/versionconstants/versionconstants.go`"},
@@ -113,6 +117,9 @@ func githubChecks() ([]githubCheck, error) {
 			where: "`RequiredMutagenVersion` in `pkg/versionconstants/versionconstants.go`"},
 		{repo: "perftools/xhgui", name: "XHGui", baseline: xhgui, depth: 2,
 			where: "`containers/ddev-xhgui/Dockerfile`"},
+		{repo: "ddev/mkcert", name: "mkcert", baseline: mkcert, depth: 3,
+			where: "`MKCERT_VERSION` in `containers/ddev-webserver/Dockerfile`, which the `Makefile` reads, " +
+				"and the test machine setup in `.github/workflows/wsl2-setup.sh` and `.ci-scripts/linux_arm64_setup.sh`"},
 	}, nil
 }
 

@@ -359,18 +359,16 @@ RUN for v in /usr/sbin/php-fpm[0-9]*; do \
       update-alternatives --install /usr/sbin/php-fpm php-fpm "$v" "$prio"; \
     done
 
-# github.com/OWNER/REPO/releases/latest, unlike api.github.com, is not subject
-# to the API's limit of 60 unauthenticated requests an hour, which CI runners hit.
+# The Makefile and cmd/upstream-check read the mkcert version from this line.
+ARG MKCERT_VERSION=v1.4.7
 RUN <<EOF
     set -eu -o pipefail
-    gh_tag() { curl -fsSL --retry 2 -H 'Accept: application/json' "https://github.com/$1/releases/latest" | jq -er .tag_name; }
 
     # Install mkcert from DDEV's fork of FiloSottile/mkcert, checked against
     # the release's SHA256SUMS.
-    tag=$(gh_tag ddev/mkcert)
-    asset="mkcert-${tag}-linux-${TARGETARCH}"
-    curl --fail -sSL "https://github.com/ddev/mkcert/releases/download/${tag}/${asset}" --output /usr/local/bin/mkcert
-    curl --fail -sSL "https://github.com/ddev/mkcert/releases/download/${tag}/SHA256SUMS" | awk -v f="${asset}" '$2 == f { print $1 "  /usr/local/bin/mkcert"; found=1 } END { exit !found }' | sha256sum -c -
+    asset="mkcert-${MKCERT_VERSION}-linux-${TARGETARCH}"
+    curl --fail -sSL "https://github.com/ddev/mkcert/releases/download/${MKCERT_VERSION}/${asset}" --output /usr/local/bin/mkcert
+    curl --fail -sSL "https://github.com/ddev/mkcert/releases/download/${MKCERT_VERSION}/SHA256SUMS" | awk -v f="${asset}" '$2 == f { print $1 "  /usr/local/bin/mkcert"; found=1 } END { exit !found }' | sha256sum -c -
     chmod +x /usr/local/bin/mkcert
 
 EOF
@@ -413,6 +411,8 @@ RUN mkdir -p /home/blackfire && chown blackfire:blackfire /home/blackfire && use
 COPY ddev-webserver-dev-base-files /
 RUN phpdismod blackfire xdebug xhprof
 
+# github.com/OWNER/REPO/releases/latest, unlike api.github.com, is not subject
+# to the API's limit of 60 unauthenticated requests an hour, which CI runners hit.
 RUN <<EOF
     set -eu -o pipefail
     gh_tag() { curl -fsSL --retry 2 -H 'Accept: application/json' "https://github.com/$1/releases/latest" | jq -er .tag_name; }
