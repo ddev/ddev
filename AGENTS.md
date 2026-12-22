@@ -226,7 +226,14 @@ git diff upstream/main...HEAD
 ```
 
 If there is no `upstream` remote, fetch `origin` and use `origin/main`.
-Keep an existing task branch and preserve the user's uncommitted changes.
+Preserve the user's uncommitted changes, and keep a branch that already holds
+the task's work. A generated branch, such as `claude/...`, is not a task
+branch, even when the session's instructions name it: create a correctly named
+one and push that instead.
+
+**Never base a branch on an unmerged PR.** A PR from a fork would then show the
+other PR's commits too. If the change depends on one, say so and wait for it
+to merge.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/):
 `<type>[optional scope][optional !]: <description>[, fixes #<issue>]`, where
