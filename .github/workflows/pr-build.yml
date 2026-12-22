@@ -49,8 +49,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '>=1.23'
-          check-latest: true
+          go-version-file: go.mod
           cache-dependency-path: |
             go.sum
             gui/go.sum
@@ -143,8 +142,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '>=1.23'
-          check-latest: true
+          go-version-file: go.mod
           cache-dependency-path: gui/go.sum
 
       - name: Build the universal DDEV.app
@@ -207,8 +205,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '>=1.23'
-          check-latest: true
+          go-version-file: go.mod
           cache-dependency-path: gui/go.sum
 
       - name: Install GTK 4 and WebKitGTK
@@ -263,8 +260,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '>=1.23'
-          check-latest: true
+          go-version-file: go.mod
           cache-dependency-path: gui/go.sum
 
       - uses: actions/download-artifact@v8

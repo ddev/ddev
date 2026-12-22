@@ -70,7 +70,7 @@ VERSION := $(if $(filter tag,$(GITHUB_REF_TYPE)),$(GITHUB_REF_NAME),$(shell git 
 # as a standalone script rather than inline shell: $(shell ...) balances every
 # parenthesis in its argument, including literal ones meant for the shell, so
 # anything more than a one-liner belongs in its own file.
-BuildSource := $(shell ./scripts/build-source.sh)
+BuildSource := $(shell ./scripts/build-source.sh "$(VERSION)")
 # Some things insist on having the version without the leading 'v', so provide a
 # $(NO_V_VERSION) without it.
 # no_v_version removes the front v, for Chocolatey mostly
@@ -161,7 +161,7 @@ $(TARGETS): FORCE
 	export GOOS="$${TARGET%_*}" GOARCH="$${TARGET#*_}" GOPATH="$(PWD)/$(GOTMP)" GOCACHE="$(PWD)/$(GOTMP)/.cache"; \
 	mkdir -p $(GOTMP)/{.cache,pkg,src,bin/$$TARGET}; \
 	chmod 777 $(GOTMP)/{.cache,pkg,src,bin/$$TARGET}; \
-	go build -o $(GOTMP)/bin/$$TARGET -installsuffix static $$BUILDARGS -ldflags " $(LDFLAGS) " $(SRC_AND_UNDER)
+	go build -trimpath -o $(GOTMP)/bin/$$TARGET -installsuffix static $$BUILDARGS -ldflags " $(LDFLAGS) " $(SRC_AND_UNDER)
 	$(shell if [ -d $(GOTMP) ]; then chmod -R u+w $(GOTMP); fi)
 	@echo $(VERSION) >VERSION.txt
 
