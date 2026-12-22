@@ -621,6 +621,150 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
 !!!tip "Installing Craft"
     Read more about installing Craft in the [official documentation](https://craftcms.com/docs).
 
+## Django (Python, Generic)
+
+[Django](https://www.djangoproject.com/) is a popular Python web framework. This quickstart follows Django's [tutorial](https://docs.djangoproject.com/en/stable/intro/tutorial01/): it installs Django into the web image, as described in [Python Packages from `requirements.txt`](./extend/customizing-images.md#python-packages-from-requirementstxt), and runs the Django development server with an SQLite database.
+
+Create the project directory and configure DDEV:
+
+```bash
+mkdir -p my-django-site && cd my-django-site
+ddev config --project-type=generic --webserver-type=generic \
+    --webimage-extra-packages=python3-venv \
+    --web-environment-add=DJANGO_SETTINGS_MODULE=mysite.settings \
+    --omit-containers=db
+```
+
+Add a `requirements.txt` that installs Django, and the DDEV configuration:
+
+```bash
+echo django > requirements.txt
+cat <<'EOF' > .ddev/docker-compose.django.yaml
+services:
+  web:
+    build:
+      additional_contexts:
+        project: ${DDEV_APPROOT}
+EOF
+cat <<'EOF' > .ddev/web-build/Dockerfile.django
+COPY --from=project --chmod=644 requirements.txt /tmp/requirements.txt
+RUN install -d -o "$username" /opt/django \
+    && runuser -u "$username" -- python3 -m venv /opt/django \
+    && runuser -u "$username" -- /opt/django/bin/pip install --no-cache-dir -r /tmp/requirements.txt \
+    && echo 'export PATH="/opt/django/bin:$PATH"' > /etc/bashrc/django.bashrc
+EOF
+cat <<'EOF' > .ddev/config.django.yaml
+web_extra_daemons:
+    - name: "django"
+      command: "python manage.py runserver 0.0.0.0:8000"
+      directory: /var/www/html
+web_extra_exposed_ports:
+    - name: "django"
+      container_port: 8000
+      http_port: 80
+      https_port: 443
+EOF
+```
+
+Start DDEV (this may take a minute):
+
+```bash
+ddev start
+```
+
+Create the Django project:
+
+```bash
+ddev exec django-admin startproject mysite .
+```
+
+Add Django settings that accept the project's hostnames and detect HTTPS behind the [Traefik](./extend/traefik-router.md) router:
+
+```bash
+cat <<'EOF' >> mysite/settings.py
+
+# DDEV: accept the project's hostnames, and detect HTTPS behind the Traefik router
+import os
+ALLOWED_HOSTS = os.environ["DDEV_HOSTNAME"].split(",")
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+EOF
+```
+
+Run database migrations and create a superuser:
+
+```bash
+ddev exec python manage.py migrate --noinput
+ddev exec "DJANGO_SUPERUSER_PASSWORD=admin python manage.py createsuperuser --username=admin --email=admin@example.com --noinput"
+```
+
+Restart DDEV to start the server:
+
+```bash
+ddev restart
+```
+
+Launch the Django admin interface (login with `admin` and `admin`):
+
+```bash
+ddev launch /admin
+```
+
+??? tip "Prefer to run as a script?"
+    To run the whole setup as a script, examine and run this script:
+
+    ```bash
+    cat > setup-django.sh << 'EOF'
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p my-django-site && cd my-django-site
+    ddev config --project-type=generic --webserver-type=generic \
+        --webimage-extra-packages=python3-venv \
+        --web-environment-add=DJANGO_SETTINGS_MODULE=mysite.settings \
+        --omit-containers=db
+    echo django > requirements.txt
+    cat <<'INNEREOF' > .ddev/docker-compose.django.yaml
+    services:
+      web:
+        build:
+          additional_contexts:
+            project: ${DDEV_APPROOT}
+    INNEREOF
+    cat <<'INNEREOF' > .ddev/web-build/Dockerfile.django
+    COPY --from=project --chmod=644 requirements.txt /tmp/requirements.txt
+    RUN install -d -o "$username" /opt/django \
+        && runuser -u "$username" -- python3 -m venv /opt/django \
+        && runuser -u "$username" -- /opt/django/bin/pip install --no-cache-dir -r /tmp/requirements.txt \
+        && echo 'export PATH="/opt/django/bin:$PATH"' > /etc/bashrc/django.bashrc
+    INNEREOF
+    cat <<'INNEREOF' > .ddev/config.django.yaml
+    web_extra_daemons:
+        - name: "django"
+          command: "python manage.py runserver 0.0.0.0:8000"
+          directory: /var/www/html
+    web_extra_exposed_ports:
+        - name: "django"
+          container_port: 8000
+          http_port: 80
+          https_port: 443
+    INNEREOF
+    ddev start -y
+    ddev exec django-admin startproject mysite .
+    cat <<'INNEREOF' >> mysite/settings.py
+
+    # DDEV: accept the project's hostnames, and detect HTTPS behind the Traefik router
+    import os
+    ALLOWED_HOSTS = os.environ["DDEV_HOSTNAME"].split(",")
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    INNEREOF
+    ddev exec python manage.py migrate --noinput
+    ddev exec "DJANGO_SUPERUSER_PASSWORD=admin python manage.py createsuperuser --username=admin --email=admin@example.com --noinput"
+    ddev restart
+    ddev launch /admin
+    EOF
+    chmod +x setup-django.sh
+    ./setup-django.sh
+    ```
+
 ## Drupal
 
 === "Drupal 12"
@@ -989,7 +1133,7 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
 The [`webserver_type: generic`](./configuration/config.md#webserver_type) allows you to define your own web server process(es) and exposed ports for projects that don't use the standard `nginx-fpm` or `apache-fpm` configurations.
 
 !!!tip "Looking for more advanced generic web server examples?"
-    Check out the [Laravel Go](#laravel-go-generic), [Laravel Rust](#laravel-rust-generic), [Node.js](#nodejs) and [Wagtail](#wagtail-python-generic) examples below.
+    Check out the [Django](#django-python-generic), [Laravel Go](#laravel-go-generic), [Laravel Rust](#laravel-rust-generic), [Node.js](#nodejs) and [Wagtail](#wagtail-python-generic) examples on this page.
 
     See also the [ddev-frankenphp](https://github.com/ddev/ddev-frankenphp) add-on, which uses the `generic` webserver under the hood.
 
