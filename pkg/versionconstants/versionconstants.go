@@ -70,10 +70,10 @@ func DocsURL(page string) string {
 var WebImg = "ddev/ddev-webserver"
 
 // WebTag defines the default web image tag
-var WebTag = "9d4907f0ad" // 20261222_rfay_pin_mkcert-9d4907f0ad
+var WebTag = "d9523c5f62" // 20261219_rfay_webserver_layers-d9523c5f62
 
 // WebTagBranch is the branch WebTag's content was built from.
-var WebTagBranch = "20261222_rfay_pin_mkcert"
+var WebTagBranch = "20261219_rfay_webserver_layers"
 
 // DBImg defines the default db image used for applications.
 var DBImg = "ddev/ddev-dbserver"

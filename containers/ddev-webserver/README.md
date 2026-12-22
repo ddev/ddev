@@ -31,6 +31,12 @@ Use [DDEV](https://docs.ddev.com)
 
 See [DDEV docs](https://docs.ddev.com/en/stable/developers/release-management/#pushing-docker-images-with-the-github-actions-workflow)
 
+### Changing the Dockerfile
+
+* Both images are built from the shared `ddev-webserver-base` stage. Its layers go from the least to the most frequently changed, so users download only the layers that a release changes. Keep new steps in that order, and put steps that only one image needs in that image's own stage. Each image copies `ddev-webserver-base-scripts` after its own packages, so a change to `start.sh` doesn't rebuild them.
+* Every tool downloaded outside apt has a pinned version and a sha256 in the download stages at the top of the Dockerfile. To update a tool, change its version `ARG` and its checksums.
+* Before and after a change, run `tests/image-manifest.sh <image>` on both builds and diff the output. It lists every file with its mode, owner and checksum, plus the packages, PHP modules and settings, tool versions, and image config.
+
 ### Running
 
 To run the container by itself:
