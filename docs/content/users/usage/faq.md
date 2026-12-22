@@ -207,6 +207,7 @@ Homebrew itself abandoned the ability to specify versions a few years ago, but y
 # downgrade to v1.23.5
 cd "$(brew --repository ddev/ddev)"
 git checkout "$(git rev-list -n 1 --grep='v1.23.5' HEAD)"
+brew trust ddev/ddev
 HOMEBREW_NO_AUTO_UPDATE=1 brew reinstall ddev/ddev/ddev
 brew pin ddev/ddev/ddev
 git switch master
@@ -216,7 +217,7 @@ To go back to the latest release:
 
 ```bash
 brew unpin ddev/ddev/ddev
-brew update && brew upgrade ddev/ddev/ddev
+brew update && brew trust ddev/ddev && brew upgrade ddev/ddev/ddev
 ```
 
 If you want the very latest, unreleased version of DDEV instead, install from `HEAD`:
@@ -224,10 +225,12 @@ If you want the very latest, unreleased version of DDEV instead, install from `H
 ```bash
 # switch to HEAD
 brew uninstall --force ddev
+brew trust ddev/ddev
 brew install ddev/ddev/ddev --HEAD
 
 # go back to the latest release
 brew uninstall --force ddev
+brew trust ddev/ddev
 brew install ddev/ddev/ddev
 ```
 

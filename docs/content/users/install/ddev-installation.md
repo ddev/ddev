@@ -12,6 +12,7 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     ```bash
     # Install DDEV
+    brew trust ddev/ddev
     brew install ddev/ddev/ddev
 
     # One-time initialization of mkcert
@@ -210,6 +211,7 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     ```bash
     # Install DDEV using Homebrew
+    brew trust ddev/ddev
     brew install ddev/ddev/ddev
 
     # One-time initialization of mkcert

@@ -166,7 +166,7 @@ func checkMkcertInstallation() (string, bool) {
 	mkcertPath, err := exec.LookPath("mkcert")
 	if err != nil {
 		tlsFail("mkcert not found in PATH")
-		output.UserOut.Println("    → Install: brew install ddev/ddev/ddev-mkcert / or use the DDEV installer")
+		output.UserOut.Println("    → Install: brew trust ddev/ddev && brew install ddev/ddev/ddev-mkcert / or use the DDEV installer")
 		output.UserOut.Println()
 		return "", true
 	}

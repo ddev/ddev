@@ -1162,7 +1162,7 @@ func ReadCAROOTDetails() (string, error) {
 	if err != nil {
 		recommendedCommand := "with your OS package manager"
 		if nodeps.IsMacOS() {
-			recommendedCommand = "with `brew install ddev/ddev/ddev-mkcert nss`"
+			recommendedCommand = "with `brew trust ddev/ddev && brew install ddev/ddev/ddev-mkcert nss`"
 		} else if nodeps.IsWindows() {
 			recommendedCommand = "by running the DDEV Windows installer again"
 		}

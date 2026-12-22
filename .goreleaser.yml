@@ -273,6 +273,7 @@ brews:
           Please run:
             rm -rf "$(brew --repo #{tap.full_name})"
             brew uninstall -f ddev
+            brew trust ddev/ddev
             brew install ddev/ddev/ddev
         EOS
       end
@@ -332,6 +333,7 @@ brews:
           Please run:
             rm -rf "$(brew --repo #{tap.full_name})"
             brew uninstall -f ddev ddev-edge
+            brew trust ddev/ddev ddev/ddev-edge
             brew install ddev/ddev-edge/ddev-edge
         EOS
       end

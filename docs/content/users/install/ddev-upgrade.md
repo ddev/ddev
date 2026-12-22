@@ -13,7 +13,7 @@ Installing and upgrading DDEV are nearly the same thing, because you're upgradin
 
     ```bash
     # Upgrade DDEV to the latest version
-    brew update && brew upgrade ddev/ddev/ddev
+    brew update && brew trust ddev/ddev && brew upgrade ddev/ddev/ddev
     ```
 
     ### Install Script (Unusual)

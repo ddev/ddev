@@ -185,7 +185,7 @@ done
 # and for ddev-gui next to ddev.
 if [ -n "${GUI_ZIP}" ]; then
   if command -v brew >/dev/null && brew list --cask ddev-gui >/dev/null 2>&1; then
-    printf "${YELLOW}DDEV.app is installed by the Homebrew cask ddev-gui, so it was not replaced. Use 'brew upgrade --cask ddev-gui' to update it.${RESET}\n"
+    printf "${YELLOW}DDEV.app is installed by the Homebrew cask ddev-gui, so it was not replaced. Use 'brew trust ddev/ddev && brew upgrade --cask ddev-gui' to update it.${RESET}\n"
   else
     APPS_SUDO=""
     if [ ! -w /Applications ]; then

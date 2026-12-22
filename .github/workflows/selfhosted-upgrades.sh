@@ -22,6 +22,7 @@ fi
 # Upgrade various items on various operating systems
 case $os in
 darwin)
+    brew trust ddev/ddev || true
     for item in golang golangci-lint ddev/ddev/ddev; do
         brew upgrade -y $item || brew install $item || true
     done
