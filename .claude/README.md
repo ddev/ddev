@@ -81,10 +81,10 @@ session, including other repositories the session clones or works in. Only
 check their `cwd` stay inside this checkout. Keep that in mind for anything
 meant only for DDEV itself:
 
-- `explain-go-build-deny.sh` blocks `go build` only when it runs in this
-  checkout, because a deny rule would block it in every repository. The hook's
-  `cwd` is from before the command, so it also follows a leading
-  `cd <dir> &&`.
+- `suggest-make.sh` reminds Claude to use `make` when `go build` starts in this
+  checkout, and never blocks it. A deny rule would block it in every
+  repository. The hook's `cwd` is from before the command, so
+  `cd <other repo> && go build` gets the reminder too, which does no harm.
 - PATH from `.envrc` and the `env` block apply everywhere, so in another
   repository `ddev` is this checkout's build once `make` has run.
 
@@ -92,7 +92,7 @@ meant only for DDEV itself:
 
 Every rule has a space before its `*`: `Bash(tr *)` matches only `tr`, while
 `Bash(tr*)` would also match `truncate`. In a rule with an earlier `*`, the
-final ` *` needs an argument, so `Bash(git -C * push *)` misses a bare
+final `*` needs an argument, so `Bash(git -C * push *)` misses a bare
 `git -C <dir> push` and `Bash(git -C * push)` covers it. Fetching is allowed per
 `WebFetch(domain:...)` rather than by `curl` argument patterns, which a
 reordered flag or a URL in a variable defeats.

@@ -43,9 +43,8 @@ rules below by hand. With it:
   run, through `.claude/git-hooks/chain`.
 - Common forms of `docker push` and clearing `GOTEST_SHORT` are denied; the
   rules below still apply to any other form.
-- A hook blocks `go build` run in this checkout, with a message that says to
-  use `make` instead. `go build` in other repositories in the same session is
-  allowed.
+- `go build` runs, but in this checkout a hook adds a reminder to use `make`,
+  and `make staticrequired` before a commit.
 - The PATH from `.envrc`, with the built `ddev` and the docs tools, applies to
   every Bash call. In another repository, such as an add-on, `ddev` is
   therefore this checkout's build. Put another build first on PATH to test
