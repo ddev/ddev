@@ -76,7 +76,10 @@ BuildSource := $(shell ./scripts/build-source.sh "$(VERSION)")
 # no_v_version removes the front v, for Chocolatey mostly
 NO_V_VERSION=$(shell echo $(VERSION) | awk -F"-" '{ OFS="-"; sub(/^./, "", $$1); printf $$0; }')
 GITHUB_ORG := ddev
-MKCERT_VERSION := v1.4.4
+# DDEV's fork of FiloSottile/mkcert, compatible with it.
+MKCERT_REPO := ddev/mkcert
+MKCERT_VERSION := v1.4.7
+MKCERT_DOWNLOAD_URL := https://github.com/$(MKCERT_REPO)/releases/download/$(MKCERT_VERSION)
 
 BUILD_OS = $(shell go env GOHOSTOS)
 BUILD_ARCH = $(shell go env GOHOSTARCH)
@@ -195,12 +198,27 @@ CURL := $(shell command -v /opt/homebrew/opt/curl/bin/curl || command -v /usr/lo
 # release-asset outages longer than a fixed delay would.
 DOWNLOAD_RETRY := --retry 8 --retry-max-time 300 --retry-connrefused --retry-all-errors
 
+MKCERT_SUMS := $(GOTMP)/mkcert-$(MKCERT_VERSION).SHA256SUMS
+$(MKCERT_SUMS):
+	@mkdir -p $(GOTMP)
+	$(CURL) --fail -sSL $(DOWNLOAD_RETRY) -o $@ "$(MKCERT_DOWNLOAD_URL)/SHA256SUMS"
+
+# check_mkcert_sum,<downloaded file>,<release asset name> removes the file and
+# fails unless its SHA-256 matches the release's SHA256SUMS.
+check_mkcert_sum = expected=$$(awk -v f="$(2)" '$$2 == f { print $$1 }' $(MKCERT_SUMS)) && \
+	actual=$$($(SHASUM) "$(1)" | cut -d' ' -f1) && \
+	if [ -z "$$expected" ] || [ "$$expected" != "$$actual" ]; then \
+		echo "$(1): SHA-256 $$actual doesn't match $(2) in $(MKCERT_SUMS)" >&2; rm -f "$(1)"; exit 1; \
+	fi
+
 # mkcert is only needed to package releases, not to build or test ddev.
-$(GOTMP)/bin/darwin_arm64/mkcert $(GOTMP)/bin/darwin_amd64/mkcert $(GOTMP)/bin/linux_arm64/mkcert $(GOTMP)/bin/linux_amd64/mkcert:
+$(GOTMP)/bin/darwin_arm64/mkcert $(GOTMP)/bin/darwin_amd64/mkcert $(GOTMP)/bin/linux_arm64/mkcert $(GOTMP)/bin/linux_amd64/mkcert: $(MKCERT_SUMS)
 	@export TARGET=$(word 3, $(subst /, ,$@)) && \
-	export GOOS="$${TARGET%_*}" GOARCH="$${TARGET#*_}" MKCERT_VERSION=$(MKCERT_VERSION) && \
+	export GOOS="$${TARGET%_*}" GOARCH="$${TARGET#*_}" && \
 	mkdir -p $(GOTMP)/bin/$${GOOS}_$${GOARCH} && \
-	$(CURL) --fail -JL -s -S $(DOWNLOAD_RETRY) -o $(GOTMP)/bin/$${GOOS}_$${GOARCH}/mkcert "https://github.com/FiloSottile/mkcert/releases/download/$${MKCERT_VERSION}/mkcert-$${MKCERT_VERSION}-$${GOOS}-$${GOARCH}" && chmod +x $(GOTMP)/bin/$${GOOS}_$${GOARCH}/mkcert
+	$(CURL) --fail -JL -s -S $(DOWNLOAD_RETRY) -o $@ "$(MKCERT_DOWNLOAD_URL)/mkcert-$(MKCERT_VERSION)-$${GOOS}-$${GOARCH}" && \
+	$(call check_mkcert_sum,$@,mkcert-$(MKCERT_VERSION)-$${GOOS}-$${GOARCH}) && \
+	chmod +x $@
 
 TEST_TIMEOUT ?= 6h
 BUILD_ARCH = $(shell go env GOARCH)
@@ -489,13 +507,17 @@ chocolatey:
 		echo "chocolatey package is in $(GOTMP)/bin/windows_amd64/chocolatey"; \
 	fi
 
-$(GOTMP)/bin/windows_amd64/mkcert.exe $(GOTMP)/bin/windows_amd64/mkcert_license.txt:
-	$(CURL) --fail -S $(DOWNLOAD_RETRY) -JL -s -o $(GOTMP)/bin/windows_amd64/mkcert.exe "https://github.com/FiloSottile/mkcert/releases/download/$(MKCERT_VERSION)/mkcert-$(MKCERT_VERSION)-windows-amd64.exe"
-	$(CURL) --fail -sSL $(DOWNLOAD_RETRY) -o $(GOTMP)/bin/windows_amd64/mkcert_license.txt -O https://raw.githubusercontent.com/FiloSottile/mkcert/master/LICENSE
+$(GOTMP)/bin/windows_amd64/mkcert.exe $(GOTMP)/bin/windows_amd64/mkcert_license.txt: $(MKCERT_SUMS)
+	@mkdir -p $(GOTMP)/bin/windows_amd64
+	$(CURL) --fail -S $(DOWNLOAD_RETRY) -JL -s -o $(GOTMP)/bin/windows_amd64/mkcert.exe "$(MKCERT_DOWNLOAD_URL)/mkcert-$(MKCERT_VERSION)-windows-amd64.exe" && \
+	$(call check_mkcert_sum,$(GOTMP)/bin/windows_amd64/mkcert.exe,mkcert-$(MKCERT_VERSION)-windows-amd64.exe)
+	$(CURL) --fail -sSL $(DOWNLOAD_RETRY) -o $(GOTMP)/bin/windows_amd64/mkcert_license.txt https://raw.githubusercontent.com/$(MKCERT_REPO)/$(MKCERT_VERSION)/LICENSE
 
-$(GOTMP)/bin/windows_arm64/mkcert.exe $(GOTMP)/bin/windows_arm64/mkcert_license.txt:
-	$(CURL) --fail -JL -S $(DOWNLOAD_RETRY) -s -o $(GOTMP)/bin/windows_arm64/mkcert.exe "https://github.com/FiloSottile/mkcert/releases/download/$(MKCERT_VERSION)/mkcert-$(MKCERT_VERSION)-windows-arm64.exe"
-	$(CURL) --fail -sSL $(DOWNLOAD_RETRY) -o $(GOTMP)/bin/windows_arm64/mkcert_license.txt -O https://raw.githubusercontent.com/FiloSottile/mkcert/master/LICENSE
+$(GOTMP)/bin/windows_arm64/mkcert.exe $(GOTMP)/bin/windows_arm64/mkcert_license.txt: $(MKCERT_SUMS)
+	@mkdir -p $(GOTMP)/bin/windows_arm64
+	$(CURL) --fail -JL -S $(DOWNLOAD_RETRY) -s -o $(GOTMP)/bin/windows_arm64/mkcert.exe "$(MKCERT_DOWNLOAD_URL)/mkcert-$(MKCERT_VERSION)-windows-arm64.exe" && \
+	$(call check_mkcert_sum,$(GOTMP)/bin/windows_arm64/mkcert.exe,mkcert-$(MKCERT_VERSION)-windows-arm64.exe)
+	$(CURL) --fail -sSL $(DOWNLOAD_RETRY) -o $(GOTMP)/bin/windows_arm64/mkcert_license.txt https://raw.githubusercontent.com/$(MKCERT_REPO)/$(MKCERT_VERSION)/LICENSE
 
 # golangci-lint is a Go binary, so it comes from neither install-dev-tools.sh
 # nor DEV_TOOLS_DIR. A variable because both targets below need it.

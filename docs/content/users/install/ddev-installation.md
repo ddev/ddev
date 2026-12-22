@@ -575,6 +575,6 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
     * Run `ddev` to test your installation. You should see DDEV’s command usage output.
     * As a one-time initialization, run `mkcert -install`, which may require your `sudo` password.
 
-        If you don’t have `mkcert` installed, download the [latest release](https://github.com/FiloSottile/mkcert/releases) for your architecture and `sudo mv <downloaded_file> /usr/local/bin/mkcert && sudo chmod +x /usr/local/bin/mkcert`.
+        If you don’t have `mkcert` installed, download the [latest release](https://github.com/ddev/mkcert/releases) of DDEV's fork of mkcert for your architecture and `sudo mv <downloaded_file> /usr/local/bin/mkcert && sudo chmod +x /usr/local/bin/mkcert`.
 
     * For unusual browsers and situations that don't automatically support the `mkcert` certificate authority, [configure your browser](configuring-browsers.md).

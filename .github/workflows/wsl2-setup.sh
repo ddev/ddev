@@ -61,8 +61,8 @@ tar -C /usr/local/bin -xzf /tmp/gotestsum.tar.gz gotestsum
 rm /tmp/gotestsum.tar.gz
 
 echo "=== Installing mkcert ==="
-MKCERT_VERSION="v1.4.4"
-curl -fsSL "https://github.com/FiloSottile/mkcert/releases/download/${MKCERT_VERSION}/mkcert-${MKCERT_VERSION}-linux-amd64" -o /usr/local/bin/mkcert
+MKCERT_VERSION="v1.4.7"
+curl -fsSL "https://github.com/ddev/mkcert/releases/download/${MKCERT_VERSION}/mkcert-${MKCERT_VERSION}-linux-amd64" -o /usr/local/bin/mkcert
 chmod +x /usr/local/bin/mkcert
 
 echo "=== Installing ngrok ==="
