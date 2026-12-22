@@ -94,6 +94,7 @@ The workflows exchange the private key for short-lived installation tokens scope
 ### Prerelease Tasks
 
 * Create and execute a test plan.
+* Run `go get toolchain@patch` and merge any change to `go.mod` into `main`. Release binaries are built with the exact Go version on the `toolchain` line, so they don't get Go security fixes until it is bumped.
 * Run `make release-prep TAG=vX.Y.Z` and open a pull request with the result, so every image is rebuilt, pushed and tested under the release. See [Preparing the image tags](#preparing-the-image-tags-make-release-prep) below.
 * Merge that pull request into `main` before creating the release. `pkg/versionconstants/versionconstants.go`'s image tags are plain source constants, not `-ldflags`, so a release tagged before the merge builds a binary that still names the prerelease image tags, even though the registry already has `vX.Y.Z` images under the new ones.
 
