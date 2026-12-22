@@ -76,9 +76,15 @@ arguments=(
   "--user=${user}"
   "--password=${password}"
   "--description=ddev-${DDEV_PROJECT}"
-  "${database:+--databases=${database}}"
-  "${library:+--library=${library}}"
 )
+# Append optional arguments only when set: an empty array element reaches
+# HeidiSQL on Linux as an empty argument and makes it fail to start (#9305).
+if [ -n "${database}" ]; then
+  arguments+=("--databases=${database}")
+fi
+if [ -n "${library}" ]; then
+  arguments+=("--library=${library}")
+fi
 
 # Launch HeidiSQL
 case $OSTYPE in
