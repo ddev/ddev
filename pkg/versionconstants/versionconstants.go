@@ -79,10 +79,10 @@ var WebTagBranch = "20261222_rfay_pin_mkcert"
 var DBImg = "ddev/ddev-dbserver"
 
 // BaseDBTag is the main tag, DBTag is constructed from it
-var BaseDBTag = "6741668817" // 20261120_stasadev_v1.25.6_images-6741668817
+var BaseDBTag = "ab0164b59e" // agent-ddev-unpacked-snapshot-cleanup-ab0164b59e
 
 // BaseDBTagBranch is the branch BaseDBTag's content was built from.
-var BaseDBTagBranch = "v1.25.6"
+var BaseDBTagBranch = "agent-ddev-unpacked-snapshot-cleanup"
 
 // TraefikRouterImage is image for router
 var TraefikRouterImage = "ddev/ddev-traefik-router"

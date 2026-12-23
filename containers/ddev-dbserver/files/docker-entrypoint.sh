@@ -58,6 +58,10 @@ function serverwait {
 if [ ! -d /mnt/snapshots ]; then
   ln -sf /mnt/ddev_config/ddev_snapshots /mnt/snapshots
 fi
+# Set when a backup is unpacked into /var/tmp, so it can be removed once it has
+# been copied back: keeping it there doubles the disk space a restore takes.
+unpacked_backup=""
+
 # If we have a restore_snapshot arg, get the snapshot file/directory
 # otherwise, fail and abort startup
 if [ $# = "2" ] && [ "${1:-}" = "restore_snapshot" ] ; then
@@ -76,6 +80,7 @@ if [ $# = "2" ] && [ "${1:-}" = "restore_snapshot" ] ; then
     ext="${snapshot_basename##*.}"
     target="/var/tmp/${snapshot_basename}"
     mkdir -p "${target}"
+    unpacked_backup="${target}"
     cd "${target}"
     case "$ext" in
       zst)
@@ -190,6 +195,7 @@ if [ ! -f "${DATADIR}/db_mariadb_version.txt" ]; then
     if [ "${target:-}" = "" ]; then
       target=${snapshot:-/var/tmp/base_db}
       mkdir -p ${target} && cd ${target}
+      unpacked_backup=${target}
 
       snapshot=""
       for candidate in \
@@ -233,6 +239,14 @@ if [ ! -f "${DATADIR}/db_mariadb_version.txt" ]; then
     echo ${server_db_version} >${DATADIR}/db_mariadb_version.txt
     echo "Database initialized from ${target}"
     rm -f /tmp/initializing
+fi
+
+# The backup is copied back into DATADIR, so the unpacked copy in /var/tmp is no
+# longer needed. A snapshot restored from a directory stays where it is: it is
+# not ours, and unpacked_backup is empty for it.
+if [ -n "${unpacked_backup}" ]; then
+  cd /
+  rm -rf "${unpacked_backup}"
 fi
 
 # db_mariadb_version.txt may be "mariadb_10.5" or "mysql_8.0" or old "10.0" or "8.0"
