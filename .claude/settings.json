@@ -128,22 +128,22 @@
           {
             "type": "command",
             "if": "Edit(/**/*.go)",
-            "command": "f=$(jq -er .tool_input.file_path) || exit 1; make -C \"$CLAUDE_PROJECT_DIR\" golangci-lint-fix DDEV_GO_FILES=\"${f%/*}\" >&2"
+            "command": "f=$(jq -er .tool_input.file_path) || exit 1; DDEV_GO_FILES=\"${f%/*}\" make -C \"$CLAUDE_PROJECT_DIR\" golangci-lint-fix >&2"
           },
           {
             "type": "command",
             "if": "Write(/**/*.go)",
-            "command": "f=$(jq -er .tool_input.file_path) || exit 1; make -C \"$CLAUDE_PROJECT_DIR\" golangci-lint-fix DDEV_GO_FILES=\"${f%/*}\" >&2"
+            "command": "f=$(jq -er .tool_input.file_path) || exit 1; DDEV_GO_FILES=\"${f%/*}\" make -C \"$CLAUDE_PROJECT_DIR\" golangci-lint-fix >&2"
           },
           {
             "type": "command",
             "if": "Edit(/**/*.md)",
-            "command": "f=$(jq -er .tool_input.file_path) || exit 1; make -C \"$CLAUDE_PROJECT_DIR\" markdownlint-fix DDEV_MD_FILES=\"$f\" >&2"
+            "command": "f=$(jq -er .tool_input.file_path) || exit 1; DDEV_MD_FILES=\"$f\" make -C \"$CLAUDE_PROJECT_DIR\" markdownlint-fix >&2"
           },
           {
             "type": "command",
             "if": "Write(/**/*.md)",
-            "command": "f=$(jq -er .tool_input.file_path) || exit 1; make -C \"$CLAUDE_PROJECT_DIR\" markdownlint-fix DDEV_MD_FILES=\"$f\" >&2"
+            "command": "f=$(jq -er .tool_input.file_path) || exit 1; DDEV_MD_FILES=\"$f\" make -C \"$CLAUDE_PROJECT_DIR\" markdownlint-fix >&2"
           }
         ]
       }
