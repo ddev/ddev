@@ -53,7 +53,7 @@ func eolChecks() ([]eolCheck, error) {
 	if err != nil {
 		return nil, err
 	}
-	debianCodename, err := repoMatch("containers/ddev-webserver/Dockerfile", `FROM debian:([a-z]+)-slim`)
+	debianCodename, err := repoMatch("containers/ddev-webserver/Dockerfile", `(?m)^ARG BASE_IMAGE=debian:([a-z]+)-slim`)
 	if err != nil {
 		return nil, err
 	}
