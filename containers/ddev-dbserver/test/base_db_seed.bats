@@ -151,3 +151,21 @@ function setup {
   run mysql ${SKIP_SSL:-} -udb -pdb --database=db --host=127.0.0.1 --port=$HOSTPORT -e "SHOW TABLES;"
   [[ "$output" == *"marker_seed_a"* ]]
 }
+
+@test "restore_snapshot leaves no unpacked backup in /var/tmp for ${DB_TYPE} ${DB_VERSION}" {
+  docker run -u "$MOUNTUID:$MOUNTGID" -v $VOLUME:/var/lib/mysql:nocopy \
+    -v "${SEED_DIR}/seed_a.${SEED_EXT}:/mnt/snapshots/${SEED_SNAPSHOT_NAME}:ro" \
+    --name=$CONTAINER_NAME -p $HOSTPORT:3306 -d $IMAGE restore_snapshot "${SEED_SNAPSHOT_NAME}"
+  containercheck
+  # The backup is copied back into the datadir, so the unpacked copy that
+  # doubled the container's disk use is removed afterwards.
+  run docker exec $CONTAINER_NAME ls -A /var/tmp
+  [[ "$output" != *"${SEED_SNAPSHOT_NAME}"* ]]
+}
+
+@test "the stock base_db seed is not left unpacked in /var/tmp for ${DB_TYPE} ${DB_VERSION}" {
+  docker run -u "$MOUNTUID:$MOUNTGID" -v $VOLUME:/var/lib/mysql:nocopy --name=$CONTAINER_NAME -p $HOSTPORT:3306 -d $IMAGE
+  containercheck
+  run docker exec $CONTAINER_NAME ls -A /var/tmp
+  [[ "$output" != *"base_db"* ]]
+}
