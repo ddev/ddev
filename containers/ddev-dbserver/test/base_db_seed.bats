@@ -151,3 +151,47 @@ function setup {
   run mysql ${SKIP_SSL:-} -udb -pdb --database=db --host=127.0.0.1 --port=$HOSTPORT -e "SHOW TABLES;"
   [[ "$output" == *"marker_seed_a"* ]]
 }
+
+@test "extracted files are removed after initialization for ${DB_TYPE} ${DB_VERSION}" {
+  docker run -u "$MOUNTUID:$MOUNTGID" -v $VOLUME:/var/lib/mysql:nocopy --name=$CONTAINER_NAME -p $HOSTPORT:3306 -d $IMAGE
+  containercheck
+  docker exec $CONTAINER_NAME test ! -e /var/tmp/base_db
+  docker rm -f $CONTAINER_NAME
+
+  docker run -u "$MOUNTUID:$MOUNTGID" -v $VOLUME:/var/lib/mysql:nocopy \
+    -v "${SEED_DIR}/seed_a.${SEED_EXT}:/mnt/snapshots/${SEED_SNAPSHOT_NAME}:ro" \
+    --name=$CONTAINER_NAME -p $HOSTPORT:3306 -d $IMAGE restore_snapshot "${SEED_SNAPSHOT_NAME}"
+  containercheck
+  docker exec $CONTAINER_NAME test ! -e "/var/tmp/${SEED_SNAPSHOT_NAME}"
+}
+
+@test "restarting a restored container keeps later changes for ${DB_TYPE} ${DB_VERSION}" {
+  docker run -u "$MOUNTUID:$MOUNTGID" -v $VOLUME:/var/lib/mysql:nocopy \
+    -v "${SEED_DIR}/seed_a.${SEED_EXT}:/mnt/snapshots/${SEED_SNAPSHOT_NAME}:ro" \
+    --name=$CONTAINER_NAME -p $HOSTPORT:3306 -d $IMAGE restore_snapshot "${SEED_SNAPSHOT_NAME}"
+  containercheck
+  docker exec $CONTAINER_NAME mysql -udb -pdb --database=db -e "CREATE TABLE after_restore (id INT);"
+  docker restart $CONTAINER_NAME
+  containercheck
+  run docker exec $CONTAINER_NAME mysql -udb -pdb --database=db -e "SHOW TABLES;"
+  [[ "$output" == *"marker_seed_a"* ]]
+  [[ "$output" == *"after_restore"* ]]
+}
+
+@test "restore_snapshot leaves a snapshot directory in place for ${DB_TYPE} ${DB_VERSION}" {
+  # Extract the seed into a directory, like an old-style directory snapshot.
+  # Owned by the host user, so that bats can delete it afterwards.
+  docker run --rm -u "$(id -u):$(id -g)" -v "${SEED_DIR}:/mnt/seed" --entrypoint bash $IMAGE -c "
+    set -eu -o pipefail
+    streamtool=mbstream; if command -v xtrabackup >/dev/null 2>&1; then streamtool=xbstream; fi
+    mkdir /mnt/seed/dirsnap && cd /mnt/seed/dirsnap
+    \${streamtool} -x </mnt/seed/seed_c.${STREAM_EXT}
+    chmod -R ugo+rwX /mnt/seed/dirsnap"
+  docker run -u "$MOUNTUID:$MOUNTGID" -v $VOLUME:/var/lib/mysql:nocopy \
+    -v "${SEED_DIR}/dirsnap:/mnt/snapshots/dirsnap" \
+    --name=$CONTAINER_NAME -p $HOSTPORT:3306 -d $IMAGE restore_snapshot dirsnap
+  containercheck
+  run docker exec $CONTAINER_NAME mysql -udb -pdb --database=db -e "SHOW TABLES;"
+  [[ "$output" == *"marker_seed_c"* ]]
+  [ -f "${SEED_DIR}/dirsnap/ibdata1" ]
+}
