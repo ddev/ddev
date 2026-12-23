@@ -334,11 +334,12 @@ markdownlint:
 
 # DDEV_MD_FILES overrides the default *.md docs/content scope. The recipe
 # reads it from the environment as a shell variable, so the shell splits it
-# into file names and never runs any part of it.
+# into file names and does not run them. Set it in the environment for
+# untrusted paths: make expands a value given on its command line.
 .PHONY: markdownlint-fix
 markdownlint-fix:
 	@echo "markdownlint --fix: "
-	$(call run_tool,markdownlint,--fix $(if $(value DDEV_MD_FILES),$$DDEV_MD_FILES,*.md docs/content) 2>&1)
+	$(call run_tool,markdownlint,--fix $(if $(value DDEV_MD_FILES),-- $$DDEV_MD_FILES,*.md docs/content) 2>&1)
 
 # Install zensical locally using
 # https://docs.ddev.com/en/stable/developers/testing-docs/
@@ -529,14 +530,15 @@ gui-lint:
 # DDEV_GO_FILES overrides the default $(SRC_AND_UNDER) scope; a path in
 # gui/ is fixed in that module instead. The recipe reads it from the
 # environment as a shell variable, so the shell splits it into file names
-# and never runs any part of it.
+# and does not run them. Set it in the environment for untrusted paths:
+# make expands a value given on its command line.
 .PHONY: golangci-lint-fix
 golangci-lint-fix:
 	@echo "golangci-lint --fix: "
 ifneq ($(filter gui% $(CURDIR)/gui%,$(value DDEV_GO_FILES)),)
 	@$(MAKE) --no-print-directory gui-lint GUI_LINT_ARGS=--fix
 else
-	$(call run_tool,golangci-lint,run --fix $(if $(value DDEV_GO_FILES),$$DDEV_GO_FILES,$(SRC_AND_UNDER)),$(GOLANGCI_LINT_HINT))
+	$(call run_tool,golangci-lint,run --fix $(if $(value DDEV_GO_FILES),-- $$DDEV_GO_FILES,$(SRC_AND_UNDER)),$(GOLANGCI_LINT_HINT))
 endif
 
 go-mod-update:
