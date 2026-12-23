@@ -1,0 +1,74 @@
+name: Test Podman DNS Probe
+# Temporary, remove before merging: find hosted runners that resolve
+# api.github.com to loopback, and test linux-setup.sh's workaround on them.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/test-podman-dns-probe.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  probe:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    env:
+      DDEV_TEST_PODMAN_ROOTLESS: "true"
+      PROBE_IMAGE: quay.io/curl/curl:latest
+    steps:
+      - name: Resolve api.github.com
+        id: resolve
+        run: |
+          ip=$(getent ahostsv4 api.github.com | awk 'NR == 1 { print $1 }')
+          echo "api.github.com resolves to '${ip}'"
+          cat /etc/resolv.conf
+          if [[ "${ip}" == 127.* ]]; then
+            echo "affected=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=dns-probe::affected runner, api.github.com is ${ip}"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.resolve.outputs.affected == 'true'
+
+      - name: Download in a container before the workaround
+        if: steps.resolve.outputs.affected == 'true'
+        run: |
+          podman version
+          podman network create probe
+          podman pull -q "${PROBE_IMAGE}"
+          if podman run --rm --network probe "${PROBE_IMAGE}" -sSI --max-time 20 https://api.github.com/zen; then
+            echo "::warning title=dns-probe::before: the download worked, so this runner doesn't show the bug"
+          else
+            echo "::notice title=dns-probe::before: the download failed, as expected"
+          fi
+          podman network rm probe
+
+      - name: Set up Homebrew
+        if: steps.resolve.outputs.affected == 'true'
+        uses: Homebrew/actions/setup-homebrew@main
+
+      - name: Run linux-setup.sh, with the workaround
+        if: steps.resolve.outputs.affected == 'true'
+        run: ./.github/workflows/linux-setup.sh
+
+      - name: Download in a container after the workaround
+        if: steps.resolve.outputs.affected == 'true'
+        run: |
+          podman version
+          cat /etc/resolv.conf
+          podman network create probe
+          podman run --rm --network probe "${PROBE_IMAGE}" -sSI --max-time 20 https://api.github.com/zen
+          echo "::notice title=dns-probe::after: the download worked"
