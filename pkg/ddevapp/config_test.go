@@ -1565,6 +1565,7 @@ func TestExtraPackages(t *testing.T) {
 
 	err := app.Init(site.Dir)
 	assert.NoError(err)
+	origPHPVersion := app.PHPVersion
 	err = app.Stop(true, false)
 	assert.NoError(err)
 
@@ -1577,7 +1578,7 @@ func TestExtraPackages(t *testing.T) {
 		_ = app.Stop(true, false)
 		app.WebImageExtraPackages = nil
 		app.DBImageExtraPackages = nil
-		app.PHPVersion = nodeps.PHPDefault
+		app.PHPVersion = origPHPVersion
 		_ = app.WriteConfig()
 		_ = fileutil.RemoveContents(app.GetConfigPath("web-build"))
 		_ = fileutil.RemoveContents(app.GetConfigPath("db-build"))
