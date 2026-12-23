@@ -85,6 +85,11 @@ the shell exits with code 2, and no test runs. Join names with `|`, as in
 `-run 'TestA|TestB'`, or write `$$` for each `$`. After a run, check for
 `--- PASS` or `--- FAIL` lines, not only the exit status.
 
+Go replays a cached pass, `--- PASS` lines included, when only Docker images,
+containers, or `GOTEST_SHORT` changed. The final `ok` line then ends in
+`(cached)`. To force a fresh run, add `-count=1`, as in
+`TESTARGS="-run TestName -count=1"`.
+
 **Run only the tests relevant to your change,** with `GOTEST_SHORT=true` and
 `DDEV_NO_INSTRUMENTATION=true`. Never clear `GOTEST_SHORT`, and do not run
 `go test ./...` or `make test` to verify one thing — the suite is slow and
