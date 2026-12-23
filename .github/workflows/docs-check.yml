@@ -16,6 +16,7 @@ on:
       - ".readthedocs.yaml"
       - ".github/workflows/**"
       - ".linkspector.yml"
+      - "lint.mk"
 
   workflow_dispatch:
     inputs:

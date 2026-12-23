@@ -116,6 +116,10 @@ amend, squash, or reword.** It runs golangci-lint, markdownlint, zensical, and
 an image-tag check. It also runs `make gui-mod-tidy`, which
 tidies `gui/go.mod` and fails until that change is staged.
 
+Lint and docs targets live in `lint.mk`, which the `Makefile` includes. CI
+skips the test suites for a change to `lint.mk` alone, so never put anything
+there that building or testing uses.
+
 - Read its full output. Never pipe it through `tail`, `head`, or `grep`.
 - Fix every failure without asking first, even in changes you didn't write,
   and even when asked to commit only what is staged.

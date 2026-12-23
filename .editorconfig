@@ -17,8 +17,8 @@ insert_final_newline = true
 [*.go]
 indent_style = tab
 
-# Makefile
-[Makefile]
+# Makefiles
+[{Makefile,*.mk}]
 indent_style = tab
 
 # Script files
