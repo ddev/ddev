@@ -317,6 +317,7 @@ func fixupComposeYaml(project *composeTypes.Project, app *DdevApp) (*composeType
 	}
 
 	injectDdevLabels(project, app)
+	setDefaultUmask(project)
 
 	bindIP, err := dockerutil.GetDockerIP()
 	if err != nil {
@@ -541,4 +542,20 @@ func fixupComposeYaml(project *composeTypes.Project, app *DdevApp) (*composeType
 // start, so a project's second render carries "0" instead of "".
 func hasUnspecifiedHostPort(published string) bool {
 	return published == "" || published == "0"
+}
+
+// setDefaultUmask gives every service umask 022 unless it sets its own. Docker
+// Engine 29.6+ otherwise runs exec processes and healthchecks with umask 0000
+// when dockerd starts containerd. Engines before 29.8 reject the option.
+// See https://github.com/ddev/ddev/issues/8986
+func setDefaultUmask(project *composeTypes.Project) {
+	if err := dockerutil.CheckDockerVersion(dockerutil.DockerVersionMatrix{APIVersion: "1.56", Version: "29.8"}); err != nil {
+		return
+	}
+	for name, service := range project.Services {
+		if service.Umask == nil {
+			service.Umask = new(uint32(0o022))
+			project.Services[name] = service
+		}
+	}
 }

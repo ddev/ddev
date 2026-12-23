@@ -405,6 +405,7 @@ func (app *DdevApp) CreateSSHAuthComposeFile() (string, error) {
 		return "", err
 	}
 	injectDdevLabels(project, nil)
+	setDefaultUmask(project)
 	fullContentsBytes, err := project.MarshalYAML()
 	if err != nil {
 		return "", err
