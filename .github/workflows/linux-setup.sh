@@ -81,6 +81,23 @@ fi
 
 if [[ ${DDEV_TEST_PODMAN_ROOTLESS:-} == "true" ]]; then
 
+  # Some hosted runners resolve api.github.com to a proxy on the host's loopback,
+  # which inside a Podman container is the container itself. Restore the plain
+  # systemd-resolved resolver, as on every other runner.
+  # https://github.com/actions/runner-images/issues/15496
+  github_api_ip() { getent ahostsv4 api.github.com | awk 'NR == 1 { print $1 }'; }
+  echo "api.github.com resolves to '$(github_api_ip)'"
+  if [[ "$(github_api_ip)" == 127.* ]]; then
+    cat /etc/resolv.conf
+    sudo ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+    sudo resolvectl flush-caches
+    if [[ "$(github_api_ip)" == 127.* ]]; then
+      echo "::warning title=runner-dns::api.github.com still resolves to loopback, so downloads from it in containers will fail"
+    else
+      echo "::notice title=runner-dns::api.github.com resolved to loopback; now resolves to $(github_api_ip)"
+    fi
+  fi
+
   echo "Setting up podman-rootless"
   "${DDEV_REPO_ROOT}/scripts/linux-podman-rootless.sh" --install-brew
   # brew put podman at a new path; refresh this shell's command hash table.
