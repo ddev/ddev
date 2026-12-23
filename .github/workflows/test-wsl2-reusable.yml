@@ -24,10 +24,10 @@ on:
         type: string
         default: ''
       gotest_short:
-        description: 'GOTEST_SHORT value (16=drupal11 only)'
+        description: 'GOTEST_SHORT value (22=drupal12 only)'
         required: false
         type: string
-        default: '16'
+        default: '22'
       debug_enabled:
         description: 'Run the build with upterm set "debug_enabled"'
         required: false

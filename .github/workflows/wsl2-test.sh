@@ -7,7 +7,7 @@
 set -eu -o pipefail
 set -x
 
-export GOTEST_SHORT="${GOTEST_SHORT:-16}"
+export GOTEST_SHORT="${GOTEST_SHORT:-22}"
 export DDEV_NO_INSTRUMENTATION=true
 export DDEV_NONINTERACTIVE=true
 export DDEV_DEBUG=true

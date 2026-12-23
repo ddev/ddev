@@ -27,10 +27,10 @@ on:
         required: false
         default: ''
       gotest_short:
-        description: 'GOTEST_SHORT value (16=drupal11 only)'
+        description: 'GOTEST_SHORT value (22=drupal12 only)'
         type: string
         required: false
-        default: '16'
+        default: '22'
       make_target:
         description: 'Make target to run (custom job only)'
         type: choice

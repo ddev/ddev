@@ -383,10 +383,10 @@ var (
 		// 22: drupal12
 		{
 			Name:                          "TestPkgDrupal12",
-			SourceURL:                     "https://github.com/ddev/test-drupal12/archive/refs/tags/12.x-dev.tar.gz",
-			ArchiveInternalExtractionPath: "test-drupal12-12.x-dev/",
-			FilesTarballURL:               "https://github.com/ddev/test-drupal12/releases/download/12.x-dev/files.tgz",
-			DBTarURL:                      "https://github.com/ddev/test-drupal12/releases/download/12.x-dev/db.sql.tar.gz",
+			SourceURL:                     "https://github.com/ddev/test-drupal12/archive/refs/tags/12.0.1.tar.gz",
+			ArchiveInternalExtractionPath: "test-drupal12-12.0.1/",
+			FilesTarballURL:               "https://github.com/ddev/test-drupal12/releases/download/12.0.1/files.tgz",
+			DBTarURL:                      "https://github.com/ddev/test-drupal12/releases/download/12.0.1/db.sql.tar.gz",
 			FullSiteTarballURL:            "",
 			Type:                          nodeps.AppTypeDrupal12,
 			Docroot:                       "web",
@@ -1440,7 +1440,7 @@ func TestDdevImportDB(t *testing.T) {
 			drupalHashSalt, err := fileutil.FgrepStringInFile(app.SiteDdevSettingsFile, "$drupal_hash_salt")
 			assert.NoError(err)
 			assert.True(drupalHashSalt)
-		case nodeps.AppTypeDrupal11:
+		case nodeps.AppTypeDrupal11, nodeps.AppTypeDrupal12:
 			settingsHashSalt, err := fileutil.FgrepStringInFile(app.SiteDdevSettingsFile, "settings['hash_salt']")
 			assert.NoError(err)
 			assert.True(settingsHashSalt)
@@ -3851,7 +3851,7 @@ func TestHttpsRedirection(t *testing.T) {
 	projectTypes := ddevapp.GetValidAppTypes()
 	webserverTypes := []string{nodeps.WebserverNginxFPM, nodeps.WebserverApacheFPM}
 	if testcommon.IsGotestShort(t) {
-		projectTypes = []string{nodeps.AppTypePHP, nodeps.AppTypeDrupal11}
+		projectTypes = []string{nodeps.AppTypePHP, nodeps.AppTypeDrupal12}
 	}
 	for _, projectType := range projectTypes {
 		// TODO: Fix the Laravel config so it can do the redir_abs.php successfully on nginx-fpm
