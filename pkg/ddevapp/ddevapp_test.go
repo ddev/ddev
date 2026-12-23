@@ -1344,7 +1344,17 @@ func TestDdevImportDB(t *testing.T) {
 	app := &ddevapp.DdevApp{}
 	origDir, _ := os.Getwd()
 
-	site := TestSites[0]
+	// Use drupal12 so that the hash_salt check runs wherever this test does
+	site := FullTestSites[22]
+	// TestMain prepares only one site when GOTEST_SHORT is set
+	if site.Dir == "" || !fileutil.FileExists(site.Dir) {
+		_ = (&ddevapp.DdevApp{Name: site.Name}).Stop(true, false)
+		_ = globalconfig.RemoveProjectInfo(site.Name)
+
+		err := site.Prepare()
+		require.NoError(t, err)
+		t.Cleanup(site.Cleanup)
+	}
 
 	runTime := util.TimeTrackC(fmt.Sprintf("%s %s", site.Name, t.Name()))
 
@@ -1434,21 +1444,11 @@ func TestDdevImportDB(t *testing.T) {
 			assert.Equal("db", out, "found extra database, file=%s dbType=%s dbVersion=%s out=%s, stderr=%s", file, dbType, app.Database.Version, out, stderr)
 		}
 
-		// Test that a settings file has correct hash_salt format
-		switch app.Type {
-		case nodeps.AppTypeDrupal7:
-			drupalHashSalt, err := fileutil.FgrepStringInFile(app.SiteDdevSettingsFile, "$drupal_hash_salt")
-			assert.NoError(err)
-			assert.True(drupalHashSalt)
-		case nodeps.AppTypeDrupal11, nodeps.AppTypeDrupal12:
-			settingsHashSalt, err := fileutil.FgrepStringInFile(app.SiteDdevSettingsFile, "settings['hash_salt']")
-			assert.NoError(err)
-			assert.True(settingsHashSalt)
-		case nodeps.AppTypeWordPress:
-			hasAuthSalt, err := fileutil.FgrepStringInFile(app.SiteSettingsPath, "SECURE_AUTH_SALT")
-			assert.NoError(err)
-			assert.True(hasAuthSalt)
-		}
+		// Test that the settings file has correct hash_salt format
+		settingsHashSalt, err := fileutil.FgrepStringInFile(app.SiteDdevSettingsFile, "settings['hash_salt']")
+		assert.NoError(err)
+		assert.True(settingsHashSalt)
+
 		err = app.Stop(true, false)
 		require.NoError(t, err)
 	}
