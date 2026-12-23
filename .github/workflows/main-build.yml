@@ -561,18 +561,18 @@ jobs:
           job_id=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100" \
             --jq '[.jobs[] | select(.name | startswith("Sign and notarize ddev"))][0].id')
           annotations=$(gh api "repos/${REPO}/check-runs/${job_id}/annotations" --jq '.[].message')
-          if ! grep -q 'was not acquired by Runner' <<<"${annotations}"; then
-            echo "sign-macos didn't end for lack of a runner, so this is not a runner shortage."
+          if ! grep -q 'was not acquired by Runner of type hosted' <<<"${annotations}"; then
+            echo "sign-macos didn't end for lack of a GitHub-hosted runner."
             exit 0
           fi
           vars_url="${SERVER_URL}/${REPO}/settings/variables/actions"
-          echo "::error title=No macOS runner for signing::GitHub never started the macOS signing job. Allow ${REPO}/.github/workflows/main-build.yml@${GITHUB_REF} in the macos-signer runner group (docs/content/developers/github-selfhosted-setup.md), set the repository variable MACOS_SIGNER_RUNNER=self-hosted (${vars_url}) and use 'Re-run failed jobs'. If the re-run still waits for a GitHub-hosted runner, run: gh workflow run main-build.yml -R ${REPO} --ref ${REF_NAME} -f macos_runner=self-hosted"
+          echo "::error title=No macOS runner for signing::GitHub never started the macOS signing job. Have an organization owner allow ${REPO}/.github/workflows/main-build.yml@${GITHUB_REF} in the macos-signer runner group (docs/content/developers/github-selfhosted-setup.md), set the repository variable MACOS_SIGNER_RUNNER=self-hosted (${vars_url}) and use 'Re-run failed jobs'. If the re-run still waits for a GitHub-hosted runner, run: gh workflow run main-build.yml -R ${REPO} --ref ${REF_NAME} -f macos_runner=self-hosted"
           cat >>"${GITHUB_STEP_SUMMARY}" <<EOF
           ### No macOS runner for signing
 
           GitHub cancelled **Sign and notarize ddev and DDEV.app on macOS** without starting it, because it had no hosted Mac for it. To sign on the self-hosted Mac:
 
-          1. Check that the \`macos-signer\` runner is online and that its runner group allows \`${REPO}/.github/workflows/main-build.yml@${GITHUB_REF}\`. Otherwise, the job waits in the queue. See docs/content/developers/github-selfhosted-setup.md.
+          1. Check that the \`macos-signer\` runner is online and that its runner group allows \`${REPO}/.github/workflows/main-build.yml@${GITHUB_REF}\`. Only an organization owner can edit the group. Otherwise, the job waits in the queue. See docs/content/developers/github-selfhosted-setup.md.
           2. Set the repository variable \`MACOS_SIGNER_RUNNER\` to \`self-hosted\` at ${vars_url}.
           3. Use **Re-run failed jobs** on this run within a day, while the build artifacts exist.
           4. If the re-run still waits for a GitHub-hosted runner, start a new run instead:
