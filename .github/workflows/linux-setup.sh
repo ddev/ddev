@@ -78,9 +78,9 @@ if [[ "${DDEV_TEST_PODMAN_ROOTLESS:-}" == "true" || "${DDEV_TEST_DOCKER_ROOTLESS
   sudo ln -sf /etc/apparmor.d/usr.sbin.mysqld /etc/apparmor.d/disable/ 2>/dev/null || true
   sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld 2>/dev/null || true
 
-  # Some hosted runners resolve api.github.com to a proxy on the host's loopback,
-  # which in a rootless container is the container itself. Use systemd-resolved.
-  # https://github.com/actions/runner-images/issues/15496
+  # Some hosted runners resolve api.github.com to the host's loopback, which fails
+  # in rootless containers. Remove this when the issue is fixed, or `runner-dns`
+  # notices stop: https://github.com/actions/runner-images/issues/15583
   github_api_ip() { getent ahostsv4 api.github.com | awk 'NR == 1 { print $1 }'; }
   api_ip=$(github_api_ip)
   echo "api.github.com resolves to '${api_ip}'"
