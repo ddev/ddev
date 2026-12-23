@@ -128,9 +128,8 @@ jobs:
           # one artifact matched the pattern; the amd64-only db variants land flat.
 
           # Everything under artifacts/ was written by a job that may have run
-          # fork-authored content, so the tag and every repository name is
-          # validated, and the tag looked up in the registry, before the
-          # first `docker push`.
+          # fork-authored content, so the tag and every repository name is validated,
+          # and the tag looked up in the registry, before the first `docker push`.
           while IFS= read -r dir; do
             tag="$(cat "$dir/tag.txt")"
 
@@ -139,10 +138,9 @@ jobs:
               exit 1
             fi
 
-            # The job handles one image, so its arch artifacts name one tag
-            # and one repository list; the manifest below is made from the
-            # first artifact's, so a later one that differs is refused
-            # rather than pushed under names that were never looked up.
+            # The manifest is made from the first artifact's tag and repositories,
+            # so a later artifact that differs is refused rather than pushed
+            # under names that were never looked up.
             if [ -z "$TAG" ]; then
               TAG="$tag"
               REPOS="$(cat "$dir/repos.txt")"
@@ -157,7 +155,7 @@ jobs:
                 echo "image-push: refusing to push - disallowed repository '$repo' from $dir" >&2
                 exit 1
               fi
-            done < "$dir/repos.txt"
+            done <<< "$REPOS"
           done < <(find artifacts -name tag.txt -printf '%h\n' | sort)
 
           if [ -z "$TAG" ]; then
@@ -165,12 +163,9 @@ jobs:
             exit 1
           fi
 
-          # tag.txt came from the fork's build, so an existing tag is not
-          # assumed to hold the same image: the job fails (a re-run after a
-          # partial push too, until the tag is deleted on Docker Hub) rather
-          # than overwrite it. A check, not a lock. The alias embeds the tag,
-          # so it is new whenever the tag is; one left behind by a deleted
-          # tag is not moved either, and only that repository goes without.
+          # tag.txt came from the fork's build, so an existing tag is not assumed
+          # to hold the same image and is never overwritten. A check, not a lock.
+          # An alias left behind by a deleted tag is not moved either.
           ALIAS_TAG="${SANITIZED_BRANCH}-${TAG}"
           if ! containers/validate-image-tag.sh "$ALIAS_TAG"; then
             echo "Alias '${ALIAS_TAG}' rejected; publishing only ${TAG}" >&2
@@ -180,7 +175,7 @@ jobs:
           while IFS= read -r repo; do
             [ -z "$repo" ] && continue
             if tag_exists "$repo" "$TAG"; then
-              echo "image-push: refusing to push - ${repo}:${TAG} already exists in the registry, and an existing tag is not overwritten" >&2
+              echo "image-push: refusing to push - ${repo}:${TAG} already exists in the registry, and an existing tag is not overwritten (to re-run after a partial push, delete it on Docker Hub first)" >&2
               exit 1
             fi
             if [ -n "$ALIAS_TAG" ] && tag_exists "$repo" "$ALIAS_TAG"; then
@@ -197,7 +192,7 @@ jobs:
             while IFS= read -r repo; do
               [ -z "$repo" ] && continue
               docker push "${repo}:${TAG}-${arch}"
-            done < "$dir/repos.txt"
+            done <<< "$REPOS"
 
             ARCHES="${ARCHES} ${arch}"
           done < <(find artifacts -name tag.txt -printf '%h\n' | sort)
