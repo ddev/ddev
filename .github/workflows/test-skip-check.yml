@@ -18,13 +18,20 @@ jobs:
           fetch-depth: 1
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - id: check
+        # `[only test-podman-rootless]` in the commit subject runs only the test
+        # workflows it names, by file name. Buildkite pipelines skip themselves
+        # for the same tag, see .buildkite/lib-only.sh.
         run: |
+          WORKFLOW_NAME=$(basename "${GITHUB_WORKFLOW_REF%%@*}" .yml)
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             echo "should_skip=false" >> $GITHUB_OUTPUT
           else
             MESSAGE=$(git log -1 --pretty=%B)
             if [[ "$MESSAGE" == *"[skip github]"* ]]; then
               echo "Found [skip github] in commit message, skipping tests"
+              echo "should_skip=true" >> $GITHUB_OUTPUT
+            elif [[ "$(git log -1 --pretty=%s)" =~ \[only\ ([^]]*test-[^]]*)\] && " ${BASH_REMATCH[1]} " != *" ${WORKFLOW_NAME} "* ]]; then
+              echo "The commit subject runs only: ${BASH_REMATCH[1]}. This is ${WORKFLOW_NAME}, skipping tests"
               echo "should_skip=true" >> $GITHUB_OUTPUT
             else
               echo "should_skip=false" >> $GITHUB_OUTPUT
