@@ -71,7 +71,7 @@ Docker platform: linux-docker · Router: traefik · DDEV version: v1.25.5
 ╭─────────────────────────────────────────────────────────────────────────────╮
 │ SERVICE       STAT       URL/PORT                        INFO               │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│ web           ● OK       https://drup.ddev.site          drupal11 PHP 8.4   │
+│ web           ● OK       https://drup.ddev.site          drupal11 PHP 8.5   │
 │                          InDocker -> Host:               Server: nginx-fpm  │
 │                           - web:80 -> 127.0.0.1:26350    Docroot: 'web'     │
 │                           - web:443 -> 127.0.0.1:23548   Perf mode: none    │

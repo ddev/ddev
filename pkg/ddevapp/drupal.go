@@ -445,6 +445,8 @@ func drupalConfigOverrideAction(app *DdevApp) error {
 		app.PHPVersion = nodeps.PHP81
 		drupalVersion = 9
 	case nodeps.AppTypeDrupal10:
+		// Drupal 10 core is tested upstream only through PHP 8.4
+		app.PHPVersion = nodeps.PHP84
 		drupalVersion = 10
 	case nodeps.AppTypeDrupal11:
 		app.CorepackEnable = true
