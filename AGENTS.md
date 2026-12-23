@@ -125,6 +125,10 @@ tidies `gui/go.mod` and fails until that change is staged.
   since, even when an earlier run passed on the same tree. Never commit past a
   failing run, and never offer to.
 
+Lint and docs targets live in `lint.mk`, which the `Makefile` includes. CI
+skips the test suites for a change to `lint.mk` alone, so never put anything
+there that building or testing uses.
+
 `scripts/install-dev-tools.sh` installs the docs tooling; `make` finds it
 without direnv.
 
