@@ -184,9 +184,16 @@ To run only some Buildkite pipelines, put `[only <pipeline> ...]` in the subject
 * `[only macos-socktainer]` - Run only the socktainer pipeline
 * `[only macos-socktainer macos-lima]` - Run only those two
 
-Every other test pipeline still starts a job, but the job exits successfully within seconds, before setting up a Docker provider or running tests, so it holds a testbot only briefly. GitHub Actions still run; add `[skip github]` to skip them too. `[skip buildkite]` and `[skip ci]` still skip everything.
+Every other test pipeline still starts a job, but the job exits successfully within seconds, before setting up a Docker provider or running tests, so it holds a testbot only briefly. GitHub Actions still run, unless you name one of their test workflows as shown below or add `[skip github]`. `[skip buildkite]` and `[skip ci]` still skip everything.
 
-* Only the subject line of the pushed commit counts. A later push without the tag runs every pipeline again, and a tag in a commit body is ignored, so squash-merging a pull request doesn't carry it into `main`.
+The same tag can name GitHub test workflows, by file name without `.yml`:
+
+* `[only test-podman-rootless]` - Run only that GitHub test workflow, and no Buildkite pipelines
+* `[only test-podman-rootless macos-lima]` - Run that workflow and the Lima pipeline
+
+This limits only the GitHub workflows whose file names start with `test-`. Others, such as "Container tests" and "Static Validation", still run.
+
+* Only the subject line of the pushed commit counts. A later push without the tag runs everything again, and a tag in a commit body is ignored, so squash-merging a pull request doesn't carry it into `main`.
 * A pull request's title doesn't count, though it works for `[skip ci]`.
 * Builds started by hand, from the Buildkite UI or with `bk build create`, ignore the tag, so you can still run a skipped pipeline.
 * Any push to a pull request cancels the Buildkite builds still running for it, even a push with `[skip ci]` or `[only ...]`. Wait for a build you care about to finish before pushing again.
