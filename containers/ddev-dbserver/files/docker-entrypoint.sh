@@ -58,9 +58,18 @@ function serverwait {
 if [ ! -d /mnt/snapshots ]; then
   ln -sf /mnt/ddev_config/ddev_snapshots /mnt/snapshots
 fi
+# The restore_snapshot arg stays with the container, so a plain `docker restart`
+# passes it again. This marker keeps that from overwriting newer data. DDEV
+# creates a new container, without the marker, for each restore.
+RESTORED_MARKER=/var/tmp/.snapshot_restored
+
+# Set to the directory a snapshot or seed is extracted to, for later removal.
+# Stays empty for a snapshot directory, which belongs to the user.
+extracted_dir=""
+
 # If we have a restore_snapshot arg, get the snapshot file/directory
 # otherwise, fail and abort startup
-if [ $# = "2" ] && [ "${1:-}" = "restore_snapshot" ] ; then
+if [ $# = "2" ] && [ "${1:-}" = "restore_snapshot" ] && [ ! -f "${RESTORED_MARKER}" ] ; then
   snapshot_basename=${2:-nothingthere}
   # An absolute path lets ddev point at a snapshot mounted somewhere other than
   # /mnt/snapshots, as `ddev start --seed-snapshot` does with a file outside the
@@ -75,6 +84,9 @@ if [ $# = "2" ] && [ "${1:-}" = "restore_snapshot" ] ; then
     echo "Restoring from snapshot file $snapshot"
     ext="${snapshot_basename##*.}"
     target="/var/tmp/${snapshot_basename}"
+    extracted_dir="${target}"
+    # An interrupted extraction leaves files that the stream tool won't overwrite
+    rm -rf "${target}"
     mkdir -p "${target}"
     cd "${target}"
     case "$ext" in
@@ -188,7 +200,9 @@ if [ ! -f "${DATADIR}/db_mariadb_version.txt" ]; then
       touch /tmp/initializing
     fi
     if [ "${target:-}" = "" ]; then
-      target=${snapshot:-/var/tmp/base_db}
+      target=/var/tmp/base_db
+      extracted_dir="${target}"
+      rm -rf "${target}"
       mkdir -p ${target} && cd ${target}
 
       snapshot=""
@@ -232,6 +246,14 @@ if [ ! -f "${DATADIR}/db_mariadb_version.txt" ]; then
     ${BACKUPTOOL} --datadir=${DATADIR} --copy-back --skip-innodb-use-native-aio --force-non-empty-directories --target-dir "$target" --user=root --password=root 2>&1 | tee "/var/log/mariabackup_copy_back_$name.log"
     echo ${server_db_version} >${DATADIR}/db_mariadb_version.txt
     echo "Database initialized from ${target}"
+    if [ "${1:-}" = "restore_snapshot" ]; then
+      touch "${RESTORED_MARKER}"
+    fi
+    if [ -n "${extracted_dir}" ]; then
+      # Leave the directory first, so mysqld doesn't start in a deleted one
+      cd /
+      rm -rf "${extracted_dir}"
+    fi
     rm -f /tmp/initializing
 fi
 
