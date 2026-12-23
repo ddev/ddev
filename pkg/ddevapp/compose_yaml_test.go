@@ -3,12 +3,14 @@ package ddevapp_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/dockerutil"
 	"github.com/ddev/ddev/pkg/fileutil"
 	"github.com/ddev/ddev/pkg/globalconfig"
+	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/testcommon"
 	"github.com/ddev/ddev/pkg/util"
 	"github.com/ddev/ddev/pkg/versionconstants"
@@ -570,4 +572,57 @@ services:
 		names = append(names, image.Image)
 	}
 	require.ElementsMatch(t, []string{"example/pull:1", "example/pull-extra:1"}, names)
+}
+
+// TestDefaultUmask checks that exec processes don't inherit umask 0000 from
+// dockerd, in any service, and that a service can still set its own umask.
+func TestDefaultUmask(t *testing.T) {
+	if err := dockerutil.CheckDockerVersion(dockerutil.DockerVersionMatrix{APIVersion: "1.56", Version: "29.8"}); err != nil {
+		t.Skip("Skipping because the Docker provider does not support the umask option")
+	}
+
+	site := TestSites[0]
+	app := &ddevapp.DdevApp{}
+	testcommon.ClearDockerEnv()
+	require.NoError(t, app.Init(site.Dir))
+
+	composeFile := app.GetConfigPath("docker-compose.umask.yaml")
+	t.Cleanup(func() {
+		_ = app.Stop(true, false)
+		_ = os.Remove(composeFile)
+		_ = os.RemoveAll(app.GetConfigPath("db_snapshots"))
+	})
+	require.NoError(t, os.WriteFile(composeFile, []byte(`services:
+  umask-default:
+    image: busybox:stable
+    command: sleep 3600
+  umask-custom:
+    image: busybox:stable
+    command: sleep 3600
+    umask: 0027
+`), 0644))
+	require.NoError(t, app.Start())
+
+	for service, expected := range map[string]string{
+		"web":           "0022",
+		"db":            "0022",
+		"umask-default": "0022",
+		"umask-custom":  "0027",
+	} {
+		out, stderr, err := app.Exec(&ddevapp.ExecOpts{Service: service, Cmd: "umask"})
+		require.NoError(t, err, "service=%s stderr=%s", service, stderr)
+		require.Equal(t, expected, strings.TrimSpace(out), "service=%s", service)
+	}
+
+	// Windows does not report the container's file mode
+	if nodeps.IsWindows() {
+		return
+	}
+	name, err := app.Snapshot(t.Name(), false)
+	require.NoError(t, err)
+	file, err := ddevapp.GetSnapshotFileFromName(name, app)
+	require.NoError(t, err)
+	info, err := os.Stat(app.GetConfigPath(filepath.Join("db_snapshots", file)))
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0644), info.Mode().Perm())
 }
