@@ -2,6 +2,8 @@ package dockerutil
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -187,5 +189,81 @@ func TestFetchServerVersionAndInfo(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Fatal("expected /info request to be canceled after /version error")
 		}
+	})
+
+	t.Run("ping connection failure returns without fallback", func(t *testing.T) {
+		t.Setenv(client.EnvOverrideAPIVersion, "")
+		var dials atomic.Int32
+
+		apiClient, err := client.New(
+			client.WithHost("tcp://127.0.0.1:1"),
+			client.WithDialContext(func(context.Context, string, string) (net.Conn, error) {
+				dials.Add(1)
+				return nil, errors.New("connection refused")
+			}),
+			client.WithAPIVersionFromEnv(),
+		)
+		require.NoError(t, err)
+		defer apiClient.Close()
+
+		_, _, err = fetchServerVersionAndInfo(context.Background(), apiClient, "tcp://127.0.0.1:1")
+		require.Error(t, err)
+		require.True(t, client.IsErrConnectionFailed(err))
+		// Ping tries HEAD then GET; sequential fallback would add 3 more dials.
+		require.Equal(t, int32(2), dials.Load())
+	})
+
+	t.Run("ping dial timeout returns without fallback", func(t *testing.T) {
+		t.Setenv(client.EnvOverrideAPIVersion, "")
+		var dials atomic.Int32
+
+		apiClient, err := client.New(
+			client.WithHost("tcp://127.0.0.1:1"),
+			client.WithDialContext(func(context.Context, string, string) (net.Conn, error) {
+				dials.Add(1)
+				return nil, context.DeadlineExceeded
+			}),
+			client.WithAPIVersionFromEnv(),
+		)
+		require.NoError(t, err)
+		defer apiClient.Close()
+
+		_, _, err = fetchServerVersionAndInfo(context.Background(), apiClient, "tcp://127.0.0.1:1")
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.Equal(t, int32(2), dials.Load())
+	})
+
+	t.Run("ping HTTP error falls back to sequential", func(t *testing.T) {
+		t.Setenv(client.EnvOverrideAPIVersion, "")
+		var versions, infos atomic.Int32
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/_ping"):
+				http.Error(w, "forbidden", http.StatusForbidden)
+			case strings.HasSuffix(r.URL.Path, "/version"):
+				versions.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"Version":"29.10.2"}`))
+			case strings.HasSuffix(r.URL.Path, "/info"):
+				infos.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"ServerVersion":"29.10.2"}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+
+		apiClient, err := client.New(client.WithHost(srv.URL), client.WithAPIVersionFromEnv())
+		require.NoError(t, err)
+		defer apiClient.Close()
+
+		ver, info, err := fetchServerVersionAndInfo(context.Background(), apiClient, srv.URL)
+		require.NoError(t, err)
+		require.Equal(t, "29.10.2", ver.Version)
+		require.Equal(t, "29.10.2", info.ServerVersion)
+		require.Equal(t, int32(1), versions.Load())
+		require.Equal(t, int32(1), infos.Load())
 	})
 }

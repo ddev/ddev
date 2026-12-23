@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -121,9 +122,13 @@ func fetchServerVersionAndInfo(ctx context.Context, apiClient client.APIClient, 
 	}
 
 	// Negotiate once before concurrent calls so ServerVersion and Info don't
-	// each send HEAD /_ping; fall back to sequential calls if ping fails.
+	// each send HEAD /_ping; fall back to sequential calls if /_ping is rejected.
 	if os.Getenv(client.EnvOverrideAPIVersion) == "" {
 		if _, err := apiClient.Ping(ctx, client.PingOptions{NegotiateAPIVersion: true}); err != nil {
+			// Context errors (including dial timeouts) are not marked as failed connections.
+			if client.IsErrConnectionFailed(err) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+				return client.ServerVersionResult{}, system.Info{}, err
+			}
 			return fetchServerVersionAndInfoSequential(ctx, apiClient)
 		}
 	}
