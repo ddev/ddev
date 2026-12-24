@@ -1562,18 +1562,6 @@ func (app *DdevApp) ProcessHooks(hookName string) error {
 	tasks := app.tasksForHook(hookName)
 	if len(tasks) > 0 {
 		output.UserOut.Debugf("Executing %s hook...", hookName)
-		// Git Bash on Windows can present its terminal as a pipe.
-		if !isatty.IsTerminal(os.Stdin.Fd()) && !isatty.IsCygwinTerminal(os.Stdin.Fd()) {
-			// Piped input is for the command, so hooks must not consume it.
-			if devNull, err := os.Open(os.DevNull); err == nil {
-				stdin := os.Stdin
-				os.Stdin = devNull
-				defer func() {
-					os.Stdin = stdin
-					_ = devNull.Close()
-				}()
-			}
-		}
 	}
 
 	for _, ht := range tasks {
@@ -2947,7 +2935,7 @@ type ExecOpts struct {
 	RawCmd []string
 	// Nocapture if true causes use of ComposeNoCapture, so the stdout and stderr go right to stdout/stderr
 	NoCapture bool
-	// NoStdin keeps a captured command from consuming ddev's piped stdin
+	// NoStdin leaves stdin unattached, so the command can't consume ddev's input
 	NoStdin bool
 	// Tty if true causes a tty to be allocated
 	Tty bool
@@ -3096,7 +3084,7 @@ func (app *DdevApp) Exec(opts *ExecOpts) (string, string, error) {
 		Service:     opts.Service,
 		Command:     command,
 		Tty:         tty,
-		Interactive: true,
+		Interactive: !opts.NoStdin,
 		Detach:      opts.Detach,
 		WorkingDir:  opts.Dir,
 		User:        opts.User,
@@ -3107,7 +3095,7 @@ func (app *DdevApp) Exec(opts *ExecOpts) (string, string, error) {
 	if opts.NoCapture || opts.Tty {
 		err = dockerutil.ExecWithStreams(execProject.Name, runOpts, stdout, stderr)
 	} else {
-		if !opts.NoStdin && !isatty.IsTerminal(os.Stdin.Fd()) {
+		if !isatty.IsTerminal(os.Stdin.Fd()) {
 			// Forward piped stdin so exec commands can read it even without Tty.
 			restore, _ := dockerutil.SetExecStdin(os.Stdin)
 			defer restore()
@@ -3141,7 +3129,7 @@ func (app *DdevApp) Exec(opts *ExecOpts) (string, string, error) {
 // failure the same way errorWithOutput does elsewhere. Shared by
 // ExecOnHostOrService's host branch and the exec-host hook task, which need
 // identical behavior on the host.
-func runHostCommandWithCapturedOutput(app *DdevApp, cmd string) error {
+func runHostCommandWithCapturedOutput(app *DdevApp, cmd string, options ...exec.CmdOption) error {
 	cwd, _ := os.Getwd()
 	appRoot := app.GetAppRoot()
 	if err := os.Chdir(appRoot); err != nil {
@@ -3161,7 +3149,7 @@ func runHostCommandWithCapturedOutput(app *DdevApp, cmd string) error {
 	_ = app.DockerEnv()
 	// Interactive: these commands prompt for ssh passphrases and print
 	// transfer progress, so they keep stdin and a live terminal.
-	out, err := exec.RunInteractiveCommandWithCapture(bashPath, []string{"-c", cmd})
+	out, err := exec.RunInteractiveCommandWithCapture(bashPath, []string{"-c", cmd}, options...)
 	if err != nil {
 		return errorWithOutput(err, out)
 	}
