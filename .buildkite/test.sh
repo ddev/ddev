@@ -42,8 +42,8 @@ if [ "$(uname -s)" = "Linux" ]; then
 fi
 os=$(go env GOOS)
 
-# GOTEST_SHORT=16 means drupal11
-export GOTEST_SHORT=16
+# GOTEST_SHORT=22 means drupal12
+export GOTEST_SHORT=22
 if [ ${OSTYPE:-unknown}  = "msys" ]; then export GOTEST_SHORT=true; fi
 
 export DDEV_SKIP_NODEJS_TEST=true

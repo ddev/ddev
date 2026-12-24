@@ -383,10 +383,10 @@ var (
 		// 22: drupal12
 		{
 			Name:                          "TestPkgDrupal12",
-			SourceURL:                     "https://github.com/ddev/test-drupal12/archive/refs/tags/12.x-dev.tar.gz",
-			ArchiveInternalExtractionPath: "test-drupal12-12.x-dev/",
-			FilesTarballURL:               "https://github.com/ddev/test-drupal12/releases/download/12.x-dev/files.tgz",
-			DBTarURL:                      "https://github.com/ddev/test-drupal12/releases/download/12.x-dev/db.sql.tar.gz",
+			SourceURL:                     "https://github.com/ddev/test-drupal12/archive/refs/tags/12.0.1.tar.gz",
+			ArchiveInternalExtractionPath: "test-drupal12-12.0.1/",
+			FilesTarballURL:               "https://github.com/ddev/test-drupal12/releases/download/12.0.1/files.tgz",
+			DBTarURL:                      "https://github.com/ddev/test-drupal12/releases/download/12.0.1/db.sql.tar.gz",
 			FullSiteTarballURL:            "",
 			Type:                          nodeps.AppTypeDrupal12,
 			Docroot:                       "web",
@@ -1344,7 +1344,17 @@ func TestDdevImportDB(t *testing.T) {
 	app := &ddevapp.DdevApp{}
 	origDir, _ := os.Getwd()
 
-	site := TestSites[0]
+	// Use drupal12 so that the hash_salt check runs wherever this test does
+	site := FullTestSites[22]
+	// TestMain prepares only one site when GOTEST_SHORT is set
+	if site.Dir == "" || !fileutil.FileExists(site.Dir) {
+		_ = (&ddevapp.DdevApp{Name: site.Name}).Stop(true, false)
+		_ = globalconfig.RemoveProjectInfo(site.Name)
+
+		err := site.Prepare()
+		require.NoError(t, err)
+		t.Cleanup(site.Cleanup)
+	}
 
 	runTime := util.TimeTrackC(fmt.Sprintf("%s %s", site.Name, t.Name()))
 
@@ -1434,21 +1444,11 @@ func TestDdevImportDB(t *testing.T) {
 			assert.Equal("db", out, "found extra database, file=%s dbType=%s dbVersion=%s out=%s, stderr=%s", file, dbType, app.Database.Version, out, stderr)
 		}
 
-		// Test that a settings file has correct hash_salt format
-		switch app.Type {
-		case nodeps.AppTypeDrupal7:
-			drupalHashSalt, err := fileutil.FgrepStringInFile(app.SiteDdevSettingsFile, "$drupal_hash_salt")
-			assert.NoError(err)
-			assert.True(drupalHashSalt)
-		case nodeps.AppTypeDrupal11:
-			settingsHashSalt, err := fileutil.FgrepStringInFile(app.SiteDdevSettingsFile, "settings['hash_salt']")
-			assert.NoError(err)
-			assert.True(settingsHashSalt)
-		case nodeps.AppTypeWordPress:
-			hasAuthSalt, err := fileutil.FgrepStringInFile(app.SiteSettingsPath, "SECURE_AUTH_SALT")
-			assert.NoError(err)
-			assert.True(hasAuthSalt)
-		}
+		// Test that the settings file has correct hash_salt format
+		settingsHashSalt, err := fileutil.FgrepStringInFile(app.SiteDdevSettingsFile, "settings['hash_salt']")
+		assert.NoError(err)
+		assert.True(settingsHashSalt)
+
 		err = app.Stop(true, false)
 		require.NoError(t, err)
 	}
@@ -3851,7 +3851,7 @@ func TestHttpsRedirection(t *testing.T) {
 	projectTypes := ddevapp.GetValidAppTypes()
 	webserverTypes := []string{nodeps.WebserverNginxFPM, nodeps.WebserverApacheFPM}
 	if testcommon.IsGotestShort(t) {
-		projectTypes = []string{nodeps.AppTypePHP, nodeps.AppTypeDrupal11}
+		projectTypes = []string{nodeps.AppTypePHP, nodeps.AppTypeDrupal12}
 	}
 	for _, projectType := range projectTypes {
 		// TODO: Fix the Laravel config so it can do the redir_abs.php successfully on nginx-fpm

@@ -20,8 +20,8 @@ func TestComposer(t *testing.T) {
 	app := &ddevapp.DdevApp{}
 	origDir, _ := os.Getwd()
 
-	// Use drupal11 only for this test, need a little Composer action
-	site := FullTestSites[16]
+	// Use drupal12 only for this test, need a little Composer action
+	site := FullTestSites[22]
 	// If running this with GOTEST_SHORT we have to create the directory, tarball etc.
 	if site.Dir == "" || !fileutil.FileExists(site.Dir) {
 		app := &ddevapp.DdevApp{Name: site.Name}

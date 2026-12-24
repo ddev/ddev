@@ -64,10 +64,10 @@ on:
         type: string
         default: ''
       gotest_short:
-        description: 'GOTEST_SHORT value (16=drupal11 only)'
+        description: 'GOTEST_SHORT value (22=drupal12 only)'
         required: false
         type: string
-        default: '16' # 16 is drupal11; means in TestFullSiteSetup we only use drupal11 by default
+        default: '22' # 22 is drupal12; means in TestFullSiteSetup we only use drupal12 by default
       make_target:
         description: 'MAKE_TARGET value'
         required: false
