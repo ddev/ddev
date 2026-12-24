@@ -8,7 +8,8 @@ defaults:
 # image-push.yml that lives on the default branch - never the fork's copy,
 # and this workflow never checks out or executes the triggering PR's code.
 # It only loads the artifact "Image build" produced (an inert tarball plus
-# metadata) and pushes it, after re-validating the tag.
+# metadata) and pushes it, after re-validating the tag and checking that
+# nothing is already published under it.
 #
 # By the time an artifact exists to push, image-build-push.yml's `approve`
 # job has already required maintainer sign-off (or PR-author authorization)
@@ -108,6 +109,13 @@ jobs:
           ALIAS_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -eu -o pipefail
+          # A bare `if` would read exit 3 (the registry didn't answer) as
+          # "missing" - the same wrapper image-build-push.yml uses.
+          tag_exists() {
+            containers/registry-tag-exists.sh "$1" "$2" && return 0
+            [ $? -eq 1 ] || exit 1
+            return 1
+          }
           SANITIZED_BRANCH="$(echo "$ALIAS_BRANCH" | sed -E 's/[^A-Za-z0-9_.-]+/-/g')"
           # The revision is this workflow's own checkout (the default branch),
           # not the fork's, so record the commit the artifact was built from.
@@ -120,14 +128,34 @@ jobs:
           # one artifact matched the pattern; the amd64-only db variants land flat.
 
           # Everything under artifacts/ was written by a job that may have run
-          # fork-authored content, so the tag and every repository name is
-          # validated before it reaches a `docker push`.
+          # fork-authored content, so the tag, architecture and repository names are
+          # validated, and the tag looked up, before the first `docker push`.
           while IFS= read -r dir; do
-            arch="$(cat "$dir/arch.txt")"
             tag="$(cat "$dir/tag.txt")"
 
             if ! containers/validate-image-tag.sh "$tag"; then
               echo "image-push: refusing to push - invalid tag '$tag' from $dir" >&2
+              exit 1
+            fi
+
+            # The per-arch tag is pushed without a lookup, so only the
+            # architectures DDEV builds may be its suffix.
+            case "$(cat "$dir/arch.txt")" in
+              amd64 | arm64) ;;
+              *)
+                echo "image-push: refusing to push - unexpected architecture in $dir/arch.txt" >&2
+                exit 1
+                ;;
+            esac
+
+            # The manifest is made from the first artifact's tag and repositories,
+            # so a later artifact that differs is refused rather than pushed
+            # under names that were never looked up.
+            if [ -z "$TAG" ]; then
+              TAG="$tag"
+              REPOS="$(cat "$dir/repos.txt")"
+            elif [ "$tag" != "$TAG" ] || [ "$(cat "$dir/repos.txt")" != "$REPOS" ]; then
+              echo "image-push: refusing to push - $dir names a tag or repositories that differ from the first artifact's" >&2
               exit 1
             fi
 
@@ -137,24 +165,47 @@ jobs:
                 echo "image-push: refusing to push - disallowed repository '$repo' from $dir" >&2
                 exit 1
               fi
-            done < "$dir/repos.txt"
-
-            docker load -i "$dir/image.tar"
-
-            while IFS= read -r repo; do
-              [ -z "$repo" ] && continue
-              docker push "${repo}:${tag}-${arch}"
-            done < "$dir/repos.txt"
-
-            TAG="$tag"
-            ARCHES="${ARCHES} ${arch}"
-            [ -n "$REPOS" ] || REPOS="$(cat "$dir/repos.txt")"
+            done <<< "$REPOS"
           done < <(find artifacts -name tag.txt -printf '%h\n' | sort)
 
           if [ -z "$TAG" ]; then
             echo "image-push: the matrix named an image with no artifact" >&2
             exit 1
           fi
+
+          # tag.txt came from the fork's build, so an existing tag is not assumed
+          # to hold the same image and is never overwritten. A check, not a lock.
+          # An alias left behind by a deleted tag is not moved either.
+          ALIAS_TAG="${SANITIZED_BRANCH}-${TAG}"
+          if ! containers/validate-image-tag.sh "$ALIAS_TAG"; then
+            echo "Alias '${ALIAS_TAG}' rejected; publishing only ${TAG}" >&2
+            ALIAS_TAG=""
+          fi
+          ALIAS_EXISTS=""
+          while IFS= read -r repo; do
+            [ -z "$repo" ] && continue
+            if tag_exists "$repo" "$TAG"; then
+              echo "image-push: refusing to push - ${repo}:${TAG} already exists in the registry, and an existing tag is not overwritten (to re-run after a partial push, delete it on Docker Hub first)" >&2
+              exit 1
+            fi
+            if [ -n "$ALIAS_TAG" ] && tag_exists "$repo" "$ALIAS_TAG"; then
+              echo "Alias '${ALIAS_TAG}' already exists in ${repo}; publishing only ${TAG} there" >&2
+              ALIAS_EXISTS="${ALIAS_EXISTS} ${repo}"
+            fi
+          done <<< "$REPOS"
+
+          while IFS= read -r dir; do
+            arch="$(cat "$dir/arch.txt")"
+
+            docker load -i "$dir/image.tar"
+
+            while IFS= read -r repo; do
+              [ -z "$repo" ] && continue
+              docker push "${repo}:${TAG}-${arch}"
+            done <<< "$REPOS"
+
+            ARCHES="${ARCHES} ${arch}"
+          done < <(find artifacts -name tag.txt -printf '%h\n' | sort)
 
           # Docker Hub token for deleting the intermediary per-arch tags below,
           # same cleanup push-tagged-image.yml/push-tagged-dbimage.yml already do.
@@ -170,12 +221,10 @@ jobs:
               arch_tags+=("${repo}:${TAG}-${arch}")
             done
             names=(-t "${repo}:${TAG}")
-            alias_tag="${SANITIZED_BRANCH}-${TAG}"
-            if containers/validate-image-tag.sh "$alias_tag"; then
-              names+=(-t "${repo}:${alias_tag}")
-            else
-              echo "Alias '${alias_tag}' rejected; publishing only ${TAG}" >&2
-            fi
+            case " ${ALIAS_EXISTS} " in
+              *" ${repo} "*) ;;
+              *) [ -z "$ALIAS_TAG" ] || names+=(-t "${repo}:${ALIAS_TAG}") ;;
+            esac
             read -r -a annotations <<< "$(containers/image-metadata.sh annotations "$TAG")"
             docker buildx imagetools create "${annotations[@]}" "${names[@]}" "${arch_tags[@]}"
             # See the same note in image-build-push.yml: a Docker manifest
