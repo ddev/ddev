@@ -128,8 +128,8 @@ jobs:
           # one artifact matched the pattern; the amd64-only db variants land flat.
 
           # Everything under artifacts/ was written by a job that may have run
-          # fork-authored content, so the tag and every repository name is validated,
-          # and the tag looked up in the registry, before the first `docker push`.
+          # fork-authored content, so the tag, architecture and repository names are
+          # validated, and the tag looked up, before the first `docker push`.
           while IFS= read -r dir; do
             tag="$(cat "$dir/tag.txt")"
 
@@ -137,6 +137,16 @@ jobs:
               echo "image-push: refusing to push - invalid tag '$tag' from $dir" >&2
               exit 1
             fi
+
+            # The per-arch tag is pushed without a lookup, so only the
+            # architectures DDEV builds may be its suffix.
+            case "$(cat "$dir/arch.txt")" in
+              amd64 | arm64) ;;
+              *)
+                echo "image-push: refusing to push - unexpected architecture in $dir/arch.txt" >&2
+                exit 1
+                ;;
+            esac
 
             # The manifest is made from the first artifact's tag and repositories,
             # so a later artifact that differs is refused rather than pushed
