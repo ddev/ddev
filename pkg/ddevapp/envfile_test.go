@@ -85,27 +85,10 @@ func TestEnvValuesInContainerAndPHP(t *testing.T) {
 		return got
 	}
 
-	// Each source reads the written value unchanged, except these today
-	differs := map[string]map[string]string{
-		"ENVCHECK_BACKSLASH": {
-			"env":          "C:\newtable",
-			"interpolated": "C:\new\table",
-			"phpdotenv":    "C:\new\table",
-			"symfony":      "C:\new\\table",
-		},
-		// A value that ends in a double quote ends in a backslash
-		"ENVCHECK_DQUOTE": {"env": `say "hi\`},
-		// The env file is rendered as a Go template when it's written
-		"ENVCHECK_TEMPLATE": {"env": "<no value>", "interpolated": "<no value>", "phpdotenv": "<no value>", "symfony": "<no value>"},
-	}
 	checkWritten := func(t *testing.T, got map[string]map[string]any, sources ...string) {
 		for name, value := range written {
 			for _, source := range sources {
-				want, ok := differs[name][source]
-				if !ok {
-					want = value
-				}
-				require.Equal(t, want, got[name][source], "%s from %s", name, source)
+				require.Equal(t, value, got[name][source], "%s from %s", name, source)
 			}
 		}
 	}

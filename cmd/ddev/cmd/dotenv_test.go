@@ -116,12 +116,12 @@ func TestCmdDotEnvGetAndSet(t *testing.T) {
 	require.NoError(t, err, "out=%s", out)
 	require.Equal(t, out, `Test$variable\nwith\n_new_lines`+"\n")
 
-	// Double quotes should be escaped, and test setting several variables at once
+	// Test setting several variables at once
 	out, err = exec.RunHostCommand(DdevBin, "dotenv", "set", envFile, "--my-value", `"t'h"i's`, "--another-value", "foobar")
 	require.NoError(t, err, "out=%s", out)
 	out, err = exec.RunHostCommand(DdevBin, "dotenv", "get", envFile, "--my-value")
 	require.NoError(t, err, "out=%s", out)
-	require.Equal(t, out, `\"t'h\"i's`+"\n")
+	require.Equal(t, out, `"t'h"i's`+"\n")
 	out, err = exec.RunHostCommand(DdevBin, "dotenv", "get", envFile, "--another-value")
 	require.NoError(t, err, "out=%s", out)
 	require.Equal(t, out, "foobar\n")
@@ -131,23 +131,18 @@ func TestCmdDotEnvGetAndSet(t *testing.T) {
 	require.NoError(t, err, "out=%s", out)
 	require.Equal(t, out, "custom value\n")
 
-	// Today get prints the value Go-escaped, and some values don't read back
-	// as they were set
 	specialFile := filepath.Join(testDir, ".env.special")
-	for value, want := range map[string]string{
-		"a)b;c`id`":     "a)b;c`id`",
-		"$HOME ${HOME}": "$HOME ${HOME}",
-		`C:\new\table`:  `C:\newtable`,
-		"{{ .Name }}":   "<no value>",
-		"line1\nline2":  `line1\nline2`,
-	} {
-		_ = os.Remove(specialFile)
-		out, err = exec.RunHostCommand(DdevBin, "dotenv", "set", specialFile, "--special-value", value)
-		require.NoError(t, err, "value=%q out=%s", value, out)
+	for _, value := range []string{"a)b;c`id`", "$HOME ${HOME}", `C:\new\table`, `say "hi"`, "{{ .Name }}", "line1\nline2"} {
+		// Set it twice, so replacing the value is covered too
+		for range 2 {
+			out, err = exec.RunHostCommand(DdevBin, "dotenv", "set", specialFile, "--special-value", value, "--other", "x")
+			require.NoError(t, err, "value=%q out=%s", value, out)
+		}
 		out, err = exec.RunHostCommand(DdevBin, "dotenv", "get", specialFile, "--special-value")
 		require.NoError(t, err, "value=%q out=%s", value, out)
-		require.Equal(t, want+"\n", out, "value=%q", value)
+		require.Equal(t, value+"\n", out, "value=%q", value)
 	}
+	// Today godotenv can't read back a value that ends in a backslash
 	_ = os.Remove(specialFile)
 	out, err = exec.RunHostCommand(DdevBin, "dotenv", "set", specialFile, "--special-value", `ends with \`)
 	require.NoError(t, err, "out=%s", out)

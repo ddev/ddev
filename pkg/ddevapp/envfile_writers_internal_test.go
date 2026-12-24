@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ddev/ddev/pkg/util"
 	"github.com/joho/godotenv"
 	"github.com/stretchr/testify/require"
 )
@@ -21,6 +22,7 @@ MAIL_FROM_NAME="${CUSTOM_NAME}"
 SINGLE_QUOTED='keep $this \n as is'
 UNQUOTED=value # trailing comment
 SPACED = spaced value
+TEMPLATE="{{ not a template }}"
 MULTILINE="first
 second"
 EMPTY=
@@ -125,11 +127,8 @@ func TestProjectTypeEnvWritersKeepOtherLines(t *testing.T) {
 			require.Equal(t, lineIndex(seedLines, activeName), lineIndex(resultLines, activeName), "%s moved", activeName)
 			require.Equal(t, lineIndex(seedLines, commentedName), lineIndex(resultLines, commentedName), "%s moved", commentedName)
 			if tc.crlf {
-				// Today a managed line is written with LF, other lines keep CRLF
 				for _, line := range resultLines {
-					if m := envLineNameRegex.FindStringSubmatch(line); m != nil && changed[m[1]] {
-						require.False(t, strings.HasSuffix(line, "\r\n"), "%q", line)
-					} else if line != "" {
+					if line != "" {
 						require.True(t, strings.HasSuffix(line, "\r\n"), "%q", line)
 					}
 				}
@@ -146,10 +145,22 @@ func TestProjectTypeEnvWritersKeepOtherLines(t *testing.T) {
 			require.Equal(t, result, string(b), "a second start must not change the file")
 			info, err := os.Stat(checkPath)
 			require.NoError(t, err)
-			// Today every start rewrites the file, even when nothing changed
-			require.False(t, info.ModTime().Equal(past), "a second start rewrites the file")
+			require.True(t, info.ModTime().Equal(past), "a second start must not rewrite the file")
 		})
 	}
+}
+
+// TestProjectTypeEnvWriterUnparsableLine tests that a line godotenv can't
+// parse doesn't stop the update, since the framework is what reads the file
+func TestProjectTypeEnvWriterUnparsableLine(t *testing.T) {
+	app, err := NewApp(t.TempDir(), false)
+	require.NoError(t, err)
+	envFile := filepath.Join(app.AppRoot, ".env")
+	require.NoError(t, os.WriteFile(envFile, []byte("my-var=x\nDB_HOST=127.0.0.1\n"), 0644))
+	require.NoError(t, laravelPostStartAction(app))
+	contents, err := os.ReadFile(envFile)
+	require.NoError(t, err)
+	require.Contains(t, string(contents), "my-var=x\nDB_HOST=\"db\"\n")
 }
 
 // withoutNames returns lines without those that set or comment out one of names
@@ -172,4 +183,19 @@ func lineIndex(lines []string, name string) int {
 		}
 	}
 	return -1
+}
+
+// TestShopware6EnvMessage tests that the "Updating" message is shown only
+// when .env.local changes
+func TestShopware6EnvMessage(t *testing.T) {
+	app, err := NewApp(t.TempDir(), false)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, ".env.local"), []byte("APP_ENV=prod\n"), 0644))
+	for _, want := range []bool{true, false} {
+		restore := util.CaptureUserErr()
+		err := shopware6PostStartAction(app)
+		out := restore()
+		require.NoError(t, err)
+		require.Equal(t, want, strings.Contains(out, "Updating "), "out=%q", out)
+	}
 }

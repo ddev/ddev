@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
+	"github.com/ddev/ddev/pkg/dotenv"
 	"github.com/ddev/ddev/pkg/output"
 	"github.com/ddev/ddev/pkg/util"
 	"github.com/spf13/cobra"
@@ -124,7 +125,7 @@ func dotEnvSet(cmd *cobra.Command, arg string, app *ddevapp.DdevApp) {
 	// Prepare the friendly message with formatted environment variables
 	var formattedVars []string
 	for _, k := range rawResultKeys {
-		formattedVars = append(formattedVars, fmt.Sprintf(`%s=%v`, k, ddevapp.EscapeEnvFileValue(changedEnvMap[k])))
+		formattedVars = append(formattedVars, fmt.Sprintf(`%s=%v`, k, dotenv.Quote(changedEnvMap[k])))
 	}
 	friendlyMsg := fmt.Sprintf("Updated %s with:\n\n%s", envFile, strings.Join(formattedVars, "\n"))
 	output.UserOut.WithField("raw", changedEnvMap).Print(friendlyMsg)
