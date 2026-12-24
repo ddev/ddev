@@ -60,10 +60,9 @@ function stop_orbstack {
   ${TIMEOUT} 60s orb stop || true
 }
 
-# Helper: start orbstack synchronously, bounded by TIMEOUT. orb start is run in the
-# foreground (not backgrounded) so the caller knows it has actually run to completion
-# or timed out before moving on; a backgrounded orb start can be killed by CI
-# job-cleanup before the VM finishes coming up.
+# Helper: start orbstack, bounded by TIMEOUT. As of OrbStack 2.3.0, orb start returns
+# once docker is ready, and right away when it already is.
+# See https://github.com/orbstack/orbstack/issues/1629
 function start_orbstack {
   echo "Starting orbstack"
   ${TIMEOUT} 60s orb start || true
@@ -422,7 +421,7 @@ function provider_bringup {
 
       "orbstack")
         export DOCKER_CONTEXT=orbstack
-        context_is_up "${DOCKER_CONTEXT}" || start_orbstack
+        start_orbstack
         ;;
 
       "rancher-desktop")
@@ -583,7 +582,7 @@ function provider_shutdown {
 
 function restore_resting_provider {
   if command -v orb >/dev/null 2>&1 ; then
-    context_is_up orbstack || start_orbstack
+    start_orbstack
     docker context use orbstack >/dev/null || true
   else
     docker context use desktop-linux >/dev/null || true
