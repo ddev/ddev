@@ -6,7 +6,7 @@
 
 # debian:trixie-slim, multi-arch index digest
 ARG BASE_IMAGE=debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
-ARG PHP_DEFAULT_VERSION="8.4"
+ARG PHP_DEFAULT_VERSION="8.5"
 
 ### ---------------------------base-----------------------------------------
 ### The Debian base with the sury PHP repository, used by every other stage

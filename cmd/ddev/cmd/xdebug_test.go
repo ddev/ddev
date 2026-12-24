@@ -18,7 +18,7 @@ func TestCmdXdebug(t *testing.T) {
 
 	// TestDdevXdebugEnabled has already tested enough versions, so limit it here.
 	// and this is a pretty limited test, doesn't do much but turn on and off
-	phpVersions := []string{nodeps.PHP83, nodeps.PHP84}
+	phpVersions := []string{nodeps.PHP84, nodeps.PHP85}
 
 	pwd, _ := os.Getwd()
 	v := TestSites[0]

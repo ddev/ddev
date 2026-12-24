@@ -21,7 +21,7 @@ export HOST_HTTPS_PORT="8443"
 export CONTAINER_HTTP_PORT="80"
 export CONTAINER_HTTPS_PORT="443"
 export CONTAINER_NAME=webserver-test
-export PHP_VERSION=8.4
+export PHP_VERSION=8.5
 export WEBSERVER_TYPE=nginx-fpm
 
 export MOUNTUID=33
@@ -107,7 +107,7 @@ for PHP_VERSION in 8.2 8.3 8.4 8.5 8.6; do
 done
 
 for project_type in backdrop craftcms drupal drupal7 drupal10 drupal11 laravel magento magento2 maho modx symfony typo3 wordpress default; do
-  export PHP_VERSION="8.4"
+  export PHP_VERSION="8.5"
   export project_type
   runwebserver -u "$MOUNTUID:$MOUNTGID" --group-add 0 -p "$HOST_HTTP_PORT:$CONTAINER_HTTP_PORT" -p "$HOST_HTTPS_PORT:$CONTAINER_HTTPS_PORT" -e "DOCROOT=docroot" -e "DDEV_PHP_VERSION=$PHP_VERSION" -e "DDEV_PROJECT_TYPE=$project_type"
   if ! containerwait; then
@@ -119,14 +119,14 @@ for project_type in backdrop craftcms drupal drupal7 drupal10 drupal11 laravel m
   cleanup
 done
 
-runwebserver -u "$MOUNTUID:$MOUNTGID" --group-add 0 -p "$HOST_HTTP_PORT:$CONTAINER_HTTP_PORT" -p "$HOST_HTTPS_PORT:$CONTAINER_HTTPS_PORT" -e "DDEV_PHP_VERSION=8.4" --mount "type=bind,src=$PWD/tests/ddev-webserver/testdata,target=/mnt/ddev_config"
+runwebserver -u "$MOUNTUID:$MOUNTGID" --group-add 0 -p "$HOST_HTTP_PORT:$CONTAINER_HTTP_PORT" -p "$HOST_HTTPS_PORT:$CONTAINER_HTTPS_PORT" -e "DDEV_PHP_VERSION=8.5" --mount "type=bind,src=$PWD/tests/ddev-webserver/testdata,target=/mnt/ddev_config"
 containerwait
 
 bats tests/ddev-webserver/custom_config.bats
 
 cleanup
 
-runwebserver -u "$MOUNTUID:$MOUNTGID" --group-add 0 -p "$HOST_HTTP_PORT:$CONTAINER_HTTP_PORT" -p "$HOST_HTTPS_PORT:$CONTAINER_HTTPS_PORT" -e "DDEV_PHP_VERSION=8.4" --mount "type=bind,src=$PWD/tests/ddev-webserver/testdata,target=/mnt/ddev_config"
+runwebserver -u "$MOUNTUID:$MOUNTGID" --group-add 0 -p "$HOST_HTTP_PORT:$CONTAINER_HTTP_PORT" -p "$HOST_HTTPS_PORT:$CONTAINER_HTTPS_PORT" -e "DDEV_PHP_VERSION=8.5" --mount "type=bind,src=$PWD/tests/ddev-webserver/testdata,target=/mnt/ddev_config"
 containerwait
 bats tests/ddev-webserver/imagemagick.bats
 

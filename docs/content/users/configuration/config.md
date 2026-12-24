@@ -21,12 +21,12 @@ You can hand-edit the YAML files DDEV creates for you after running [`ddev confi
 === "config.yaml"
 
     ```yaml
-    php_version: "8.4"
+    php_version: "8.5"
     ```
 === "`ddev config`"
 
     ```shell
-    ddev config --php-version 8.4
+    ddev config --php-version 8.5
     ```
 
     Run `ddev help config` to see all the available config arguments.
@@ -608,7 +608,7 @@ The PHP version the project should use.
 
 | Type | Default | Usage
 | -- |---------| --
-| :octicons-file-directory-16: project | `8.4` | Can be `5.6` through `8.6`. New versions are added when released upstream.
+| :octicons-file-directory-16: project | `8.5` | Can be `5.6` through `8.6`. New versions are added when released upstream.
 
 You can only specify the major version (`7.3`), not a minor version (`7.3.2`), from those explicitly available.
 

@@ -71,6 +71,7 @@ func TestConfigOverrideAction(t *testing.T) {
 		nodeps.AppTypeCraftCms:     nodeps.PHPDefault,
 		nodeps.AppTypeDrupal6:      nodeps.PHP56,
 		nodeps.AppTypeDrupal7:      nodeps.PHP82,
+		nodeps.AppTypeDrupal10:     nodeps.PHP84,
 		nodeps.AppTypeDrupal11:     nodeps.PHPDefault,
 		nodeps.AppTypeDrupal12:     nodeps.PHP85,
 		nodeps.AppTypeJoomla:       nodeps.PHPDefault,
