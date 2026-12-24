@@ -750,7 +750,7 @@ Flags:
 * `--dir`, `-d`: Define the execution directory within the container.
 * `--raw`: Use raw exec (do not interpret with Bash inside container). (default `true`)
 * `--project`, `-p`: Specify a project where to run the command. Defaults to the project in the current directory.
-* `--service`, `-s`: Define the service to connect to. (e.g. `web`, `db`) (default `"web"`)
+* `--service`, `-s`: Defines the service to use (e.g. `web`, `db`). (default `"web"`)
 * `--quiet`, `-q`: Suppress detailed error message.
 * `--user`, `-u`: Defines the user to run shell as.
 
@@ -1037,7 +1037,7 @@ Get the logs from your running services.
 Flags:
 
 * `--follow`, `-f`: Follow the logs in real time.
-* `--service`, `-s`: Defines the service to retrieve logs from (e.g. `web`, `db`). (default `"web"`)
+* `--service`, `-s`: Defines the service to use (e.g. `web`, `db`). (default `"web"`)
 * `--tail`: How many lines to show.
 * `--time`, `-t`: Add timestamps to logs.
 
@@ -1384,7 +1384,7 @@ ddev querious
 
 Restart one or several projects.
 
-With `--service`, only the named services get new containers, with their images built as `ddev start` builds them, and the rest of the project keeps running. This also brings back a service that is unhealthy or has crashed. A service in an [optional profile](../extend/custom-compose-files.md#optional-services) has to be started first, with `ddev start --profiles` or `ddev restart --profiles`. Restarting `web` restarts the whole project, with the optional services that were started.
+With `--service`, only the named services get new containers, with their images built as `ddev start` builds them, and the rest of the project keeps running. This also brings back a service that is unhealthy or has crashed. A named service that isn’t running starts, as with [`ddev start --service`](#start).
 
 Flags:
 
@@ -1599,7 +1599,7 @@ Starts a shell session in a service container. Uses the web service by default.
 Flags:
 
 * `--dir`, `-d`: Defines the destination directory within the container.
-* `--service`, `-s`: Defines the service to connect to. (default `"web"`)
+* `--service`, `-s`: Defines the service to use (e.g. `web`, `db`). (default `"web"`)
 * `--user`, `-u`: Defines the user to run shell as.
 
 Example:
@@ -1629,6 +1629,8 @@ Start a DDEV project.
 
 If you run `ddev start` in a directory that has no DDEV project but looks like a web project, DDEV shows the configuration `ddev config --auto` would create (name, URL, project type, docroot, PHP version, database, and web server) and asks whether to use it, customize it as interactive [`ddev config`](#config) does, or cancel. DDEV recognizes a directory as a web project when it detects a supported project type, or finds a `composer.json`, a `package.json`, or an `index.php` or `index.html` at the root or in a common docroot such as `web` or `public`. Without a terminal to ask in, as in CI or a script, or with `--skip-confirmation` (`-y`), `ddev start` doesn't configure anything; use `ddev config --auto && ddev start` there instead.
 
+With `--service`, only the named services and the ones they depend on start, and the rest of the project stays as it is. A named service starts even if it is in an [optional profile](../extend/custom-compose-files.md#optional-services). For example, `ddev start -s web` is enough to run [`ddev composer`](#composer), which then doesn’t start the database. Commands that need a missing service, such as [`ddev import-db`](#import-db), start the whole project. Start hooks run only when `web` starts.
+
 Flags:
 
 * `--all`, `-a`: Start all projects.
@@ -1637,6 +1639,7 @@ Flags:
 * `--profiles`: Start optional comma-separated Docker Compose profiles.
 * `--reset-database`: Remove the project's existing database and start over with a new one.
 * `--seed-snapshot`: Seed a brand-new database volume from this snapshot name or file, instead of the stock starter database.
+* `--service`, `-s`: Start only these comma-separated services.
 * `--skip-confirmation`, `-y`: Skip any confirmation steps.
 
 Example:
@@ -1654,6 +1657,12 @@ ddev start my-project my-other-project
 # Start all projects
 ddev start --all
 
+# Start only the web service, for example to run Composer
+ddev start --service=web
+
+# Start only the web and redis services of my-project
+ddev start -s web,redis my-project
+
 # Throw away the current database and start over with a new, empty one
 ddev start --reset-database
 
@@ -1669,11 +1678,14 @@ See [Seeding a Fresh Database from a Snapshot](../usage/database-management.md#s
 
 Stop and remove the containers of a project. Does not lose or harm anything unless you add `--remove-data`.
 
+With `--service`, only the named services and the ones that depend on them stop, and the rest of the project keeps running. Stop hooks run only when `web` stops.
+
 Flags:
 
 * `--all`, `-a`: Stop and remove all running or container-stopped projects and remove from global projects list.
 * `--omit-snapshot`, `-O`: Omit/skip database snapshot.
 * `--remove-data`, `-R`: Remove stored project data (MySQL, logs, etc.).
+* `--service`, `-s`: Stop only these comma-separated services.
 * `--snapshot`, `-S`: Create database snapshot.
 * `--stop-ssh-agent`: Stop the `ddev-ssh-agent` container.
 * `--unlist`, `-U`: Remove the project from global project list, so it won’t appear in [`ddev list`](#list) until started again.
@@ -1686,6 +1698,12 @@ ddev stop
 
 # Stop my-project, my-other-project, and my-third-project
 ddev stop my-project my-other-project my-third-project
+
+# Stop only the db service
+ddev stop --service=db
+
+# Stop only the solr and redis services of my-project
+ddev stop -s solr,redis my-project
 
 # Stop all projects
 ddev stop --all
@@ -2185,13 +2203,13 @@ See also: [Troubleshooting port conflicts](troubleshooting.md#web-server-ports-a
 
 Rebuilds the project's Docker cache with verbose output and restarts the project or the specified services.
 
-Services that have a container get a new one with the rebuilt image. Rebuilding `web` restarts the whole project, with the optional services that were started.
+Services that have a container get a new one with the rebuilt image, and the rest of the project keeps running. If `web` has no container, rebuilding it starts the whole project.
 
 Flags:
 
 * `--all`, `-a`: Rebuild all services and restart the project.
 * `--cache`: Keep Docker cache.
-* `--service`, `-s`: Rebuild these comma-separated services and restart them. (default `web`)
+* `--service`, `-s`: Rebuild and restart only these comma-separated services. (default `web`)
 
 Example:
 

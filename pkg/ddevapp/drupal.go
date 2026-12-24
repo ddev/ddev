@@ -474,7 +474,7 @@ func drupalConfigOverrideAction(app *DdevApp) error {
 }
 
 func drupalPostStartAction(app *DdevApp) error {
-	if !app.IsDBOmitted() && isDrupalApp(app) {
+	if !app.IsDBOmitted() && app.isServiceRunning(nodeps.DBContainer) && isDrupalApp(app) {
 		err := app.Wait([]string{nodeps.DBContainer})
 		if err != nil {
 			return err
@@ -585,13 +585,12 @@ func drupalEnsureWritePerms(app *DdevApp) error {
 		}
 	}
 	// Don't run app.Exec() without a running container.
-	status, _ := app.SiteStatus()
 	// It is possible that a Drupal install has been done, setting sites/default and sites/default/settings.php
 	// to read-only, which breaks mutagen's access to them so mutagen then
 	// can't sync. See https://github.com/ddev/ddev/issues/6491
 	// So we chmod +w the two files that a Drupal install may set read-only
 	// *inside* the container, allowing mutagen access to it again
-	if app.IsMutagenEnabled() && status == SiteRunning {
+	if app.IsMutagenEnabled() && app.ServiceReady("web") {
 		// Flush Mutagen so any host-side settings files are in the container
 		// before we attempt to chmod them. Without this, sites/default may not
 		// exist in the container yet (e.g. after an interrupted ddev start).

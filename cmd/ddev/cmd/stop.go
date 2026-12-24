@@ -1,11 +1,10 @@
 package cmd
 
 import (
-	"os"
+	"strings"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/util"
-	"github.com/manifoldco/promptui"
 	"github.com/spf13/cobra"
 )
 
@@ -44,48 +43,20 @@ use "ddev delete" or "ddev stop --remove-data".
 
 To snapshot the database on stop, use "ddev stop --snapshot"; A snapshot is automatically created on
 "ddev stop --remove-data" unless you use "ddev stop --remove-data --omit-snapshot".
+
+With --service, only the named services and the ones that depend on them stop,
+and the rest of the project keeps running.
 `,
 	Example: `ddev stop
 ddev stop proj1 proj2 proj3
+ddev stop --service=db
+ddev stop -s solr,redis proj1
 ddev stop --all
 ddev stop --all --stop-ssh-agent
 ddev stop --remove-data`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if createSnapshot && stopOmitSnapshot {
 			util.Failed("Illegal option combination: --snapshot and --omit-snapshot:")
-		}
-
-		selectFlag, err := cmd.Flags().GetBool("select")
-
-		if err != nil {
-			util.Failed(err.Error())
-		}
-
-		if selectFlag {
-			activeProjects := ddevapp.GetActiveProjects()
-
-			if len(activeProjects) == 0 {
-				util.Warning("No project is currently running")
-				os.Exit(0)
-			}
-
-			activeProjectNames := ddevapp.ExtractProjectNames(activeProjects)
-
-			prompt := promptui.Select{
-				Label: "Running projects",
-				Items: activeProjectNames,
-				Templates: &promptui.SelectTemplates{
-					Label: "{{ . | cyan }}:",
-				},
-			}
-
-			_, projectName, err := prompt.Run()
-
-			if err != nil {
-				util.Failed(err.Error())
-			}
-
-			args = append(args, projectName)
 		}
 
 		// Skip project validation if --unlist is provided
@@ -101,11 +72,25 @@ ddev stop --remove-data`,
 			instrumentationApp = projects[0]
 		}
 
+		services, _ := cmd.Flags().GetStringSlice("service")
+
 		// Iterate through the list of projects built above, removing each one.
 		for _, project := range projects {
 			status, _ := project.SiteStatus()
 			if status == ddevapp.SiteStopped {
 				util.Success("Project %s is already stopped.", project.GetName())
+				if len(services) > 0 {
+					continue
+				}
+			}
+
+			if len(services) > 0 {
+				serviceList := strings.Join(services, ", ")
+				if err := project.StopServices(services); err != nil {
+					util.Failed("Failed to stop %s in %s: %v", serviceList, project.GetName(), err)
+				}
+				util.Success("Stopped %s in %s", serviceList, project.GetName())
+				continue
 			}
 
 			// We do the snapshot if either --snapshot or --remove-data UNLESS omit-snapshot is set
@@ -142,19 +127,10 @@ func registerStopCmd() {
 	DdevStopCmd.Flags().BoolVarP(&removeData, "remove-data", "R", false, "Remove stored project data (MySQL, logs, etc.)")
 	DdevStopCmd.Flags().BoolVarP(&createSnapshot, "snapshot", "S", false, "Create database snapshot")
 	DdevStopCmd.Flags().BoolVarP(&stopOmitSnapshot, "omit-snapshot", "O", false, "Omit/skip database snapshot")
-	DdevStopCmd.Flags().BoolP("select", "s", false, "Interactively select a project to stop")
-	err := StartCmd.Flags().MarkHidden("select")
-	if err != nil {
-		util.Warning("Unexpected error marking flag as hidden: %v", err)
-	}
-	err = StartCmd.Flags().MarkDeprecated("select", "Use tabbed autocompletion instead.")
-	if err != nil {
-		util.Warning("Unexpected error marking flag as deprecated: %v", err)
-	}
-
 	DdevStopCmd.Flags().BoolVarP(&stopAll, "all", "a", false, "Stop and remove all running or container-stopped projects and remove from global projects list")
 	DdevStopCmd.Flags().BoolVarP(&stopSSHAgent, "stop-ssh-agent", "", false, "Stop the ddev-ssh-agent container")
 	DdevStopCmd.Flags().BoolVarP(&unlist, "unlist", "U", false, "Remove the project from global project list, it won't show in ddev list until started again")
+	addServiceListFlag(DdevStopCmd, nil, "Stop", true)
 
 	RootCmd.AddCommand(DdevStopCmd)
 }

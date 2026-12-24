@@ -33,7 +33,7 @@ ddev ssh -d /var/www/html`,
 		app := projects[0]
 		instrumentationApp = app
 
-		if err = app.StartAppIfNotRunning(); err != nil {
+		if err = app.StartAppForService(serviceType); err != nil {
 			util.Failed("Failed to start app %s: %v", app.Name, err)
 		}
 
@@ -69,8 +69,7 @@ ddev ssh -d /var/www/html`,
 }
 
 func registerSSHCmd() {
-	DdevSSHCmd.Flags().StringVarP(&serviceType, "service", "s", "web", "Defines the service to connect to. [e.g. web, db]")
-	_ = DdevSSHCmd.RegisterFlagCompletionFunc("service", ddevapp.GetServiceNamesFunc(true))
+	addServiceFlag(DdevSSHCmd)
 	DdevSSHCmd.Flags().StringVarP(&sshDirArg, "dir", "d", "", "Defines the destination directory within the container")
 	DdevSSHCmd.Flags().StringVarP(&serviceUser, "user", "u", "", "Defines the user to use within the container")
 	RootCmd.AddCommand(DdevSSHCmd)

@@ -33,11 +33,8 @@ ddev composer create-project drupal/recommended-project .`,
 			util.Failed(err.Error())
 		}
 
-		status, _ := app.SiteStatus()
-		if status != ddevapp.SiteRunning {
-			if err = app.Start(); err != nil {
-				util.Failed("Failed to start %s: %v", app.Name, err)
-			}
+		if err = app.StartAppForService("web"); err != nil {
+			util.Failed("Failed to start %s: %v", app.Name, err)
 		}
 
 		showComposerWarningForNotPersistentChanges(args)
@@ -73,8 +70,7 @@ func getComposerCompletionFunc(isCreateCommand bool) func(*cobra.Command, []stri
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
-		status, _ := app.SiteStatus()
-		if status != ddevapp.SiteRunning {
+		if !app.ServiceReady("web") {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
 
