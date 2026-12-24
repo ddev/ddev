@@ -294,7 +294,6 @@ blackfire's
 blazingly
 bool
 breakpoint
-brotli
 browser
 browsersync
 bugfix
@@ -753,6 +752,7 @@ tgz
 th
 the
 timeo
+timezonedb
 tld
 tls
 tlsverify
