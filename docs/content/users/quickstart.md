@@ -623,7 +623,7 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
 
 ## Django (Python, Generic)
 
-[Django](https://www.djangoproject.com/) is a popular Python web framework. This quickstart follows Django's [tutorial](https://docs.djangoproject.com/en/stable/intro/tutorial01/): it installs Django into the web image, as described in [Python Packages from `requirements.txt`](./extend/customizing-images.md#python-packages-from-requirementstxt), and runs the Django development server with an SQLite database.
+This quickstart follows the [Django](https://www.djangoproject.com/) [tutorial](https://docs.djangoproject.com/en/stable/intro/tutorial01/): it installs Django into the web image, as described in [Python Packages from `requirements.txt`](./extend/customizing-images.md#python-packages-from-requirementstxt), and runs the Django development server with an SQLite database.
 
 Create the project directory and configure DDEV:
 
@@ -671,6 +671,9 @@ Start DDEV (this may take a minute):
 ```bash
 ddev start
 ```
+
+!!!note "Expected warning on first start"
+    The first `ddev start` warns `Unable to start web_extra_daemons using supervisorctl` with `webextradaemons:django: ERROR (spawn error)`. The `django` daemon can't run until `manage.py` exists, which the next step creates. Supervisor keeps retrying it for a while, and the `ddev restart` at the end makes sure it's running.
 
 Create the Django project:
 
