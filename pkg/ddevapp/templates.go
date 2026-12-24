@@ -269,6 +269,12 @@ const ConfigInstructions = `
 #    container_port: 3000
 #    additional_hostnames:
 #      - myapp.${DDEV_SITENAME}
+#
+# With webserver_type: generic, an entry with neither ports nor hostnames is the main
+# app. This config would expose it on https://<project>.ddev.site
+# web_extra_exposed_ports:
+#  - name: myapp
+#    container_port: 3000
 
 #web_extra_daemons:
 #- name: "http-1"

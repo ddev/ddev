@@ -1135,8 +1135,26 @@ func GetSubstitutePortsIfNeeded(ports []*string, verbose bool) {
 	}
 }
 
+// isGenericMainApp reports whether p is the main app of a generic project
+// because it has no ports and no hostnames.
+func (app *DdevApp) isGenericMainApp(p WebExposedPort) bool {
+	return app.WebserverType == nodeps.WebserverGeneric && !p.HasRouterPorts() && len(p.AdditionalHostnames)+len(p.AdditionalFQDNs) == 0
+}
+
+// exposedPortRouterPorts returns the router ports that serve p on the project's
+// hostnames, or empty strings when p has only its own hostnames.
+func (app *DdevApp) exposedPortRouterPorts(p WebExposedPort) (httpPort string, httpsPort string) {
+	if app.isGenericMainApp(p) {
+		return app.GetPrimaryRouterHTTPPort(), app.GetPrimaryRouterHTTPSPort()
+	}
+	if p.HasRouterPorts() {
+		return strconv.Itoa(p.HTTPPort), strconv.Itoa(p.HTTPSPort)
+	}
+	return "", ""
+}
+
 // AssignRouterPortsToGenericWebserverPorts assigns the router ports to the generic webserver.
-// For generic webservers, the router ports come from WebExtraExposedPorts[0].
+// For generic webservers, the router ports come from WebExtraExposedPorts[0], if it has any.
 //
 // IMPORTANT: This function assumes SortWebExtraExposedPorts was called by app.ReadConfig,
 // which ensures the entry matching the configured router ports (80/443 by default) is at index 0.
@@ -1173,7 +1191,8 @@ func SyncGenericWebserverPortsWithRouterPorts(app *DdevApp) {
 //
 // Priority for matching: app.RouterHTTPPort -> global config -> defaults (80/443).
 // Entries with full match (both HTTP and HTTPS) come before partial matches.
-// Entries without ports come last, because they can't be the primary app.
+// The generic main app, without ports and hostnames, comes before all of them.
+// Entries with only hostnames come last, because they can't be the primary app.
 func SortWebExtraExposedPorts(app *DdevApp) {
 	if len(app.WebExtraExposedPorts) <= 1 {
 		return
@@ -1201,6 +1220,8 @@ func SortWebExtraExposedPorts(app *DdevApp) {
 	// original relative order.
 	match := func(p WebExposedPort) int {
 		switch {
+		case app.isGenericMainApp(p):
+			return 3
 		case p.HTTPPort == httpPort && p.HTTPSPort == httpsPort:
 			return 2
 		case p.HTTPPort == httpPort || p.HTTPSPort == httpsPort:

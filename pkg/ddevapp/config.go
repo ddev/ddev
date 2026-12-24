@@ -612,7 +612,7 @@ func (app *DdevApp) ValidateConfig() error {
 		}
 
 		if !extraPort.HasRouterPorts() {
-			if len(extraPort.AdditionalHostnames)+len(extraPort.AdditionalFQDNs) == 0 {
+			if len(extraPort.AdditionalHostnames)+len(extraPort.AdditionalFQDNs) == 0 && !app.isGenericMainApp(extraPort) {
 				return fmt.Errorf("the %s project needs 'http_port' and 'https_port', or 'additional_hostnames' or 'additional_fqdns', for 'name: %s' in web_extra_exposed_ports", app.Name, extraPort.Name)
 			}
 			continue
@@ -638,6 +638,9 @@ func (app *DdevApp) ValidateConfig() error {
 		}
 		usedHTTPAndHTTPSPorts[extraPort.HTTPSPort] = true
 	}
+	if err := app.validateGenericMainApp(); err != nil {
+		return err
+	}
 
 	// Golang on Windows is not able to time.LoadLocation unless
 	// Go is installed... so skip validation on Windows
@@ -651,6 +654,25 @@ func (app *DdevApp) ValidateConfig() error {
 		}
 	}
 
+	return nil
+}
+
+// validateGenericMainApp checks that no other web_extra_exposed_ports entry
+// uses the router ports of the generic main app.
+func (app *DdevApp) validateGenericMainApp() error {
+	// ComposeYaml has the router ports of the last start, not the configured ones
+	configured := *app
+	configured.ComposeYaml = nil
+	usedPorts := map[string]string{}
+	for _, p := range app.WebExtraExposedPorts {
+		httpPort, httpsPort := configured.exposedPortRouterPorts(p)
+		for _, port := range []string{httpPort, httpsPort} {
+			if other, ok := usedPorts[port]; ok && port != "" && other != p.Name {
+				return fmt.Errorf("the %s project uses router port %s for both 'name: %s' and 'name: %s' in web_extra_exposed_ports, an entry with neither ports nor hostnames is the main app and uses the project's router ports", app.Name, port, other, p.Name)
+			}
+			usedPorts[port] = p.Name
+		}
+	}
 	return nil
 }
 
@@ -1096,9 +1118,9 @@ func (app *DdevApp) RenderComposeYAML() (string, error) {
 	webimageExtraHTTPSPorts := []string{}
 	webExtraContainerPorts := []int{}
 	for _, a := range app.WebExtraExposedPorts {
-		if a.HasRouterPorts() {
-			webimageExtraHTTPPorts = append(webimageExtraHTTPPorts, fmt.Sprintf("%d:%d", a.HTTPPort, a.WebContainerPort))
-			webimageExtraHTTPSPorts = append(webimageExtraHTTPSPorts, fmt.Sprintf("%d:%d", a.HTTPSPort, a.WebContainerPort))
+		if httpPort, httpsPort := app.exposedPortRouterPorts(a); httpPort != "" {
+			webimageExtraHTTPPorts = append(webimageExtraHTTPPorts, fmt.Sprintf("%s:%d", httpPort, a.WebContainerPort))
+			webimageExtraHTTPSPorts = append(webimageExtraHTTPSPorts, fmt.Sprintf("%s:%d", httpsPort, a.WebContainerPort))
 		}
 		webExtraContainerPorts = append(webExtraContainerPorts, a.WebContainerPort)
 	}

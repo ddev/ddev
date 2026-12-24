@@ -844,7 +844,7 @@ Additional named sets of ports to [expose via `ddev-router`](../extend/customiza
 | -- | --
 | `name` | Any name, different for each entry.
 | `container_port` | Port of the HTTP server inside the `web` container.
-| `http_port`, `https_port` | Router ports for the project's hostnames. Set both, or neither if you use hostnames.
+| `http_port`, `https_port` | Router ports for the project's hostnames. Set both, or neither if you use hostnames or if the entry is the [main app of a `generic` project](../extend/customization-extendibility.md#main-app-of-a-generic-project).
 | `additional_hostnames`, `additional_fqdns` | In DDEV v1.26.0+, hostnames that serve only this container port, with [no port in the URL](../extend/customization-extendibility.md#using-a-hostname-instead-of-a-port). They can use [variables](../extend/additional-hostnames.md#using-the-project-name-in-hostnames).
 
 For common front-end development tools like Vite, see the [Vite Integration](../usage/vite.md) documentation for complete configuration examples.
@@ -888,7 +888,7 @@ This is the same as `ddev config --webserver-type=apache-fpm`.
 
 Then run [`ddev restart`](../usage/commands.md#restart) to have the change take effect.
 
-The `generic` type is special: It tells DDEV not to run any web server daemons, and the user can configure their own with the [`web_extra_daemons`](#web_extra_daemons) option.
+The `generic` type is special: It tells DDEV not to run any web server daemons, and the user can configure their own with the [`web_extra_daemons`](#web_extra_daemons) option, and choose which one serves the project's main URL with [`web_extra_exposed_ports`](../extend/customization-extendibility.md#main-app-of-a-generic-project).
 
 !!!tip
     For generic web server configuration examples, see the [quickstart guide](../quickstart.md#generic).

@@ -732,7 +732,7 @@
       }
     },
     "web_extra_exposed_ports": {
-      "description": "Additional named sets of ports to expose via ddev-router.",
+      "description": "Additional named sets of ports to expose via ddev-router. With webserver_type generic, an entry with neither ports nor hostnames is the main app, on the project's normal router ports.",
       "type": "array",
       "items": {
         "type": "object",

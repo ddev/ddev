@@ -4121,13 +4121,14 @@ func (app *DdevApp) GetWebExtraExposedURLs() []WebExtraExposedURL {
 	SyncGenericWebserverPortsWithRouterPorts(app)
 	urls := make([]WebExtraExposedURL, 0, len(app.WebExtraExposedPorts))
 	for _, p := range app.WebExtraExposedPorts {
-		scheme, port, primaryPort := "https", p.HTTPSPort, app.GetPrimaryRouterHTTPSPort()
+		httpPort, httpsPort := app.exposedPortRouterPorts(p)
+		scheme, port, primaryPort := "https", httpsPort, app.GetPrimaryRouterHTTPSPort()
 		if app.CanUseHTTPOnly() {
-			scheme, port, primaryPort = "http", p.HTTPPort, app.GetPrimaryRouterHTTPPort()
+			scheme, port, primaryPort = "http", httpPort, app.GetPrimaryRouterHTTPPort()
 		}
-		if p.HasRouterPorts() {
-			u := netutil.NormalizeURL(fmt.Sprintf("%s://%s:%d", scheme, app.GetHostname(), port))
-			if ext := app.GetExternalURL(strconv.Itoa(p.HTTPPort)); ext != "" {
+		if port != "" {
+			u := netutil.NormalizeURL(fmt.Sprintf("%s://%s:%s", scheme, app.GetHostname(), port))
+			if ext := app.GetExternalURL(httpPort); ext != "" {
 				u = ext
 			}
 			urls = append(urls, WebExtraExposedURL{Name: p.Name, URL: u, ContainerPort: p.WebContainerPort})
