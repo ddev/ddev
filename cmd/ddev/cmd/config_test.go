@@ -1004,18 +1004,18 @@ func TestOmitProjectNameByDefault(t *testing.T) {
 		description              string
 	}{
 		{
-			name:                     "default_behavior_no_flag",
+			name:                     "omit_disabled_no_flag",
 			omitProjectNameByDefault: false,
 			useProjectNameFlag:       false,
 			expectedNameInConfig:     "testproject", // Should match directory name
-			description:              "With omit_project_name_by_default=false (default), name should be written",
+			description:              "With omit_project_name_by_default=false, name should be written",
 		},
 		{
 			name:                     "omit_enabled_no_flag",
 			omitProjectNameByDefault: true,
 			useProjectNameFlag:       false,
 			expectedNameInConfig:     "", // Should be omitted
-			description:              "With omit_project_name_by_default=true and no --project-name flag, name should be omitted",
+			description:              "With omit_project_name_by_default=true (default) and no --project-name flag, name should be omitted",
 		},
 		{
 			name:                     "omit_enabled_with_explicit_flag",
@@ -1261,34 +1261,27 @@ func TestOmitProjectNameWithConfigOverride(t *testing.T) {
 	assert.False(nameExists, "name should still be omitted in main config.yaml even with override file present")
 }
 
-// TestGlobalConfigOmitProjectNameDefault tests the global config flag handling
+// TestGlobalConfigOmitProjectNameDefault tests that omit_project_name_by_default
+// defaults to true, and that either value survives a write and a fresh read
 func TestGlobalConfigOmitProjectNameDefault(t *testing.T) {
-	assert := asrt.New(t)
+	origConfig := globalconfig.DdevGlobalConfig
+	t.Setenv("DDEV_XDG_CONFIG_HOME", t.TempDir())
+	t.Cleanup(func() { globalconfig.DdevGlobalConfig = origConfig })
 
-	tmpXdgConfigHomeDir := testcommon.CopyGlobalDdevDir(t)
+	configPath := globalconfig.GetGlobalConfigPath()
+	require.NoError(t, os.MkdirAll(filepath.Dir(configPath), 0755))
 
-	t.Cleanup(func() {
-		testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir)
-	})
+	// A global_config.yaml from an earlier release has no such key
+	require.NoError(t, os.WriteFile(configPath, []byte("table_style: default\n"), 0644))
+	globalconfig.DdevGlobalConfig = globalconfig.New()
+	require.NoError(t, globalconfig.ReadGlobalConfig())
+	require.True(t, globalconfig.DdevGlobalConfig.OmitProjectNameByDefault)
 
-	// Ensure global config exists
-	globalconfig.EnsureGlobalConfig()
-
-	// Test setting to true directly (avoids subprocess environment variable issues)
-	globalconfig.DdevGlobalConfig.OmitProjectNameByDefault = true
-	err := globalconfig.WriteGlobalConfig(globalconfig.DdevGlobalConfig)
-	require.NoError(t, err)
-
-	err = globalconfig.ReadGlobalConfig()
-	require.NoError(t, err)
-	assert.True(globalconfig.DdevGlobalConfig.OmitProjectNameByDefault)
-
-	// Test setting to false
-	globalconfig.DdevGlobalConfig.OmitProjectNameByDefault = false
-	err = globalconfig.WriteGlobalConfig(globalconfig.DdevGlobalConfig)
-	require.NoError(t, err)
-
-	err = globalconfig.ReadGlobalConfig()
-	require.NoError(t, err)
-	assert.False(globalconfig.DdevGlobalConfig.OmitProjectNameByDefault)
+	for _, value := range []bool{false, true} {
+		globalconfig.DdevGlobalConfig.OmitProjectNameByDefault = value
+		require.NoError(t, globalconfig.WriteGlobalConfig(globalconfig.DdevGlobalConfig))
+		globalconfig.DdevGlobalConfig = globalconfig.New()
+		require.NoError(t, globalconfig.ReadGlobalConfig())
+		require.Equal(t, value, globalconfig.DdevGlobalConfig.OmitProjectNameByDefault)
+	}
 }

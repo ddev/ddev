@@ -87,14 +87,14 @@ func TestCmdGlobalConfig(t *testing.T) {
 	assert.Contains(out, "mailpit-http-port=8025")
 	assert.Contains(out, "mailpit-https-port=8026")
 	assert.Contains(out, "traefik-monitor-port=10999")
-	assert.Contains(out, "omit-project-name-by-default=false")
+	assert.Contains(out, "omit-project-name-by-default=true")
 	assert.Contains(out, "omit-snapshot-on-delete=false")
 	assert.Contains(out, "docker-buildx-version=system")
 
 	// Update a config
 	// Don't include no-bind-mounts because global testing
 	// will turn it on and break this
-	args = []string{"config", "global", "--project-tld=ddev.test", "--instrumentation-opt-in=false", "--omit-containers=ddev-ssh-agent", "--performance-mode=mutagen", "--router-bind-all-interfaces=true", "--internet-detection-timeout-ms=850", "--table-style=bright", "--simple-formatting=true", "--use-hardened-images=true", "--fail-on-hook-fail=true", `--web-environment="SOMEENV=some+val"`, `--xdebug-ide-location=container`, `--router-http-port=8081`, `--router-https-port=8882`, "--mailpit-http-port=18025", "--mailpit-https-port=10826", `--omit-project-name-by-default=true`, `--traefik-monitor-port=11999`, `--omit-snapshot-on-delete=true`}
+	args = []string{"config", "global", "--project-tld=ddev.test", "--instrumentation-opt-in=false", "--omit-containers=ddev-ssh-agent", "--performance-mode=mutagen", "--router-bind-all-interfaces=true", "--internet-detection-timeout-ms=850", "--table-style=bright", "--simple-formatting=true", "--use-hardened-images=true", "--fail-on-hook-fail=true", `--web-environment="SOMEENV=some+val"`, `--xdebug-ide-location=container`, `--router-http-port=8081`, `--router-https-port=8882`, "--mailpit-http-port=18025", "--mailpit-https-port=10826", `--omit-project-name-by-default=false`, `--traefik-monitor-port=11999`, `--omit-snapshot-on-delete=true`}
 	out, err = exec.RunCommand(DdevBin, args)
 	require.NoError(t, err)
 	assert.NoError(err, "error running ddev config global; output=%s", out)
@@ -103,7 +103,7 @@ func TestCmdGlobalConfig(t *testing.T) {
 	assert.Contains(out, fmt.Sprintf("performance-mode=%s", configTypes.PerformanceModeMutagen))
 	assert.Contains(out, "router-bind-all-interfaces=true")
 	assert.Contains(out, "internet-detection-timeout-ms=850")
-	assert.Contains(out, "omit-project-name-by-default=true\n")
+	assert.Contains(out, "omit-project-name-by-default=false\n")
 	assert.Contains(out, "omit-snapshot-on-delete=true")
 	assert.Contains(out, "table-style=bright")
 	assert.Contains(out, "simple-formatting=true")
@@ -130,6 +130,7 @@ func TestCmdGlobalConfig(t *testing.T) {
 	assert.Equal("ddev.test", globalconfig.DdevGlobalConfig.ProjectTldGlobal)
 	assert.True(globalconfig.DdevGlobalConfig.UseHardenedImages)
 	assert.True(globalconfig.DdevGlobalConfig.FailOnHookFailGlobal)
+	assert.False(globalconfig.DdevGlobalConfig.OmitProjectNameByDefault)
 	assert.True(globalconfig.DdevGlobalConfig.OmitSnapshotOnDelete)
 	assert.True(globalconfig.DdevGlobalConfig.SimpleFormatting)
 	assert.Equal("bright", globalconfig.DdevGlobalConfig.TableStyle)

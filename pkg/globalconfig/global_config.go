@@ -63,7 +63,7 @@ type GlobalConfig struct {
 	NoBindMounts                     bool                        `yaml:"no_bind_mounts"`
 	NoTUI                            bool                        `yaml:"no_tui,omitempty"`
 	OmitContainersGlobal             []string                    `yaml:"omit_containers,flow"`
-	OmitProjectNameByDefault         bool                        `yaml:"omit_project_name_by_default,omitempty"`
+	OmitProjectNameByDefault         bool                        `yaml:"omit_project_name_by_default"`
 	OmitSnapshotOnDelete             bool                        `yaml:"omit_snapshot_on_delete,omitempty"`
 	PerformanceMode                  configTypes.PerformanceMode `yaml:"performance_mode"`
 	ProjectTldGlobal                 string                      `yaml:"project_tld"`
@@ -103,6 +103,7 @@ func New() GlobalConfig {
 		RouterXHGuiHTTPSPort:     nodeps.DdevDefaultXHGuiHTTPSPort,
 		LastStartedVersion:       "v0.0",
 		NoBindMounts:             nodeps.NoBindMountsDefault,
+		OmitProjectNameByDefault: true,
 		Router:                   types.RouterTypeTraefik,
 		MkcertCARoot:             readCAROOT(),
 		TraefikMonitorPort:       nodeps.TraefikMonitorPortDefault,
@@ -550,9 +551,9 @@ func WriteGlobalConfig(config GlobalConfig) error {
 # no_tui: false
 # Whether to disable the TUI (terminal user interface) when running the 'ddev' command without arguments
 
-# omit_project_name_by_default: false
-# If true, 'ddev config' will not write a 'name' field
-# in '.ddev/config.yaml' unless you use --name=NAME.
+# omit_project_name_by_default: true
+# If true, 'ddev config' will not write a 'name' field that is just the
+# directory name in '.ddev/config.yaml' unless you use --project-name=NAME.
 
 # omit_snapshot_on_delete: false
 # If true, 'ddev delete' will omit the database snapshot by default.

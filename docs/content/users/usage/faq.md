@@ -350,7 +350,7 @@ You can also use `ddev config --update` if the code is already in place and it w
 
 ### I want to use the same code with various project names
 
-If you remove the `name` line from your project's `.ddev/config.yaml`, then the project will take the name of the directory it is in.
+If your project's `.ddev/config.yaml` has no `name` line, the project takes the name of the directory it is in. This is what `ddev config` does [by default](../configuration/config.md#omit_project_name_by_default) in DDEV v1.26.0 and later. In a project configured with an earlier version, remove the `name` line.
 
 This allows you to have multiple check-outs of the same project, each with different names.
 

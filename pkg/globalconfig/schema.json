@@ -227,7 +227,7 @@
       "uniqueItems": true
     },
     "omit_project_name_by_default": {
-      "description": "Whether to omit the project name from config.yaml and use directory name instead.",
+      "description": "Whether 'ddev config' omits a project name that is just the directory name from config.yaml. Defaults to true.",
       "type": "boolean"
     },
     "omit_snapshot_on_delete": {
