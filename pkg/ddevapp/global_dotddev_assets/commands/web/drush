@@ -13,3 +13,11 @@ if ! command -v drush >/dev/null; then
   exit 1
 fi
 drush "$@"
+status=$?
+
+# Drush 15's drush is a stub that always fails and says to call dr. Match its
+# text, so that another drush failure on a site with dr isn't mistaken for it.
+if [ "${status}" -ne 0 ] && command -v dr >/dev/null && drush --version 2>&1 | grep -q "call dr"; then
+  echo "Drush 15 replaces 'drush' with Drupal core's 'dr'. Use 'ddev dr' instead, for example 'ddev dr uli'." >&2
+fi
+exit "${status}"

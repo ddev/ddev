@@ -711,16 +711,25 @@ ddev dotenv set .ddev/.env.web.local --api-key=secret
 
 ## `dr`
 
-Run the Drupal `dr` CLI; available only in projects of type `drupal11` and `drupal12`, and only if `dr` is available in the project (Drupal 11.4+).
+Run the Drupal `dr` CLI; available only in projects of type `drupal`, `drupal11`, and `drupal12`, and only if `dr` is available in the project (Drupal 11.4+).
+
+Use `ddev dr` for the commands Drupal core provides, and for all Drush commands on sites with Drush 15 or later, which adds its commands to `dr`. On sites with an earlier Drush, use [`ddev drush`](#drush) for Drush commands.
+
+DDEV sets `DRUPAL_URI` to the project’s primary URL in the web container, so links from commands like `ddev dr uli` open your site. It isn’t set when [`disable_settings_management`](../configuration/config.md#disable_settings_management) is `true`.
 
 ```shell
 # Show dr status
 ddev dr system:status
+
+# Open a one-time login link in the browser
+ddev launch $(ddev dr uli)
 ```
 
 ## `drush`
 
 Run the `drush` command; available only in projects of type `drupal*` and `backdrop`, and only available if `drush` is in the project. On projects of type `drupal`, `drush` should be installed in the project itself, (`ddev composer require drush/drush`). On projects of type `drupal7` `drush` 8 is provided by DDEV.
+
+Use `ddev drush` with Drush 14 and earlier. Drush 15 replaces the `drush` command with Drupal core’s `dr`, so use [`ddev dr`](#dr) there.
 
 ```shell
 # Show drush status/configuration

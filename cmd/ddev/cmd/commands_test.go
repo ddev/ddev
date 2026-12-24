@@ -475,6 +475,51 @@ services:
 	assert.Equal("www-data", strings.TrimSpace(out))
 }
 
+// TestDrupalDrAndDrushCommands checks the URL that `ddev dr` gets, and that
+// `ddev drush` points to `ddev dr` only when drush is the Drush 15 stub.
+func TestDrupalDrAndDrushCommands(t *testing.T) {
+	origDir, _ := os.Getwd()
+	testDir := testcommon.CreateTmpDir(t.Name())
+	require.NoError(t, os.Chdir(testDir))
+
+	app, err := ddevapp.NewApp(testDir, false)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = os.Chdir(origDir)
+		_ = app.Stop(true, false)
+		_ = os.RemoveAll(testDir)
+	})
+	app.Type = nodeps.AppTypeDrupal12
+	require.NoError(t, app.WriteConfig())
+
+	binDir := filepath.Join(testDir, "vendor", "bin")
+	require.NoError(t, os.MkdirAll(binDir, 0755))
+	writeScript := func(name string, body string) {
+		err := os.WriteFile(filepath.Join(binDir, name), []byte("#!/usr/bin/env sh\n"+body+"\n"), 0755)
+		require.NoError(t, err)
+	}
+	writeScript("dr", `echo "uri=${DRUPAL_URI}"`)
+	writeScript("drush", `echo 'Instead of calling drush, call dr. See https://weitzman.github.io/blog/drush-15' >&2; exit 1`)
+
+	require.NoError(t, app.Start())
+
+	out, err := exec.RunHostCommand(DdevBin, "dr", "uli")
+	require.NoError(t, err, "output=%s", out)
+	require.Contains(t, out, "uri="+app.GetPrimaryURL())
+
+	out, err = exec.RunHostCommand(DdevBin, "drush", "uli")
+	require.Error(t, err)
+	require.Contains(t, out, "Use 'ddev dr' instead")
+
+	// An older drush that fails for another reason must not mention ddev dr
+	writeScript("drush", `echo "older drush failed: $*" >&2; exit 3`)
+	require.NoError(t, app.MutagenSyncFlush())
+	out, err = exec.RunHostCommand(DdevBin, "drush", "uli")
+	require.Error(t, err)
+	require.Contains(t, out, "older drush failed: uli")
+	require.NotContains(t, out, "ddev dr")
+}
+
 // TestLaunchCommand tests that the launch command behaves all the ways it should behave
 func TestLaunchCommand(t *testing.T) {
 	assert := asrt.New(t)

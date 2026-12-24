@@ -228,6 +228,7 @@ services:
     - DDEV_VERSION
     - DEPLOY_NAME=local
     {{ if not .DisableSettingsManagement }}
+    - DRUPAL_URI=$DDEV_PRIMARY_URL
     - DRUSH_OPTIONS_URI=$DDEV_PRIMARY_URL
     {{ end }}
     - DOCKER_IP={{ .DockerIP }}
