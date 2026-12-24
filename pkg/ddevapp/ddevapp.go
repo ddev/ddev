@@ -1387,6 +1387,8 @@ func (app *DdevApp) SiteStatus() (string, string) {
 		statuses["db"] = ""
 	}
 
+	defer dockerutil.EnsureCachedContainers()()
+
 	for service := range statuses {
 		c, err := app.FindContainerByType(service)
 		if err != nil {
@@ -1395,7 +1397,7 @@ func (app *DdevApp) SiteStatus() (string, string) {
 		if c == nil {
 			statuses[service] = SiteStopped
 		} else {
-			status, _ := dockerutil.GetContainerHealth(c)
+			status := dockerutil.GetContainerHealthStatus(c)
 
 			switch status {
 			case "exited":
@@ -3326,6 +3328,8 @@ func (app *DdevApp) DockerEnv() map[string]string {
 		isWSL2 = "true"
 	}
 
+	defer dockerutil.EnsureCachedContainers()()
+
 	// DDEV_HOST_DB_PORT is actually used for 2 things.
 	// 1. To specify via base docker-compose file the value of host_db_port config. And it's expected to be empty
 	//    there if the host_db_port is empty.
@@ -4208,8 +4212,7 @@ func (app *DdevApp) GetWebContainerDirectHTTPPort() (int, error) {
 	}
 
 	// Try getting the published port for the standard HTTP port first
-	port, err := app.GetPublishedPortForPrivatePort("web", 80)
-	if err == nil && port != 0 {
+	if port := dockerutil.GetPublishedPort(80, *webContainer); port != 0 {
 		return port, nil
 	}
 
@@ -4218,8 +4221,7 @@ func (app *DdevApp) GetWebContainerDirectHTTPPort() (int, error) {
 	// because a busy router port replaces it with a substitute port on start.
 	if app.WebserverType == nodeps.WebserverGeneric && len(app.WebExtraExposedPorts) > 0 {
 		containerPort := uint16(app.WebExtraExposedPorts[0].WebContainerPort)
-		publishedPort, err := app.GetPublishedPortForPrivatePort("web", containerPort)
-		if err == nil && publishedPort != 0 {
+		if publishedPort := dockerutil.GetPublishedPort(containerPort, *webContainer); publishedPort != 0 {
 			return publishedPort, nil
 		}
 	}
@@ -4235,8 +4237,7 @@ func (app *DdevApp) GetWebContainerDirectHTTPSPort() (int, error) {
 	}
 
 	// Try getting the published port for the standard HTTPS port
-	port, err := app.GetPublishedPortForPrivatePort("web", 443)
-	if err == nil && port != 0 {
+	if port := dockerutil.GetPublishedPort(443, *webContainer); port != 0 {
 		return port, nil
 	}
 

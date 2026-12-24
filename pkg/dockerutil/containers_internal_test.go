@@ -3,6 +3,7 @@ package dockerutil
 import (
 	"testing"
 
+	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,91 @@ func TestCacheContainersOverlap(t *testing.T) {
 	require.NotNil(t, cachedContainers.Load(), "the second caller still holds the cache")
 	second()
 	require.Nil(t, cachedContainers.Load())
+}
+
+func TestEnsureCachedContainersReusesActive(t *testing.T) {
+	first := CacheContainers()
+	firstPtr := cachedContainers.Load()
+	require.NotNil(t, firstPtr)
+
+	second := EnsureCachedContainers()
+	require.Same(t, firstPtr, cachedContainers.Load(), "EnsureCachedContainers should reuse the active snapshot")
+
+	first()
+	require.Same(t, firstPtr, cachedContainers.Load(), "reused snapshot stays active until all callers release")
+
+	second()
+	require.Nil(t, cachedContainers.Load())
+}
+
+func TestGetContainerHealthStatus(t *testing.T) {
+	tests := []struct {
+		name       string
+		summary    *container.Summary
+		wantStatus string
+	}{
+		{
+			name:       "nil summary",
+			summary:    nil,
+			wantStatus: "no container",
+		},
+		{
+			name:       "exited container",
+			summary:    &container.Summary{ID: "nonexistent", State: container.StateExited},
+			wantStatus: string(container.StateExited),
+		},
+		{
+			name:       "restarting container",
+			summary:    &container.Summary{ID: "nonexistent", State: container.StateRestarting},
+			wantStatus: string(container.StateRestarting),
+		},
+		{
+			name: "running healthy from summary",
+			summary: &container.Summary{
+				ID:     "nonexistent",
+				State:  container.StateRunning,
+				Health: &container.HealthSummary{Status: container.Healthy},
+			},
+			wantStatus: string(container.Healthy),
+		},
+		{
+			name: "running with no healthcheck from summary",
+			summary: &container.Summary{
+				ID:     "nonexistent",
+				State:  container.StateRunning,
+				Health: &container.HealthSummary{Status: container.NoHealthcheck},
+			},
+			wantStatus: string(container.Healthy),
+		},
+		{
+			name: "running starting from summary",
+			summary: &container.Summary{
+				ID:     "nonexistent",
+				State:  container.StateRunning,
+				Health: &container.HealthSummary{Status: container.Starting},
+			},
+			wantStatus: string(container.Starting),
+		},
+		{
+			name: "running unhealthy from summary",
+			summary: &container.Summary{
+				ID:     "nonexistent",
+				State:  container.StateRunning,
+				Health: &container.HealthSummary{Status: container.Unhealthy},
+			},
+			wantStatus: string(container.Unhealthy),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.wantStatus, GetContainerHealthStatus(tt.summary))
+		})
+	}
+
+	status, ok := containerHealthFromSummary(&container.Summary{ID: "nonexistent", State: container.StateRunning})
+	require.False(t, ok)
+	require.Empty(t, status)
 }
 
 // TestSanitizeUsername tests the username sanitization logic

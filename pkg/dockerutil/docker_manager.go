@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/ddev/ddev/pkg/globalconfig"
@@ -102,18 +105,70 @@ func getDockerManagerInstance() (*dockerManager, error) {
 		if sDockerManagerErr != nil {
 			return
 		}
-		sDockerManager.serverVersion, sDockerManagerErr = sDockerManager.apiClient.ServerVersion(sDockerManager.goContext, client.ServerVersionOptions{})
-		if sDockerManagerErr != nil {
-			return
-		}
-		info, infoErr := sDockerManager.apiClient.Info(sDockerManager.goContext, client.InfoOptions{})
-		if infoErr != nil {
-			sDockerManagerErr = infoErr
-			return
-		}
-		sDockerManager.info = info.Info
+		sDockerManager.serverVersion, sDockerManager.info, sDockerManagerErr = fetchServerVersionAndInfo(
+			sDockerManager.goContext,
+			sDockerManager.apiClient,
+			sDockerManager.host,
+		)
 	})
 	return sDockerManager, sDockerManagerErr
+}
+
+func fetchServerVersionAndInfo(ctx context.Context, apiClient client.APIClient, host string) (client.ServerVersionResult, system.Info, error) {
+	// Connection-helper hosts (ssh://) spawn a separate SSH process per
+	// concurrent HTTP connection, so keep startup requests sequential there.
+	if strings.HasPrefix(host, "ssh://") {
+		return fetchServerVersionAndInfoSequential(ctx, apiClient)
+	}
+
+	// Negotiate once before concurrent calls so ServerVersion and Info don't
+	// each send HEAD /_ping; fall back to sequential calls if /_ping is rejected.
+	if os.Getenv(client.EnvOverrideAPIVersion) == "" {
+		if _, err := apiClient.Ping(ctx, client.PingOptions{NegotiateAPIVersion: true}); err != nil {
+			// Context errors (including dial timeouts) are not marked as failed connections.
+			if client.IsErrConnectionFailed(err) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+				return client.ServerVersionResult{}, system.Info{}, err
+			}
+			return fetchServerVersionAndInfoSequential(ctx, apiClient)
+		}
+	}
+
+	infoCtx, cancelInfo := context.WithCancel(ctx)
+	defer cancelInfo()
+
+	var (
+		wg      sync.WaitGroup
+		infoRes client.SystemInfoResult
+		infoErr error
+	)
+	wg.Go(func() {
+		infoRes, infoErr = apiClient.Info(infoCtx, client.InfoOptions{})
+	})
+
+	versionRes, versionErr := apiClient.ServerVersion(ctx, client.ServerVersionOptions{})
+	if versionErr != nil {
+		cancelInfo()
+		wg.Wait()
+		return client.ServerVersionResult{}, system.Info{}, versionErr
+	}
+
+	wg.Wait()
+	if infoErr != nil {
+		return client.ServerVersionResult{}, system.Info{}, infoErr
+	}
+	return versionRes, infoRes.Info, nil
+}
+
+func fetchServerVersionAndInfoSequential(ctx context.Context, apiClient client.APIClient) (client.ServerVersionResult, system.Info, error) {
+	versionRes, err := apiClient.ServerVersion(ctx, client.ServerVersionOptions{})
+	if err != nil {
+		return client.ServerVersionResult{}, system.Info{}, err
+	}
+	infoRes, err := apiClient.Info(ctx, client.InfoOptions{})
+	if err != nil {
+		return client.ServerVersionResult{}, system.Info{}, err
+	}
+	return versionRes, infoRes.Info, nil
 }
 
 // newDockerCli returns an initialized Docker CLI that reads in and discards

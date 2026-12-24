@@ -175,12 +175,27 @@ func CacheContainers() func() {
 	defer cacheUsersMu.Unlock()
 	cacheUsers++
 	cachedContainers.Store(&containers)
-	return func() {
-		cacheUsersMu.Lock()
-		defer cacheUsersMu.Unlock()
-		if cacheUsers--; cacheUsers == 0 {
-			cachedContainers.Store(nil)
-		}
+	return releaseCachedContainers
+}
+
+// EnsureCachedContainers reuses an active CacheContainers snapshot if one is
+// already held, or starts a new one otherwise.
+func EnsureCachedContainers() func() {
+	cacheUsersMu.Lock()
+	if cacheUsers > 0 {
+		cacheUsers++
+		cacheUsersMu.Unlock()
+		return releaseCachedContainers
+	}
+	cacheUsersMu.Unlock()
+	return CacheContainers()
+}
+
+func releaseCachedContainers() {
+	cacheUsersMu.Lock()
+	defer cacheUsersMu.Unlock()
+	if cacheUsers--; cacheUsers == 0 {
+		cachedContainers.Store(nil)
 	}
 }
 
@@ -597,6 +612,36 @@ func ContainerName(c *container.Summary) string {
 		return c.ID
 	}
 	return c.Names[0][1:]
+}
+
+func containerHealthFromSummary(c *container.Summary) (string, bool) {
+	if c == nil {
+		return "no container", true
+	}
+	if c.State == container.StateExited || c.State == container.StateRestarting {
+		return string(c.State), true
+	}
+	if c.State == container.StateRunning && c.Health != nil {
+		switch c.Health.Status {
+		case container.Healthy, container.NoHealthcheck:
+			return string(container.Healthy), true
+		case container.Starting, container.Unhealthy:
+			return string(c.Health.Status), true
+		}
+	}
+	return "", false
+}
+
+// GetContainerHealthStatus returns the container's health status from the
+// provided summary when the engine populates Health, falling back to
+// GetContainerHealth otherwise. Unlike GetContainerHealth, it trusts the
+// summary without inspecting the container for a health-check log.
+func GetContainerHealthStatus(c *container.Summary) string {
+	if status, ok := containerHealthFromSummary(c); ok {
+		return status
+	}
+	status, _ := GetContainerHealth(c)
+	return status
 }
 
 // GetContainerHealth retrieves the health status of a given container.
