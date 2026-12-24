@@ -1436,7 +1436,7 @@ func (app *DdevApp) determineStatus(statuses map[string]string) string {
 		return commonStatus
 	}
 
-	for status := range statuses {
+	for _, status := range statuses {
 		if status == SiteStarting {
 			return SiteStarting
 		}
