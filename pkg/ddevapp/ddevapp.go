@@ -1562,6 +1562,18 @@ func (app *DdevApp) ProcessHooks(hookName string) error {
 	tasks := app.tasksForHook(hookName)
 	if len(tasks) > 0 {
 		output.UserOut.Debugf("Executing %s hook...", hookName)
+		// Git Bash on Windows can present its terminal as a pipe.
+		if !isatty.IsTerminal(os.Stdin.Fd()) && !isatty.IsCygwinTerminal(os.Stdin.Fd()) {
+			// Piped input is for the command, so hooks must not consume it.
+			if devNull, err := os.Open(os.DevNull); err == nil {
+				stdin := os.Stdin
+				os.Stdin = devNull
+				defer func() {
+					os.Stdin = stdin
+					_ = devNull.Close()
+				}()
+			}
+		}
 	}
 
 	for _, ht := range tasks {
@@ -2935,6 +2947,8 @@ type ExecOpts struct {
 	RawCmd []string
 	// Nocapture if true causes use of ComposeNoCapture, so the stdout and stderr go right to stdout/stderr
 	NoCapture bool
+	// NoStdin keeps a captured command from consuming ddev's piped stdin
+	NoStdin bool
 	// Tty if true causes a tty to be allocated
 	Tty bool
 	// Stdout can be overridden with a Writer; a caller that also wants a
@@ -3093,7 +3107,7 @@ func (app *DdevApp) Exec(opts *ExecOpts) (string, string, error) {
 	if opts.NoCapture || opts.Tty {
 		err = dockerutil.ExecWithStreams(execProject.Name, runOpts, stdout, stderr)
 	} else {
-		if !isatty.IsTerminal(os.Stdin.Fd()) {
+		if !opts.NoStdin && !isatty.IsTerminal(os.Stdin.Fd()) {
 			// Forward piped stdin so exec commands can read it even without Tty.
 			restore, _ := dockerutil.SetExecStdin(os.Stdin)
 			defer restore()

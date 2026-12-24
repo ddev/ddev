@@ -76,9 +76,11 @@ ddev exec -s db -u root ls -la /root`,
 		if cmd.Flag("raw").Changed {
 			var env []string
 			path, _, err := app.Exec(&ddevapp.ExecOpts{
-				Service: serviceType,
-				Cmd:     "echo $PATH",
-				User:    user,
+				Service:   serviceType,
+				Cmd:       "echo $PATH",
+				User:      user,
+				NoStdin:   true,
+				SkipHooks: true,
 			})
 			path = strings.Trim(path, "\n")
 			if err == nil && path != "" {
