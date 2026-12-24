@@ -168,7 +168,7 @@ echo "capath=/etc/ssl/certs/" >>~/.curlrc
 
 source ~/.bashrc
 
-brew trust bats-core/bats-core
+brew trust bats-core/bats-core ddev/ddev
 
 # Homebrew warns, as a GitHub Actions annotation, whenever the kernel lacks
 # Landlock ABI 10, as hosted runners do. Nothing here can act on it.

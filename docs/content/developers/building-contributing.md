@@ -12,7 +12,7 @@ There are several ways to use DDEV’s latest-committed HEAD version:
 
 * **[`ddev utility download-ddev`](../users/usage/commands.md#utility-download-ddev)**: Run `ddev utility download-ddev --head` to download the latest `main` build into `~/tmp/ddev-download-ddev/main`. It prints how to use the new binary in your current shell.
 * **Download** the latest `main` build from the [`main` release of ddev/ddev-main-builds](https://github.com/ddev/ddev-main-builds/releases/tag/main). Each of these is built by the CI system, signed, and notarized. Get the one you need and place it in your `$PATH`.
-* **Homebrew install HEAD**: On macOS and Linux, run `brew unlink ddev && brew install ddev/ddev/ddev --HEAD --fetch-HEAD` to get the latest DDEV commit, even if it’s unreleased.
+* **Homebrew install HEAD**: On macOS and Linux, run `brew unlink ddev && brew trust ddev/ddev && brew install ddev/ddev/ddev --HEAD --fetch-HEAD` to get the latest DDEV commit, even if it’s unreleased.
 * **Build manually**: If you have normal build tools like `make` and `go` installed, you can check out the code and run `make`.
 
 ## Testing a PR

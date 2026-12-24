@@ -60,7 +60,9 @@ darwin)
     # that dropped macOS privacy grants.
     bash "$(dirname "$0")/macos_brew_upgrade.sh"
     brew uninstall -f mysql-client || true
-    for item in coreutils curl golang golangci-lint libpq mkcert mysql-client@8.0; do
+    # Without this, installing ddev-mkcert asks for confirmation in the job's terminal.
+    brew trust ddev/ddev || true
+    for item in coreutils curl golang golangci-lint libpq ddev/ddev/ddev-mkcert mysql-client@8.0; do
         brew install $item || true
     done
     brew link --force libpq

@@ -2,7 +2,7 @@
 
 See the [installation instructions](https://github.com/ddev/ddev/blob/main/docs/index.md) for details, but it's easy:
 
-- macOS or Linux Homebrew: `brew upgrade ddev`
+- macOS or Linux Homebrew: `brew update && brew trust ddev/ddev && brew upgrade ddev/ddev/ddev`
 - Linux or macOS via script (an unusual and nonstandard approach):
 `curl https://raw.githubusercontent.com/ddev/ddev/main/scripts/install_ddev.sh | bash`
 - Windows: Download and run the ddev_windows_installer above.
