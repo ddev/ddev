@@ -308,7 +308,12 @@ Delete it and migrate it to a new project with your preferred name:
 
 ### How can I move a project to another directory?
 
-Run [`ddev stop --unlist`](../usage/commands.md#stop), then move the directory, then run [`ddev start`](../usage/commands.md#start) in the new directory.
+1. `ddev config --project-name=<current_name>`, with the name that [`ddev describe`](../usage/commands.md#describe) shows. By default, a project [without a `name` in `.ddev/config.yaml`](../configuration/config.md#omit_project_name_by_default) takes the name of its directory, so without this step a differently named directory gives you a new project with an empty database.
+2. [`ddev stop --unlist`](../usage/commands.md#stop).
+3. Move the directory.
+4. Run [`ddev start`](../usage/commands.md#start) in the new directory.
+
+If you already moved the project and its database is empty, the old database still exists under the old name. In the new directory, run `ddev stop --unlist`, `ddev config --project-name=<old_name>`, and `ddev start`.
 
 ### How can I move a project to another workstation?
 
