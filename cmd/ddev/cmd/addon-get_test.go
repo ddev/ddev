@@ -12,6 +12,7 @@ import (
 	"github.com/ddev/ddev/pkg/exec"
 	"github.com/ddev/ddev/pkg/github"
 	"github.com/ddev/ddev/pkg/globalconfig"
+	"github.com/ddev/ddev/pkg/testcommon"
 	copy2 "github.com/otiai10/copy"
 	asrt "github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -221,6 +222,7 @@ func TestCmdAddonDdevVersionConstraint(t *testing.T) {
 // env vars are injected in PreInstallActions and PostInstallActions for add-ons,
 // env vars are expanded in .ddev/docker-compose.*.yaml files.
 func TestCmdAddonGetWithDotEnv(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	if dockerutil.IsAppleContainer() {
 		t.Skip("Skipping: an add-on service mounts a named volume a running container holds, which Apple Container can't attach twice, https://github.com/apple/container/issues/1133")
 	}

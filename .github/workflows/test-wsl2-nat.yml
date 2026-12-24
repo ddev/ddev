@@ -63,22 +63,14 @@ jobs:
     name: Determine test eligibility
     uses: ./.github/workflows/test-skip-check.yml
 
-  wsl2-nat-testpkg:
+  wsl2-nat:
     needs: determine-test-eligibility
     if: github.event_name != 'workflow_dispatch' && needs.determine-test-eligibility.outputs.should_skip != 'true'
     uses: ./.github/workflows/test-wsl2-reusable.yml
     with:
-      make_target: "testpkg"
+      shards: "[1, 2, 3]"
       networking: "nat"
-      debug_enabled: ${{ inputs.debug_enabled || false }}
-
-  wsl2-nat-testcmd:
-    needs: determine-test-eligibility
-    if: github.event_name != 'workflow_dispatch' && needs.determine-test-eligibility.outputs.should_skip != 'true'
-    uses: ./.github/workflows/test-wsl2-reusable.yml
-    with:
-      make_target: "testcmd"
-      networking: "nat"
+      ddev_test_skip_repeated: "true"
       debug_enabled: ${{ inputs.debug_enabled || false }}
 
   wsl2-nat-custom:

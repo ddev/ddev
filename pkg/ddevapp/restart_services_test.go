@@ -9,6 +9,7 @@ import (
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/dockerutil"
 	"github.com/ddev/ddev/pkg/nodeps"
+	"github.com/ddev/ddev/pkg/testcommon"
 	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/require"
 )
@@ -21,6 +22,7 @@ import (
 // for web.
 // See https://github.com/ddev/ddev/issues/7904
 func TestRestartServices(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	site := TestSites[0]
 
 	app, err := ddevapp.NewApp(site.Dir, false)

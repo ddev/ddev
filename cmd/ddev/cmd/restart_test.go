@@ -10,6 +10,7 @@ import (
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/exec"
 	"github.com/ddev/ddev/pkg/globalconfig"
+	"github.com/ddev/ddev/pkg/testcommon"
 	"github.com/ddev/ddev/pkg/util"
 	asrt "github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -81,6 +82,7 @@ func TestCmdRestartJSON(t *testing.T) {
 // `ddev restart --service` with several services, one in a profile.
 // See https://github.com/ddev/ddev/issues/7904
 func TestCmdRestartProfilesAndServices(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	site := TestSites[0]
 	origDir, _ := os.Getwd()
 	err := os.Chdir(site.Dir)

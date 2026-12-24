@@ -7,11 +7,13 @@ import (
 	"github.com/ddev/ddev/pkg/exec"
 	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/nodeps"
+	"github.com/ddev/ddev/pkg/testcommon"
 	"github.com/stretchr/testify/require"
 )
 
 // TestCmdXdebug tests the `ddev xdebug` command
 func TestCmdXdebug(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	origVerbose := globalconfig.DdevVerbose
 	globalconfig.DdevVerbose = true
 	t.Setenv("DDEV_VERBOSE", "true")

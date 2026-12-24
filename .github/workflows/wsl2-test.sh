@@ -69,4 +69,7 @@ echo "=== Building DDEV ==="
 make CGO_ENABLED="${CGO_ENABLED}" BUILDARGS="${BUILDARGS}"
 
 echo "=== Running tests ==="
+if [[ "${SHARDS}" -gt 1 ]]; then
+  TESTARGS="${TESTARGS} -run '$(.github/workflows/test-shard.sh "${SHARD}" "${SHARDS}")'"
+fi
 make CGO_ENABLED="${CGO_ENABLED}" BUILDARGS="${BUILDARGS}" TESTARGS="${TESTARGS}" ${MAKE_TARGET} ${MAKEARGS}

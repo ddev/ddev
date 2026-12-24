@@ -13,6 +13,7 @@ import (
 
 // TestCmdStop runs `ddev stop` on the test apps
 func TestCmdStop(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	testcommon.UsesAllTestSites(t)
 	assert := asrt.New(t)
 

@@ -381,6 +381,7 @@ func TestCmdDescribe(t *testing.T) {
 
 // TestCmdDescribeAppFunction performs unit tests on the describeApp function from the working directory.
 func TestCmdDescribeAppFunction(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	testcommon.UsesAllTestSites(t)
 	origDir, _ := os.Getwd()
 	for i, v := range TestSites {
@@ -431,7 +432,13 @@ func TestCmdDescribeAppUsingSitename(t *testing.T) {
 	defer testcommon.Chdir(tmpdir)()
 
 	for _, v := range TestSites {
-		app, err := ddevapp.GetActiveApp(v.Name)
+		app, err := ddevapp.NewApp(v.Dir, false)
+		require.NoError(t, err)
+		if status, _ := app.SiteStatus(); status != ddevapp.SiteRunning {
+			err = app.Start()
+			require.NoError(t, err)
+		}
+		app, err = ddevapp.GetActiveApp(v.Name)
 		assert.NoError(err)
 		desc, err := app.Describe(false)
 		assert.NoError(err)

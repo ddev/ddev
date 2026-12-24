@@ -21,6 +21,7 @@ import (
 // becomes in the container, in ${VAR} interpolation of a compose file, and in
 // the PHP dotenv parsers frameworks use for their own .env
 func TestEnvValuesInContainerAndPHP(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	origDir, _ := os.Getwd()
 	site := TestSites[0]
 	app, err := ddevapp.NewApp(site.Dir, false)

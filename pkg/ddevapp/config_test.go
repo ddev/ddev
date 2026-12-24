@@ -888,6 +888,7 @@ func TestReadConfigCRLF(t *testing.T) {
 
 // TestConfigValidate tests validation of configuration values.
 func TestConfigValidate(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	if nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") && (nodeps.IsMacOS() || nodeps.IsWindows()) {
 		t.Skip("Skipping on macOS/Windows")
 	}
@@ -1554,6 +1555,7 @@ func TestPostgresSnapshotRestore(t *testing.T) {
 // TestExtraPackages tests to make sure that *extra_packages config.yaml directives
 // work (and are overridden by *-build/Dockerfile).
 func TestExtraPackages(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 	app := &ddevapp.DdevApp{}
 
@@ -1670,6 +1672,7 @@ func TestExtraPackages(t *testing.T) {
 
 // TestTimezoneConfig tests to make sure setting timezone config takes effect in the container.
 func TestTimezoneConfig(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	app := &ddevapp.DdevApp{}
 
 	site := TestSites[0]
@@ -2272,6 +2275,14 @@ func TestConfigFunctionality(t *testing.T) {
 		assert.NoError(err)
 	})
 
+	// Some projects keep the requested file in the files tarball.
+	if site.FilesTarballURL != "" && len(app.GetUploadDirs()) > 0 {
+		_, tarballPath, err := testcommon.GetCachedArchive(site.Name, "local-tarballs-files", "", site.FilesTarballURL)
+		require.NoError(t, err)
+		err = app.ImportFiles("", tarballPath, "")
+		require.NoError(t, err)
+	}
+
 	hostHTTPPort := "19998"
 	hostHTTPSPort := "19999"
 	hostDBPort := "10099"
@@ -2311,6 +2322,7 @@ func TestConfigFunctionality(t *testing.T) {
 // TestConfigDefaultContainerTimeout verifies that `default_container_timeout` works
 // properly
 func TestConfigDefaultContainerTimeout(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	if dockerutil.IsLima() {
 		t.Skip("Skipping on Lima, unknown why non-writeable filesystem error")
 	}
@@ -2328,6 +2340,7 @@ func TestConfigDefaultContainerTimeout(t *testing.T) {
 		_ = app.WriteConfig()
 		_ = app.Stop(true, false)
 		_ = os.RemoveAll(app.GetConfigPath("docker-compose." + tName + ".yaml"))
+		_ = os.RemoveAll(app.GetConfigPath("db_snapshots"))
 		_ = os.Chdir(origDir)
 	})
 
@@ -2407,6 +2420,7 @@ func TestConfigDefaultContainerTimeout(t *testing.T) {
 // TestLogStderrShownOnStart verifies that warnings captured by log-stderr.sh during
 // the image build are shown to the user on `ddev start`
 func TestLogStderrShownOnStart(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	origDir, _ := os.Getwd()
 	site := TestSites[0]
 	err := os.Chdir(site.Dir)

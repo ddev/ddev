@@ -16,6 +16,7 @@ import (
 
 // TestUtilityDiagnoseCmd tests basic functionality of ddev utility diagnose
 func TestUtilityDiagnoseCmd(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	// Test in non-project directory
 	t.Run("NonProjectDirectory", func(t *testing.T) {
 		origDir, _ := os.Getwd()
