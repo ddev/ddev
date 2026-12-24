@@ -68,6 +68,7 @@ jobs:
     with:
       ddev_test_webserver_type: "apache-fpm"
       gotest_short: "5" # means use TYPO3 as the default codebase
+      ddev_test_skip_repeated: "true"
       debug_enabled: ${{ inputs.debug_enabled || false }}
 
   apache-fpm-custom:

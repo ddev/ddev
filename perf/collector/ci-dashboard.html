@@ -77,7 +77,7 @@
 
   initDashboard({
     file: 'test-runtime-history.ndjson',
-    subText: 'Total CI runtime per test type, across GitHub Actions workflows and Buildkite pipelines. See <a href="https://github.com/ddev/ddev/blob/main/perf/collector/README.md">perf/collector/README.md</a>. wall_clock_s excludes queue time; compute_s sums every job in the run (workflows split into more than one job, e.g. podman-rootless’s testpkg/testcmd, report real CPU-minutes). Points more than 20% above the trailing 10-run median for their test type are marked red.',
+    subText: 'Total CI runtime per test type, across GitHub Actions workflows and Buildkite pipelines. See <a href="https://github.com/ddev/ddev/blob/main/perf/collector/README.md">perf/collector/README.md</a>. wall_clock_s excludes queue time; compute_s sums every job in the run (workflows split into more than one job, e.g. the shards of nginx-fpm, report real CPU-minutes). Points more than 20% above the trailing 10-run median for their test type are marked red.',
     legsLabel: 'Test type (workflow / pipeline)',
     // A Buildkite row's leg is always "pipeline · machine", unconditionally
     // -- there is no merged mode. Different physical agents are different

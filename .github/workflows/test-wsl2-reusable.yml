@@ -8,6 +8,11 @@ on:
         required: false
         type: string
         default: 'test'
+      shards:
+        description: 'Shards to divide the tests into, each its own job'
+        required: false
+        type: string
+        default: '[1]'
       makeargs:
         description: 'Extra make arguments: TESTPKG=./pkg/util (for testonepkg) or TESTFILE=./pkg/util/utils_test.go (for testonefile)'
         required: false
@@ -28,6 +33,11 @@ on:
         required: false
         type: string
         default: '22'
+      ddev_test_skip_repeated:
+        description: 'DDEV_TEST_SKIP_REPEATED value (skip tests that only the nginx-fpm job needs to run)'
+        required: false
+        type: string
+        default: 'false'
       debug_enabled:
         description: 'Run the build with upterm set "debug_enabled"'
         required: false
@@ -38,16 +48,23 @@ jobs:
   test-wsl2:
     runs-on: windows-2025
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.shards) }}
 
-    name: WSL2 (${{ inputs.networking }}, ${{ inputs.make_target }})
+    name: WSL2 (${{ inputs.networking }}, ${{ inputs.make_target }}, ${{ matrix.shard }})
 
     env:
       DOCKER_ORG: "${{ vars.DOCKER_ORG || (github.repository_owner == 'ddev-test' && 'ddevhq' || 'ddev') }}"
       GOTEST_SHORT: ${{ inputs.gotest_short }}
       TESTARGS: ${{ inputs.testargs }}
+      SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ strategy.job-total }}
       MAKE_TARGET: ${{ inputs.make_target }}
       MAKEARGS: ${{ inputs.makeargs }}
       DDEV_SKIP_NODEJS_TEST: 'true'
+      DDEV_TEST_SKIP_REPEATED: ${{ inputs.ddev_test_skip_repeated }}
       # Always clone from base repository to get upstream tags
       GITHUB_CLONE_URL: https://github.com/${{ github.repository }}
       # For PRs, use the PR ref; otherwise use the branch name
@@ -221,7 +238,7 @@ jobs:
         run: |
           # Put each value in single quotes for bash. A ' inside a value is
           # written as '\'' so it does not end the quotes early.
-          $exports = @('GOTEST_SHORT', 'TESTARGS', 'MAKE_TARGET', 'MAKEARGS', 'DDEV_EMBARGO_TESTS', 'DDEV_EMBARGO_PHP_VERSIONS', 'DDEV_SKIP_NODEJS_TEST', 'DOCKER_ORG') | ForEach-Object {
+          $exports = @('GOTEST_SHORT', 'TESTARGS', 'SHARD', 'SHARDS', 'MAKE_TARGET', 'MAKEARGS', 'DDEV_EMBARGO_TESTS', 'DDEV_EMBARGO_PHP_VERSIONS', 'DDEV_SKIP_NODEJS_TEST', 'DDEV_TEST_SKIP_REPEATED', 'DOCKER_ORG') | ForEach-Object {
             "$_='" + ([string][Environment]::GetEnvironmentVariable($_) -replace "'", "'\''") + "'"
           }
           wsl -u testuser -- bash -exc "export $($exports -join ' ') && cd ~/workspace/ddev && bash -e .github/workflows/wsl2-test.sh"
@@ -250,7 +267,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: test-results-${{ github.run_id }}-${{ github.run_attempt }}-wsl2-${{ inputs.networking }}-${{ inputs.make_target }}
+          name: test-results-${{ github.run_id }}-${{ github.run_attempt }}-wsl2-${{ inputs.networking }}-shard${{ matrix.shard }}-${{ inputs.make_target }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 90

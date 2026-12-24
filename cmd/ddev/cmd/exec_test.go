@@ -42,6 +42,8 @@ func TestCmdExecBadArgs(t *testing.T) {
 func TestCmdExecTerminalChild(t *testing.T) {
 	app, err := ddevapp.NewApp(TestSites[0].Dir, false)
 	require.NoError(t, err)
+	err = app.Start()
+	require.NoError(t, err)
 	// 200 KB, more than Linux allows in one environment variable.
 	bigArgs := slices.Repeat([]string{strings.Repeat("a", 2000)}, 100)
 	// Engines word this error differently; Podman's says only "received 500".

@@ -115,10 +115,10 @@ function fetchRunArtifacts(runId) {
 // whose jsonfile never showed up never ran. Requires no Makefile or
 // workflow change -- it's pulled from an artifact we already upload.
 // Match by suffix, not a prefix capture: test-reusable.yml names artifacts
-// test-results-<run>-<attempt>-<make_target>, but test-wsl2-reusable.yml
+// test-results-<run>-<attempt>-shard<n>-<make_target>, but test-wsl2-reusable.yml
 // inserts extra segments first -- test-results-<run>-<attempt>-wsl2-
-// <networking>-<make_target> -- so a naive "everything after the 2nd dash
-// group" capture would grab "wsl2-nat-testcmd" instead of "testcmd". Check
+// <networking>-shard<n>-<make_target> -- so a naive "everything after the 2nd dash
+// group" capture would grab "wsl2-nat-shard1-test" instead of "test". Check
 // testpkg/testcmd before test since neither ends in the bare "-test".
 function makeTargetFromArtifactName(artifactName) {
   return ['testpkg', 'testcmd', 'test'].find((t) => artifactName.endsWith(`-${t}`)) || null;
@@ -256,7 +256,7 @@ function toRow(run, jobs) {
     // day -- queue time is infra noise, not the thing #8695/#8696 restructure.
     wall_clock_s: durationSeconds(run.run_started_at, run.updated_at),
     // Compute cost: sum of every job's own duration, so workflows split into
-    // more than one job (podman-rootless's testpkg/testcmd, WSL2 NAT) still
+    // more than one job (the shards of nginx-fpm or WSL2 NAT) still
     // report the real CPU-minutes spent, not just the wall-clock of whichever
     // job happened to run longest.
     compute_s: jobRows.reduce((sum, j) => sum + (j.duration_s || 0), 0),
@@ -388,11 +388,9 @@ function enrichFailedGithubRuns(results, repo) {
     for (const artifact of matches) {
       const analysis = analyzeStageArtifact(repo, row.run_id, artifact.name);
       if (!analysis) continue;
-      // Crude but effective: a job's own name (e.g. "podman-rootless-testcmd
-      // / test") contains its make_target ("testcmd") for every workflow in
-      // test-workflows.json, including the single-job ones where make_target
-      // is just "test".
-      const job = row.jobs.find((j) => j.name && j.name.includes(analysis.make_target));
+      // Job names end with their shard, like "nginx-fpm / test (2)".
+      const shard = artifact.name.match(/-shard(\d+)-/)?.[1];
+      const job = row.jobs.find((j) => j.name && new RegExp(`[( ]${shard}[)]$`).test(j.name));
       if (job) job.stage_analysis = analysis;
     }
   }

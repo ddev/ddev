@@ -43,6 +43,11 @@ on:
         required: false
         type: string
         default: 'false'
+      ddev_test_skip_repeated:
+        description: 'DDEV_TEST_SKIP_REPEATED value (skip tests that only the nginx-fpm job needs to run)'
+        required: false
+        type: string
+        default: 'false'
       cgo_enabled:
         description: 'CGO_ENABLED value'
         required: false
@@ -73,6 +78,21 @@ on:
         required: false
         type: string
         default: 'test'
+      shards:
+        description: 'Shards to divide the tests into, each its own job'
+        required: false
+        type: string
+        default: '[1]'
+      shard_script:
+        description: 'Script that prints the test pattern of one shard'
+        required: false
+        type: string
+        default: 'test-shard.sh'
+      shard_total:
+        description: 'Number of shards, if other jobs run some of them'
+        required: false
+        type: number
+        default: 0
       pull_push_providers:
         description: 'Run pull/push provider tests'
         required: false
@@ -99,6 +119,10 @@ defaults:
 jobs:
   test:
     runs-on: ${{ inputs.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.shards) }}
 
     env:
       DOCKER_ORG: "${{ vars.DOCKER_ORG || (github.repository_owner == 'ddev-test' && 'ddevhq' || 'ddev') }}"
@@ -112,6 +136,9 @@ jobs:
       GOTEST_SHORT: ${{ inputs.gotest_short }}
       MAKE_TARGET: ${{ inputs.make_target }}
       TESTARGS: ${{ inputs.testargs }}
+      SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ inputs.shard_total || strategy.job-total }}
+      SHARD_SCRIPT: ${{ inputs.shard_script }}
       BUILDARGS: ${{ inputs.buildargs }}
       MAKEARGS: ${{ inputs.makeargs }}
       DDEV_TEST_WEBSERVER_TYPE: ${{ inputs.ddev_test_webserver_type }}
@@ -125,6 +152,7 @@ jobs:
       GOTESTSUM_JSONFILE_DIR: test-results
       DDEV_RUN_DOWNLOAD_DDEV_TEST: ${{ inputs.ddev_run_download_ddev_test }}
       DDEV_TEST_OUTSIDE_HOME: ${{ inputs.ddev_test_outside_home }}
+      DDEV_TEST_SKIP_REPEATED: ${{ inputs.ddev_test_skip_repeated }}
 
     steps:
       - uses: actions/checkout@v7
@@ -173,7 +201,13 @@ jobs:
         with:
           brew-gh-api-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Check free disk space
+        id: disk
+        run: echo "free_gb=$(df --output=avail -BG / | tr -dc '0-9')" >> "$GITHUB_OUTPUT"
+
+      # Slow, so only on runners short of space.
       - name: Remove unnecessary items on disk
+        if: ${{ fromJSON(steps.disk.outputs.free_gb) < 50 }}
         uses: jlumbroso/free-disk-space@main
         with:
           tool-cache: false
@@ -225,6 +259,7 @@ jobs:
           echo "DDEV_TEST_PODMAN_ROOTLESS=${DDEV_TEST_PODMAN_ROOTLESS}"
           echo "DDEV_TEST_DOCKER_ROOTLESS=${DDEV_TEST_DOCKER_ROOTLESS}"
           echo "DDEV_TEST_OUTSIDE_HOME=${DDEV_TEST_OUTSIDE_HOME}"
+          echo "DDEV_TEST_SKIP_REPEATED=${DDEV_TEST_SKIP_REPEATED}"
           echo "MAKE_TARGET=${MAKE_TARGET}"
 
       - name: Setup upterm session
@@ -240,19 +275,19 @@ jobs:
           if [ "${CGO_ENABLED}" != "${cgo}" ]; then
             echo "CGO_ENABLED=${CGO_ENABLED} but built cgo=${cgo}" && exit 5
           fi
+          if [ "${SHARDS}" -gt 1 ]; then
+            TESTARGS="${TESTARGS} -run '$(".github/workflows/${SHARD_SCRIPT}" "${SHARD}" "${SHARDS}")'"
+          fi
           make CGO_ENABLED="${CGO_ENABLED}" BUILDARGS="${BUILDARGS}" TESTARGS="${TESTARGS}" ${MAKE_TARGET} ${MAKEARGS}
 
       # Consumed by perf/collector/'s nightly test-runtime rollup, not by
       # anyone reading this run directly -- see perf/collector/README.md.
-      # Named per (run, attempt, make_target) because some callers (podman
-      # rootless, podman rootless mutagen, WSL2 NAT) invoke this reusable
-      # workflow twice in the same run, once per make_target, which would
-      # otherwise collide on upload.
+      # One run uploads several, so the name includes the shard.
       - name: Upload gotestsum results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: test-results-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.MAKE_TARGET }}
+          name: test-results-${{ github.run_id }}-${{ github.run_attempt }}-shard${{ matrix.shard }}-${{ env.MAKE_TARGET }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 90

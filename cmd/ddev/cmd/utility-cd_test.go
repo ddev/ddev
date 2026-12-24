@@ -10,11 +10,17 @@ import (
 	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/util"
 	asrt "github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestUtilityCdCmd runs `ddev utility cd` to see if it works.
 func TestUtilityCdCmd(t *testing.T) {
 	assert := asrt.New(t)
+	app, err := ddevapp.NewApp(TestSites[0].Dir, false)
+	require.NoError(t, err)
+	// An earlier test may have unlisted the project.
+	err = app.UpdateGlobalProjectList()
+	require.NoError(t, err)
 	bashScript := filepath.Join(globalconfig.GetGlobalDdevDir(), "commands/host/shells/ddev.sh")
 	zshScript := filepath.Join(globalconfig.GetGlobalDdevDir(), "commands/host/shells/ddev.zsh")
 	fishScript := filepath.Join(globalconfig.GetGlobalDdevDir(), "commands/host/shells/ddev.fish")

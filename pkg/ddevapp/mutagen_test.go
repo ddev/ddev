@@ -403,6 +403,7 @@ func TestMutagenSwitchToNone(t *testing.T) {
 
 // TestMutagenDiagnose tests the MutagenDiagnose function
 func TestMutagenDiagnose(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	if nodeps.IsWindows() {
 		t.Skip("TestMutagenDiagnose skipped on Windows")
 	}

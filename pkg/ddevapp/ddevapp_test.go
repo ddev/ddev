@@ -763,6 +763,7 @@ func TestDdevStartCustomEntrypoint(t *testing.T) {
 
 // TestDdevStartMultipleHostnames tests start with multiple hostnames
 func TestDdevStartMultipleHostnames(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	testcommon.UsesAllTestSites(t)
 	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
 		t.Skip("Skipping on Docker Desktop/Apple Silicon to ignore problems with 'connection reset by peer'")
@@ -854,6 +855,7 @@ func TestDdevStartMultipleHostnames(t *testing.T) {
 
 // TestDdevStartUnmanagedSettings start and config with disable_settings_management
 func TestDdevStartUnmanagedSettings(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	if nodeps.PerformanceModeDefault == types.PerformanceModeMutagen ||
 		globalconfig.DdevGlobalConfig.IsMutagenEnabled() ||
 		nodeps.NoBindMountsDefault {
@@ -1270,6 +1272,7 @@ func TestStartWithoutDdevConfig(t *testing.T) {
 
 // TestGetApps tests the GetActiveProjects function to ensure it accurately returns a list of running applications.
 func TestGetApps(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	testcommon.UsesAllTestSites(t)
 	assert := asrt.New(t)
 
@@ -3483,6 +3486,7 @@ func TestDdevExec(t *testing.T) {
 
 // TestDdevLogs tests the container log output functionality.
 func TestDdevLogs(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 
 	// Skip test because on Windows because the CaptureUserOut() hangs, at least
@@ -3745,6 +3749,7 @@ type URLRedirectExpectations struct {
 // TestAppdirAlreadyInUse tests trying to start a project in an already-used
 // directory will fail
 func TestAppdirAlreadyInUse(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 	originalProjectName := t.Name() + "-originalproject"
 	secondProjectName := t.Name() + "_secondproject"
@@ -3908,6 +3913,7 @@ func TestHttpsRedirection(t *testing.T) {
 // TestGetAllURLs ensures the GetAllURLs function returns the expected number of URLs,
 // and include the direct web container URLs.
 func TestGetAllURLs(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 
 	site := TestSites[0]
@@ -3977,6 +3983,7 @@ func TestGetAllURLs(t *testing.T) {
 
 // TestGetWebContainerDirectURLs tests the GetWebContainerDirectHTTPURL and GetWebContainerDirectHTTPSURL functions
 func TestGetWebContainerDirectURLs(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 	app := &ddevapp.DdevApp{}
 
@@ -4201,6 +4208,7 @@ func logRouterDiagnostics(t *testing.T, projectName string, rawURL string, want 
 
 // TestGetWebContainerDirectURLsWithDockerIPError tests behavior when GetDockerIP returns an error
 func TestGetWebContainerDirectURLsWithDockerIPError(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 	app := &ddevapp.DdevApp{}
 
@@ -4366,6 +4374,7 @@ func TestPHPWebserverType(t *testing.T) {
 // script with `-f` and reject it before php-fpm, so ddev-webserver's
 // explanation is shown instead of php-fpm's "No input file specified".
 func TestWebserverMissingIndexExplanation(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
 		t.Skip("Skipping on Docker Desktop/Apple Silicon to ignore problems with 'connection reset by peer'")
 	}
@@ -4456,6 +4465,7 @@ func TestWebserverMissingIndexExplanation(t *testing.T) {
 // template has always said off. The directive is nginx-only, so apache-fpm is
 // not exercised here.
 func TestWebserverAppLevel404PassesThrough(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
 		t.Skip("Skipping on Docker Desktop/Apple Silicon to ignore problems with 'connection reset by peer'")
 	}
@@ -4698,6 +4708,7 @@ func TestWebserverNoPharWalkback(t *testing.T) {
 // `-f %{REQUEST_FILENAME}` guard would then block the proxy to php-fpm, which is
 // why apache-site.conf gives /phpstatus its own unconditional proxy handler.
 func TestWebserverPhpstatusUnderMutagen(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	if nodeps.IsWindows() {
 		t.Skip("Skipping TestWebserverPhpstatusUnderMutagen on Windows, Mutagen setup takes too long")
 	}
@@ -4898,6 +4909,7 @@ func TestInternalAndExternalAccessToURL(t *testing.T) {
 
 // TestCaptureLogs checks that app.CaptureLogs() works
 func TestCaptureLogs(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 
 	site := TestSites[0]
@@ -5159,6 +5171,7 @@ func TestGetProjectsMissingApp(t *testing.T) {
 
 // TestCustomCerts makes sure that added custom certificates are respected and used
 func TestCustomCerts(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	if globalconfig.GetCAROOT() == "" {
 		t.Skip("can't test custom certs without https enabled, skipping")
 	}
@@ -5378,6 +5391,7 @@ func TestEnvironmentVariables(t *testing.T) {
 // TestNoColorInsideContainers ensures that the NO_COLOR environment variable,
 // when set on the host, is propagated into the container environment.
 func TestNoColorInsideContainers(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 
 	t.Setenv("NO_COLOR", "1")
@@ -5416,6 +5430,7 @@ func TestNoColorInsideContainers(t *testing.T) {
 
 // TestEnvFile tests checks behavior of .ddev/.env files
 func TestEnvFile(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 
 	origDir, _ := os.Getwd()
@@ -5505,6 +5520,7 @@ func constructContainerName(containerType string, app *ddevapp.DdevApp) (string,
 // TestStartRunningProjectWebReady checks that a start of a running project,
 // which restarts supervisord in web, returns only once web serves again.
 func TestStartRunningProjectWebReady(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	origDir, _ := os.Getwd()
 	site := TestSites[0]
 	testcommon.ClearDockerEnv()

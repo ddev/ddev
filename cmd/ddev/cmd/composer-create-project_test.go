@@ -223,6 +223,7 @@ func TestComposerCreateAutocomplete(t *testing.T) {
 }
 
 func TestComposerCreateProjectPipedInput(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	origDir, err := os.Getwd()
 	require.NoError(t, err)
 	tmpDir := testcommon.CreateTmpDir(t.Name())

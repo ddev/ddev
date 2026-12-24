@@ -478,6 +478,7 @@ services:
 // TestDrupalDrAndDrushCommands checks the URL that `ddev dr` gets, and that
 // `ddev drush` points to `ddev dr` only when drush is the Drush 15 stub.
 func TestDrupalDrAndDrushCommands(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	origDir, _ := os.Getwd()
 	testDir := testcommon.CreateTmpDir(t.Name())
 	require.NoError(t, os.Chdir(testDir))
@@ -522,6 +523,7 @@ func TestDrupalDrAndDrushCommands(t *testing.T) {
 
 // TestLaunchCommand tests that the launch command behaves all the ways it should behave
 func TestLaunchCommand(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 
 	origDir, _ := os.Getwd()
@@ -695,6 +697,7 @@ func TestMysqlCommand(t *testing.T) {
 
 // TestPsqlCommand tests `ddev psql"
 func TestPsqlCommand(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 
 	origDir, _ := os.Getwd()
