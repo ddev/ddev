@@ -129,9 +129,13 @@ From GitHub documentation:
 
 > Notifications for scheduled workflows are sent to the user who initially created the workflow. If a different user updates the cron syntax in the workflow file, subsequent notifications will be sent to that user instead. If a scheduled workflow is disabled and then re-enabled, notifications will be sent to the user who re-enabled the workflow rather than the user who last modified the cron syntax.
 
-DDEV has a separate user for such scheduled workflows named `ddevactions` (credentials are stored in 1Password), which has the `member` role with `All-repository write` access to be able to manage GitHub Actions. Notifications from this account are forwarded to the team via an email group in Google Workspace.
+Some of DDEV's scheduled workflows run as a separate user named `ddevactions` (credentials are stored in 1Password), which has the `member` role with `All-repository write` access to be able to manage GitHub Actions. Notifications from this account are forwarded to the team via an email group in Google Workspace.
 
-To make the user receive notifications about scheduled events:
+Other scheduled workflows run as individual maintainers, and their notifications go only to that person, not to the team. Use the steps below to check which user a workflow runs as.
+
+These notifications are not the only check. To find add-on tests that fail or have been disabled, for example because of repository inactivity, we now rely more on [monitor.ddev.com](#monitorddevcom-use-and-maintenance).
+
+To make a user, such as `ddevactions`, receive notifications about scheduled events, log in to GitHub as that user, then:
 
 1. Go to the Actions tab of the GitHub repository.
 2. Filter by Event: select `schedule`. (If there are none, skip this repository.)
