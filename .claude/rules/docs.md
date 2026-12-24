@@ -17,8 +17,10 @@ make pyspelling   # Spellcheck, per .spellcheck.yml
 make linkspector  # External link check
 ```
 
-`make staticrequired` before a commit is enough — CI catches anything these
-three would flag. Reach for one directly only when debugging a hit it raised.
+Before committing a change in `docs/`, run `make staticrequired`,
+`make textlint` and `make pyspelling`, which takes about 30 seconds. Add a
+correct word that the spellcheck rejects to `.spellcheckwordlist.txt`. Leave
+`make linkspector` to CI, unless you are debugging a hit it raised.
 
 `.textlintrc` enforces DDEV's spellings: `DDEV` rather than `ddev` in prose,
 `VS Code`, `HTTP`, `HTTPS`, and `web server` as two words. The lowercase `ddev`
