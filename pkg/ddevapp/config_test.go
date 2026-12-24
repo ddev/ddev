@@ -1383,7 +1383,7 @@ func TestPHPConfig(t *testing.T) {
 	// Most of the time there's no reason to do all versions of PHP
 	// so we can subtract those if GOTEST_SHORT==""
 	phpKeys := nodeps.GetValidPHPVersions()
-	exclusions := []string{nodeps.PHP56, nodeps.PHP70, nodeps.PHP71, nodeps.PHP72, nodeps.PHP73, nodeps.PHP74, nodeps.PHP80, nodeps.PHP81}
+	exclusions := []string{nodeps.PHP56, nodeps.PHP70, nodeps.PHP71, nodeps.PHP72, nodeps.PHP73, nodeps.PHP74, nodeps.PHP80, nodeps.PHP81, nodeps.PHP82}
 	if testcommon.IsGotestShort(t) {
 		phpKeys = util.SubtractSlices(phpKeys, exclusions)
 	}

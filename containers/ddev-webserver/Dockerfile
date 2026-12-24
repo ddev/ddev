@@ -224,7 +224,7 @@ RUN apt-get -qq update && \
 ### The OS packages, tools, and PHP versions
 FROM base AS ddev-php-base
 ARG PHP_DEFAULT_VERSION
-ARG PHP_VERSIONS="php8.2 php8.3 php8.4 php8.5 php8.6"
+ARG PHP_VERSIONS="php8.3 php8.4 php8.5 php8.6"
 # TARGETARCH is the target architecture (e.g. arm64, amd64)
 ARG TARGETARCH
 ENV PATH=$PATH:/usr/local/n/bin

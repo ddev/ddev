@@ -612,6 +612,8 @@ The PHP version the project should use.
 
 You can only specify the major version (`7.3`), not a minor version (`7.3.2`), from those explicitly available.
 
+PHP `8.3` and later are preinstalled in the web image. DDEV installs an older version when it builds the project's web image, so the first `ddev start` takes longer and needs an internet connection.
+
 !!!tip "Getting a new PHP patch release before DDEV ships it"
     New PHP releases, such as security fixes, reach [`deb.sury.org`](https://deb.sury.org/) before the next DDEV release. To install them now, add this file and rebuild:
 
