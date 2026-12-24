@@ -139,6 +139,8 @@ When defining additional services for your project, we recommend following these
 
 By default, these commands interact with the `web` container for a project. All of these commands, however, provide a `--service` or `-s` flag allowing you to specify the service name of the container to interact with. For example, if you added a service to provide Apache Solr, and the service was named `solr`, you would be able to run `ddev logs --service solr` to retrieve the Solr container’s logs.
 
+[`ddev start`](../usage/commands.md#start), [`ddev stop`](../usage/commands.md#stop), [`ddev restart`](../usage/commands.md#restart), and [`ddev utility rebuild`](../usage/commands.md#utility-rebuild) act on the whole project, or on `web` for `ddev utility rebuild`. Their `--service` or `-s` flag takes a comma-separated list of services to act on instead, for example `ddev restart --service=solr,redis`.
+
 <a name="third-party-services-may-need-to-trust-ddev-webserver"></a>
 <a name="option-1-use-http-between-containers"></a>
 <a name="option-2-ignore-tls-errors"></a>
@@ -274,7 +276,7 @@ services:
       com.ddev.approot: ${DDEV_APPROOT}
 ```
 
-`ddev restart --profiles=busybox` restarts the project with the profile started. Once it's running, `ddev restart --service=busybox` restarts only that service.
+`ddev restart --profiles=busybox` restarts the project with the profile started. To start only one optional service, name it, as in `ddev start --service=busybox`, which needs no `--profiles`. `ddev stop --service=busybox` stops it again.
 
 An optional service's image is pulled or built only when its profile starts, so profiles you don't use don't slow down `ddev start`. On a running project, a profile whose services only use `image:` starts without touching the other services. A profile with a `build:` service starts with a full `ddev start`, which builds its image using the build cache, so Dockerfile and `.ddev/docker-compose.*.yaml` changes are picked up.
 

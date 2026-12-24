@@ -11,10 +11,43 @@ import (
 	"github.com/moby/moby/api/types/container"
 )
 
+// CheckXHGuiAvailable returns an error if the configuration rules XHGui out.
+func CheckXHGuiAvailable(app *DdevApp) error {
+	if globalconfig.DdevGlobalConfig.UseHardenedImages {
+		return fmt.Errorf("XHGui is not available with use-hardened-images")
+	}
+	if mode := app.GetXHProfMode(); mode != types.XHProfModeXHGui {
+		return fmt.Errorf("XHProf Mode is set to '%s', can't use XHGui.\nUse the command below to enable it:\nddev config global --xhprof-mode=xhgui && ddev restart", mode)
+	}
+	return nil
+}
+
 // XHGuiSetup does prerequisite work to make XHGui work
 // - Creates the xhgui database if it does not exist
 // - Enable xhprof
 func XHGuiSetup(app *DdevApp) error {
+	err := app.prepareXHGui()
+	if err != nil {
+		return err
+	}
+
+	if !IsXHGuiContainerRunning(app) {
+		err = app.StartOptionalProfiles([]string{"xhgui"})
+		if err != nil {
+			return err
+		}
+	}
+
+	// Sync after enabling xhprof to ensure code files are available
+	if err = app.MutagenSyncFlush(); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// prepareXHGui enables xhprof and creates the database that xhgui needs to get healthy.
+func (app *DdevApp) prepareXHGui() error {
 	var dbCreationCommand string
 	switch app.Database.Type {
 	case nodeps.Postgres:
@@ -33,24 +66,10 @@ func XHGuiSetup(app *DdevApp) error {
 	if err != nil {
 		return err
 	}
-
-	if err = XHProfEnable(app); err != nil {
-		return err
+	if !app.isServiceRunning("web") {
+		return nil
 	}
-
-	if !IsXHGuiContainerRunning(app) {
-		err = app.StartOptionalProfiles([]string{"xhgui"})
-		if err != nil {
-			return err
-		}
-	}
-
-	// Sync after enabling xhprof to ensure code files are available
-	if err = app.MutagenSyncFlush(); err != nil {
-		return err
-	}
-
-	return nil
+	return XHProfEnable(app)
 }
 
 // XHGuiStatus returns whether the `xhgui` container is running (and xhprof enabled)

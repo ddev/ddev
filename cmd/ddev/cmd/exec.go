@@ -45,7 +45,7 @@ ddev exec -s db -u root ls -la /root`,
 			util.Failed("Failed to exec command: %v", err)
 		}
 
-		if err = app.StartAppIfNotRunning(); err != nil {
+		if err = app.StartAppForService(serviceType); err != nil {
 			util.Failed("Failed to start app %s: %v", app.Name, err)
 		}
 
@@ -129,8 +129,7 @@ func quoteArgs(args []string) string {
 }
 
 func registerExecCmd() {
-	DdevExecCmd.Flags().StringVarP(&serviceType, "service", "s", "web", "Define the service to connect to. [e.g. web, db]")
-	_ = DdevExecCmd.RegisterFlagCompletionFunc("service", ddevapp.GetServiceNamesFunc(true))
+	addServiceFlag(DdevExecCmd)
 	DdevExecCmd.Flags().StringVarP(&execDirArg, "dir", "d", "", "Define the execution directory within the container")
 	DdevExecCmd.Flags().Bool("raw", true, "Use raw exec (do not interpret with Bash inside container)")
 	DdevExecCmd.Flags().BoolP("quiet", "q", false, "Suppress detailed error output")

@@ -28,6 +28,49 @@ func (app *DdevApp) loadRenderedProject(profiles []string) (*composeTypes.Projec
 	})
 }
 
+// loadProjectToStart loads the services that o starts.
+func (app *DdevApp) loadProjectToStart(o StartOptions) (*composeTypes.Project, error) {
+	if len(o.Services) == 0 {
+		return app.loadRenderedProject(o.Profiles)
+	}
+	project, err := app.loadRenderedProject([]string{"*"})
+	if err != nil {
+		return nil, err
+	}
+	project, err = project.WithSelectedServices(o.Services)
+	if err != nil {
+		return nil, err
+	}
+	// Compose fails on a missing external volume, even one no service uses.
+	return project.WithoutUnnecessaryResources(), nil
+}
+
+// renderServices renders the compose file and loads the named services and their dependencies.
+func (app *DdevApp) renderServices(services []string) (*composeTypes.Project, error) {
+	_ = app.DockerEnv()
+	if err := app.WriteDockerComposeYAML(); err != nil {
+		return nil, err
+	}
+	return app.loadProjectToStart(StartOptions{Services: services})
+}
+
+// createOptionsForServices creates o.Services, and dependencies only when they have no container.
+func (app *DdevApp) createOptionsForServices(project *composeTypes.Project, o StartOptions) api.CreateOptions {
+	create := api.CreateOptions{
+		Services:             slices.Clone(o.Services),
+		RecreateDependencies: api.RecreateNever,
+	}
+	for _, name := range project.ServiceNames() {
+		if c, _ := app.FindContainerByType(name); c == nil && !slices.Contains(create.Services, name) {
+			create.Services = append(create.Services, name)
+		}
+	}
+	if o.recreate {
+		create.Recreate = api.RecreateForce
+	}
+	return create
+}
+
 // composeBuild executes docker-compose build for the project's enabled
 // services, or for opts.Services when set.
 func (app *DdevApp) composeBuild(project *composeTypes.Project, opts api.BuildOptions) error {
@@ -110,6 +153,26 @@ func (app *DdevApp) composeUp(project *composeTypes.Project, create api.CreateOp
 	}
 	trustCAInServices(project, create.Services)
 	return upSvc.Start(upCtx, project.Name, api.StartOptions{Project: project, Services: create.Services})
+}
+
+// composeStop stops the named services' containers without removing them.
+func (app *DdevApp) composeStop(project *composeTypes.Project, services ...string) error {
+	ctx, svc, err := dockerutil.NewComposeService()
+	if err != nil {
+		return err
+	}
+	defer dockerutil.CloseComposeService(svc)
+	return svc.Stop(ctx, project.Name, api.StopOptions{Project: project, Services: services})
+}
+
+// composeDown removes the containers of the named services and their dependents.
+func (app *DdevApp) composeDown(project *composeTypes.Project, services []string) error {
+	ctx, svc, err := dockerutil.NewComposeService()
+	if err != nil {
+		return err
+	}
+	defer dockerutil.CloseComposeService(svc)
+	return svc.Down(ctx, project.Name, api.DownOptions{Project: project, Services: services})
 }
 
 // builtProfileServices returns the profile services with build: whose images

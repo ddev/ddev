@@ -513,12 +513,8 @@ func makeContainerCmd(app *ddevapp.DdevApp, fullPath, name, service string, exec
 		s = s[1:]
 	}
 	return func(_ *cobra.Command, _ []string) {
-		status, _ := app.SiteStatus()
-		if status != ddevapp.SiteRunning {
-			err := app.Start()
-			if err != nil {
-				util.Failed("Failed to start project for custom command: %v", err)
-			}
+		if err := app.StartAppForService(s); err != nil {
+			util.Failed("Failed to start project for custom command: %v", err)
 		}
 		_ = app.DockerEnv()
 
@@ -597,7 +593,7 @@ func findDirectivesInScriptCommand(script string) map[string]string {
 
 func runMutagenSync(app *ddevapp.DdevApp, mutagenSync bool) {
 	if mutagenSync && app.IsMutagenEnabled() {
-		if status, _ := app.SiteStatus(); status == ddevapp.SiteRunning {
+		if app.ServiceReady("web") {
 			err := app.MutagenSyncFlush()
 			if err != nil {
 				util.Warning("Could not flush Mutagen: %v", err)
