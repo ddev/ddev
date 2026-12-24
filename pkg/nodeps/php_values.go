@@ -40,7 +40,6 @@ var ValidPHPVersions = map[string]bool{
 
 // PreinstalledPHPVersions is list of preinstalled versions (already in ddev-webserver)
 var PreinstalledPHPVersions = map[string]bool{
-	PHP82: true,
 	PHP83: true,
 	PHP84: true,
 	PHP85: true,
