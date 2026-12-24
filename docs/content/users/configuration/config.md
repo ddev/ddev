@@ -570,9 +570,9 @@ Whether `ddev config` leaves the `name` field out of `.ddev/config.yaml` when th
 
 When `.ddev/config.yaml` has no `name` field, DDEV gets the project name from the directory the project is in. This lets you work on several checkouts of the same project at once, for example with `git worktree`.
 
-With the default `true`, `ddev config` does not write a `name` that is just the directory name, and it removes one that is already there. It keeps a custom name that is already in `.ddev/config.yaml`, and always writes one you set with `ddev config --project-name=<name>`.
+With the default `true`, `ddev config` does not write a `name` that is just the directory name, and it removes one that is already there. It keeps a custom name that is already in `.ddev/config.yaml`, and always writes one you set with `ddev config --project-name=<name>`. If that name matches the directory name, a later `ddev config` without `--project-name` removes it again.
 
-If a project has to keep the same name in every checkout, whatever the directory is called, set it with `ddev config --project-name=<name>`. To have `ddev config` always write the `name` field, use `ddev config global --omit-project-name-by-default=false`.
+If a project has to keep the same name in every checkout, whatever the directory is called, use `ddev config global --omit-project-name-by-default=false`, so `ddev config` always writes the `name` field. This is a global setting, so everyone who runs `ddev config` on the project needs it.
 
 !!!note "Changed in DDEV v1.26.0"
     The default was `false` before DDEV v1.26.0. Earlier versions did not save an explicit `false`, so set it again after upgrading if you want to keep it.
