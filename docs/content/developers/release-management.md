@@ -139,7 +139,7 @@ gh attestation verify ddev_linux-amd64.v1.25.6.tar.gz --repo ddev/ddev
 
 **Before approval.** Fix the cause and start a new run. The approved workflow job is the first job that can create a version tag or draft.
 
-**After approval, before publication.** Rerun failed jobs on the original run. The publish job uses the original candidate, accepts a tag already at the reviewed commit, and can replace assets on its own draft. If the candidate is wrong and the version is already tagged, arrange for a ruleset bypass actor to remove the tag and any draft before starting over.
+**After approval, before publication.** Rerun failed jobs on the original run. The publish job uses the original candidate, accepts a tag already at the reviewed commit, and can replace assets on its own draft. If the candidate is wrong and the version is already tagged, delete any draft and release the next version. To reuse the version, a repository admin must temporarily disable every tag ruleset that blocks deletion, delete the tag, and enable the rulesets again. The release App is the only bypass actor on the `v*` ruleset, and `ddev/ddev` has another ruleset that blocks deleting any tag.
 
 **Already published.** Use the **Verify release distribution** summary to identify failed checks or publishing steps. Finish the downstream work using the published assets, then rerun the verification job to recheck the registries. Job outcomes still reflect the original attempt unless those jobs have been rerun.
 
@@ -167,7 +167,7 @@ Each organization needs its own App, because an organization-only App can be ins
 2. Select **New GitHub App**. Name it `ddev-release-publisher`, or `ddev-test-release-publisher` in `ddev-test`, or another available name. Enter `https://github.com/ddev/ddev` as the homepage URL.
 3. Under **Webhook**, clear **Active**.
 4. Under **Repository permissions**, set **Contents** to **Read and write**. GitHub adds **Metadata: Read-only**. Under **Where can this GitHub App be installed?**, choose **Only on this account**. Select **Create GitHub App**.
-5. On the App's **General** page, note the **App ID** near the top, under **About**. It is a number such as `1234567`. This is the value for `RELEASE_APP_ID`. It is not the **Client ID** that starts with `Iv`.
+5. On the App's **General** page, note the **Client ID** near the top, under **About**. It starts with `Iv`. This is the value for `RELEASE_APP_CLIENT_ID`. Also note the **App ID**, a number such as `1234567`, for the ruleset check in step 6.
 6. In the App settings sidebar, open **Credentials** > **Key pairs** and generate a new private key. The browser downloads a `.pem` file.
 7. Select **Install App** in the left sidebar, then **Install** next to the organization. Choose **Only select repositories** and pick `ddev`, `homebrew-ddev`, and `homebrew-ddev-edge`.
 
@@ -179,16 +179,16 @@ Each organization needs its own App, because an organization-only App can be ins
 4. Under **Deployment branches and tags**, choose **Selected branches and tags** and add `main`. On `ddev-test/ddev`, add the trial branch instead.
 5. Select **Save protection rules**.
 
-#### 3. Store the App ID and private key
+#### 3. Store the client ID and private key
 
-1. Open **Settings** > **Secrets and variables** > **Actions** > **Variables** > **New repository variable**. Add `RELEASE_APP_ID` with the App ID from step 1.5. It must be a repository variable, not a secret and not an environment variable, because the **Prepare release notes** job checks it before any approval.
+1. Open **Settings** > **Secrets and variables** > **Actions** > **Variables** > **New repository variable**. Add `RELEASE_APP_CLIENT_ID` with the client ID from step 1.5. It must be a repository variable, not a secret and not an environment variable, because the **Prepare release notes** job checks it before any approval.
 2. Open **Settings** > **Environments** > `production-release`. Under **Environment secrets**, select **Add environment secret**. Add `RELEASE_APP_PRIVATE_KEY` and paste the whole `.pem` file, including the `BEGIN` and `END` lines.
 3. Delete the downloaded `.pem` file.
 
 Or set both with `gh`:
 
 ```bash
-gh variable set RELEASE_APP_ID -R ddev/ddev --body 1234567
+gh variable set RELEASE_APP_CLIENT_ID -R ddev/ddev --body Iv23liExampleClientID
 gh secret set RELEASE_APP_PRIVATE_KEY -R ddev/ddev -e production-release < ~/Downloads/ddev-release-publisher.2026-12-18.private-key.pem
 ```
 
@@ -211,7 +211,7 @@ Open **Settings** > **General**, and under **Releases** check **Enable release i
 
 ```bash
 gh variable list -R ddev/ddev
-# Expect RELEASE_APP_ID
+# Expect RELEASE_APP_CLIENT_ID
 gh secret list -R ddev/ddev -e production-release
 # Expect RELEASE_APP_PRIVATE_KEY
 gh api repos/ddev/ddev/environments/production-release --jq '{can_admins_bypass, rules: [.protection_rules[] | {type, prevent_self_review, reviewers: [.reviewers[]?.reviewer.login]}]}'
@@ -219,7 +219,7 @@ gh api repos/ddev/ddev/environments/production-release --jq '{can_admins_bypass,
 gh api repos/ddev/ddev/rulesets --jq '.[] | select(.target == "tag") | .id'
 # Note the ruleset ID, then show its details
 gh api repos/ddev/ddev/rulesets/<ruleset-id> --jq '{name, enforcement, include: .conditions.ref_name.include, bypass_actors}'
-# Expect enforcement: active, include: ["refs/tags/v*"], and one bypass actor with actor_type: Integration and actor_id equal to RELEASE_APP_ID
+# Expect enforcement: active, include: ["refs/tags/v*"], and one bypass actor with actor_type: Integration and actor_id equal to the App ID from step 1.5
 ```
 
 To rotate the key, generate a new key under **Credentials** > **Key pairs**, replace `RELEASE_APP_PRIVATE_KEY`, and delete the old key after a successful release.

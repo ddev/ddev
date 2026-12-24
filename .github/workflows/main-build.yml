@@ -79,10 +79,10 @@ jobs:
       - name: Check release App settings
         if: inputs.release_tag != ''
         env:
-          RELEASE_APP_ID: ${{ vars.RELEASE_APP_ID }}
+          RELEASE_APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
         run: |
-          if [ -z "${RELEASE_APP_ID}" ]; then
-            echo "::error::Repository variable RELEASE_APP_ID is not set on ${GITHUB_REPOSITORY}; set it to the release App's ID before dispatching a release"
+          if [ -z "${RELEASE_APP_CLIENT_ID}" ]; then
+            echo "::error::Repository variable RELEASE_APP_CLIENT_ID is not set on ${GITHUB_REPOSITORY}; set it to the release App's client ID before dispatching a release"
             exit 1
           fi
 
@@ -771,6 +771,7 @@ jobs:
     environment: production-release
     outputs:
       provenance-result: ${{ steps.provenance.outcome }}
+      started: ${{ steps.started.outputs.started }}
     concurrency:
       group: publish-${{ inputs.release_tag }}
       cancel-in-progress: false
@@ -787,6 +788,11 @@ jobs:
       AUR_STABLE_GIT_URL: ${{ vars.AUR_STABLE_GIT_URL }}
       DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
     steps:
+      # A rejected deployment also ends as "failure", but runs no steps.
+      - name: Record that publishing started
+        id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -794,12 +800,12 @@ jobs:
 
       - name: Check release App settings
         env:
-          RELEASE_APP_ID: ${{ vars.RELEASE_APP_ID }}
+          RELEASE_APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
           HAS_RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY != '' }}
         run: |
           missing=0
-          if [ -z "${RELEASE_APP_ID}" ]; then
-            echo "::error::Variable RELEASE_APP_ID is not set on ${GITHUB_REPOSITORY}"
+          if [ -z "${RELEASE_APP_CLIENT_ID}" ]; then
+            echo "::error::Variable RELEASE_APP_CLIENT_ID is not set on ${GITHUB_REPOSITORY}"
             missing=1
           fi
           if [ "${HAS_RELEASE_APP_PRIVATE_KEY}" != "true" ]; then
@@ -834,7 +840,7 @@ jobs:
         id: app
         uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ddev,homebrew-ddev,homebrew-ddev-edge
@@ -952,7 +958,7 @@ jobs:
 
   verify-release:
     name: Verify release distribution
-    if: ${{ !cancelled() && inputs.release_tag != '' && needs.publish-release.result != 'skipped' }}
+    if: ${{ !cancelled() && inputs.release_tag != '' && needs.publish-release.outputs.started == 'true' }}
     needs: [artifacts, publish-release, push-devcontainers]
     runs-on: ubuntu-26.04
     timeout-minutes: 15
