@@ -14,5 +14,5 @@ esac
 if ! grep -Eq '(^|[^[:alnum:]_-])go[[:space:]]+build([[:space:]]|$)' <<<"$command"; then
   exit 0
 fi
-jq -n --arg context "If this go build was for DDEV itself, use make instead: it sets the version and writes ddev to .gotmp/bin/<os>_<arch>, which is on PATH. Remove any binary go build left in the checkout. To check only that code compiles, run go test -run '^\$' ./pkg/<package>. Run make staticrequired before every commit. Ignore this for other repositories." \
+jq -n --arg context "If this go build was for DDEV itself, use make instead: it sets the version and writes ddev to .gotmp/bin/<os>_<arch>, which is on PATH. Remove any binary go build left in the checkout. To check only that code compiles, run go test -run '^\$' ./pkg/<package>. Before a commit, run make staticrequired as AGENTS.md says. Ignore this for other repositories." \
   '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $context}}'

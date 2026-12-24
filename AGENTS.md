@@ -111,19 +111,24 @@ Other skip conditions remain, so check the selected test's prerequisites.
 
 ## Linting
 
-**`make staticrequired` must pass before every commit command, including an
-amend, squash, or reword.** It runs golangci-lint, markdownlint, zensical, and
-an image-tag check. It also runs `make gui-mod-tidy`, which
-tidies `gui/go.mod` and fails until that change is staged.
+**`make staticrequired` must pass on the files you commit.** It runs
+golangci-lint, markdownlint, zensical, and an image-tag check. It also runs
+`make gui-mod-tidy`, which tidies `gui/go.mod` and fails until that change is
+staged.
 
-- Read its full output. Never pipe it through `tail`, `head`, or `grep`.
+- Run it once, on the finished change, after any rebase. A passing run counts
+  until a file it reads changes, so a reword, a squash, or an amend of the
+  message alone needs no new run.
+- It reads Go files and modules, Markdown in the root and `docs/`,
+  `mkdocs.yml`, `containers/`, and the lint configuration. Skip it when the
+  change touches none of these, for example only a workflow.
+- For a change in `docs/`, also run `make pyspelling` and `make textlint`.
+- Read the full output. Never pipe it through `tail`, `head`, or `grep`.
 - Fix every failure without asking first, even in changes you didn't write,
   and even when asked to commit only what is staged.
   `make golangci-lint-fix` and `make markdownlint-fix` fix much of it. Stage
-  the fixes, and name them when you report the commit.
-- Run it again. The last run before the commit must pass, with no file changed
-  since, even when an earlier run passed on the same tree. Never commit past a
-  failing run, and never offer to.
+  the fixes, name them when you report the commit, and run it again.
+- Never commit past a failing run, and never offer to.
 
 Lint and docs targets live in `lint.mk`, which the `Makefile` includes. CI
 skips the test suites for a change to `lint.mk` alone, so never put anything
