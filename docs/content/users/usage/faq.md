@@ -356,6 +356,8 @@ This allows you to have multiple check-outs of the same project, each with diffe
 
 It can also allow team members to have the same project run using different hostnames and URLs.
 
+If the project has `additional_hostnames` or `additional_fqdns`, [use the project name in them](../extend/additional-hostnames.md#using-the-project-name-in-hostnames), such as `admin.${DDEV_SITENAME}`, so the check-outs don't share the same hostnames.
+
 ### What happens when one DDEV project is nested inside another?
 
 Avoid nesting one DDEV project inside another; it only causes confusion. It usually happens by accident, with a Git submodule or dependency that ships its own `.ddev/config.yaml`.
