@@ -50,6 +50,8 @@ jobs:
         run: containers/autotag_test.sh
       - name: Run containers/release_prep_test.sh
         run: containers/release_prep_test.sh
+      - name: Run containers/check_fork_approval_test.sh
+        run: containers/check_fork_approval_test.sh
       - name: Run containers/db_variants_test.sh
         run: containers/db_variants_test.sh
       - name: Run containers/required_image_tag_test.sh
