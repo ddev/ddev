@@ -553,9 +553,16 @@ func TestLaunchCommand(t *testing.T) {
 	app.RouterHTTPSPort = "8448"
 	app.MailpitHTTPPort = "18025"
 	app.MailpitHTTPSPort = "18026"
+	// These ports contain 8448 and 8088, which must not match them
+	app.WebExtraExposedPorts = []ddevapp.WebExposedPort{
+		{Name: "vite", WebContainerPort: 5173, HTTPPort: 18448, HTTPSPort: 18088},
+	}
 	err = app.WriteConfig()
 	assert.NoError(err)
 	err = app.Start()
+	require.NoError(t, err)
+
+	hostHTTPPort, err := app.GetPublishedPort("web")
 	require.NoError(t, err)
 
 	desc, err := app.Describe(false)
@@ -575,6 +582,11 @@ func TestLaunchCommand(t *testing.T) {
 		":8448/https-port-path":            desc["httpsurl"].(string) + "/https-port-path",
 		":18025":                           "http://" + app.GetHostname() + ":18025",
 		":18026":                           "https://" + app.GetHostname() + ":18026",
+		":18448":                           "http://" + app.GetHostname() + ":18448",
+		":18088":                           "https://" + app.GetHostname() + ":18088",
+		":18448/http-port-path":            "http://" + app.GetHostname() + ":18448/http-port-path",
+		// not a router port, only in the host_http_url that describe shows
+		fmt.Sprintf(":%d", hostHTTPPort): fmt.Sprintf("http://%s:%d", app.GetHostname(), hostHTTPPort),
 		// if it is impossible to determine the http/https scheme, the default site protocol should be used
 		":3000":                     primaryURLWithoutPort + ":3000",
 		":3000/with-default-scheme": "https://" + app.GetHostname() + ":3000/with-default-scheme",
@@ -616,6 +628,22 @@ func TestLaunchCommand(t *testing.T) {
 	out = strings.Trim(out, "\r\n")
 	assert.NoError(err, `couldn't run "%s", output=%s`, c, out)
 	assert.Equal(app.GetPrimaryURL(), out, "--print-url should print exactly the URL without DDEV_DEBUG, got: %s", out)
+
+	// The "&" is escaped in the JSON that the script reads
+	externalURL := "https://external.example.com/?a=1&b=2"
+	app.ExternalURLs = map[string]string{"18448": externalURL, "8088": "https://primary.example.com"}
+	err = app.WriteConfig()
+	require.NoError(t, err)
+	for target, expect := range map[string]string{"": "https://primary.example.com", "path": "https://primary.example.com/path", ":18448": externalURL} {
+		c = DdevBin + ` launch --print-url ` + target
+		out, err = exec.RunHostCommand("bash", "-c", c)
+		require.NoError(t, err, `couldn't run "%s", output=%s`, c, out)
+		require.Equal(t, expect, strings.TrimRight(out, "\r\n"), "output of %s", c)
+	}
+	c = DdevBin + ` launch --print-url :3000`
+	out, err = exec.RunHostCommand("bash", "-c", c)
+	require.Error(t, err)
+	require.Contains(t, out, "No external URL is configured for port 3000")
 
 	// The "&" checks that the URL reaches qrencode as a single argument
 	qrURL := "https://example.com/?a=1&b=2"
