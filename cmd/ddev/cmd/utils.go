@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
@@ -197,4 +198,83 @@ func addWebEnvironment(existing []string, value string) []string {
 	entries := slices.Concat(existing, strings.Split(env, ","))
 	slices.Sort(entries)
 	return slices.Compact(entries)
+}
+
+// addWebExtraExposedPorts returns existing with the entries that
+// --web-extra-exposed-ports-add adds. An entry with a known name changes only
+// the given keys, and an empty value unsets a key.
+func addWebExtraExposedPorts(existing []ddevapp.WebExposedPort, values []string) ([]ddevapp.WebExposedPort, error) {
+	entries := slices.Clone(existing)
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" || value == `""` || value == `''` {
+			continue
+		}
+		scalars, lists, err := parseExposedPort(value)
+		if err != nil {
+			return nil, fmt.Errorf("invalid web_extra_exposed_ports entry '%s': %w", value, err)
+		}
+		name := scalars["name"]
+		i := slices.IndexFunc(entries, func(p ddevapp.WebExposedPort) bool { return p.Name == name })
+		if i == -1 {
+			entries = append(entries, ddevapp.WebExposedPort{Name: name})
+			i = len(entries) - 1
+		}
+		for key, field := range map[string]*int{
+			"container_port": &entries[i].WebContainerPort,
+			"http_port":      &entries[i].HTTPPort,
+			"https_port":     &entries[i].HTTPSPort,
+		} {
+			port, ok := scalars[key]
+			if !ok {
+				continue
+			}
+			*field = 0
+			if port == "" {
+				continue
+			}
+			if *field, err = strconv.Atoi(port); err != nil {
+				return nil, fmt.Errorf("invalid web_extra_exposed_ports entry '%s': %s '%s' is not a number", value, key, port)
+			}
+		}
+		if hostnames, ok := lists["additional_hostnames"]; ok {
+			entries[i].AdditionalHostnames = hostnames
+		}
+		if fqdns, ok := lists["additional_fqdns"]; ok {
+			entries[i].AdditionalFQDNs = fqdns
+		}
+	}
+	return entries, nil
+}
+
+// parseExposedPort splits comma-separated key=value items. An item without "="
+// is one more value of the list before it, as in additional_hostnames=a,b.
+func parseExposedPort(value string) (scalars map[string]string, lists map[string][]string, err error) {
+	scalars, lists = map[string]string{}, map[string][]string{}
+	key := ""
+	for item := range strings.SplitSeq(value, ",") {
+		val := strings.TrimSpace(item)
+		if k, v, found := strings.Cut(item, "="); found {
+			key, val = strings.TrimSpace(k), strings.TrimSpace(v)
+		} else if _, isList := lists[key]; !isList {
+			return nil, nil, fmt.Errorf("'%s' is not key=value", val)
+		}
+		switch key {
+		case "name", "container_port", "http_port", "https_port":
+			scalars[key] = val
+		case "additional_hostnames", "additional_fqdns":
+			if lists[key] == nil {
+				lists[key] = []string{}
+			}
+			if val != "" {
+				lists[key] = append(lists[key], val)
+			}
+		default:
+			return nil, nil, fmt.Errorf("unknown key '%s'", key)
+		}
+	}
+	if scalars["name"] == "" {
+		return nil, nil, errors.New("it needs a name")
+	}
+	return scalars, lists, nil
 }

@@ -640,13 +640,18 @@ function splitButton(main, label, items) {
   return h('span', { class: 'split' }, main, caret);
 }
 
+// extraURLName adds the host when one web_extra_exposed_ports entry has several URLs.
+function extraURLName(x, extraURLs) {
+  return extraURLs.filter((y) => y.name === x.name).length > 1 ? `${x.name} (${x.url.replace(/^https?:\/\//, '')})` : x.name;
+}
+
 // openSiteButton opens the site, with a menu for the other URLs the router
 // serves when there are any.
 function openSiteButton(url, extraURLs) {
   const main = h('a', { class: 'btn', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Open site', icon('ext', 'ext'));
   if (!extraURLs.length) return main;
   return splitButton(main, 'Open another URL', () => extraURLs.map((x) => ({
-    label: x.name, title: x.url, run: () => openURL(x.url),
+    label: extraURLName(x, extraURLs), title: x.url, run: () => openURL(x.url),
   })));
 }
 
@@ -670,7 +675,7 @@ function toolbar(p) {
     { label: 'Update add-ons', disabled: busy || !(detail && detail.addons.length), run: () => addonAction(p, 'addon-update') },
     null,
     { label: 'Copy site URL', disabled: !p.url, run: () => copy(p.url) },
-    ...extraURLs.map((x) => ({ label: `Copy ${x.name} URL`, title: x.url, run: () => copy(x.url) })),
+    ...extraURLs.map((x) => ({ label: `Copy ${extraURLName(x, extraURLs)} URL`, title: x.url, run: () => copy(x.url) })),
     { label: 'Copy path', run: () => copy(p.approot) },
     { label: 'Copy the command that opens a shell', run: () => copy(`ddev ssh ${p.name}`) },
     null,

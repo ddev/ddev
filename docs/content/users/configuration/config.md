@@ -838,7 +838,14 @@ Additional named sets of ports to [expose via `ddev-router`](../extend/customiza
 
 | Type | Default | Usage
 | -- | -- | --
-| :octicons-file-directory-16: project | `[]` | &zwnj;
+| :octicons-file-directory-16: project | `[]` | List of entries with these keys.
+
+| Key | Value
+| -- | --
+| `name` | Any name, different for each entry.
+| `container_port` | Port of the HTTP server inside the `web` container.
+| `http_port`, `https_port` | Router ports for the project's hostnames. Set both, or neither if you use hostnames.
+| `additional_hostnames`, `additional_fqdns` | In DDEV v1.26.0+, hostnames that serve only this container port, with [no port in the URL](../extend/customization-extendibility.md#using-a-hostname-instead-of-a-port). They can use [variables](../extend/additional-hostnames.md#using-the-project-name-in-hostnames).
 
 For common front-end development tools like Vite, see the [Vite Integration](../usage/vite.md) documentation for complete configuration examples.
 

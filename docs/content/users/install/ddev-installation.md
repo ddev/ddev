@@ -502,6 +502,8 @@ Once you’ve [installed a Docker provider](docker-installation.md), you’re re
 
     The DDEV router works as usual, except that its default ports in a devcontainer are 8080 for HTTP and 8443 for HTTPS. The project is at router port 8080, Mailpit at 8025, XHGui at 8143, and add-ons and [`web_extra_exposed_ports`](./../configuration/config.md#web_extra_exposed_ports) at their own router HTTP ports. Add any of those ports you use to `forwardPorts`, or forward them in the **Ports** panel. The router HTTPS ports aren't used, since Codespaces provides HTTPS.
 
+    Codespaces forwards ports, not hostnames. A `web_extra_exposed_ports` entry that has only `additional_hostnames` or `additional_fqdns` isn't reachable there, so give it `http_port` and `https_port` as well.
+
     To name an add-on port in the **Ports** panel, add a `portsAttributes` entry for its router port. For [phpMyAdmin](https://github.com/ddev/ddev-phpmyadmin), add `"8036": { "label": "phpMyAdmin" }` to `portsAttributes` and add `8036` to `forwardPorts` to always forward it. Use the devcontainer port (`8036`), even if VS Code assigns a different local port.
 
     On upgrade, DDEV treats the old global router ports 80 and 443 as defaults and uses 8080 and 8443. Set the router ports in the project's `.ddev/config.yaml` if it needs 80 or 443. If you omit `ddev-router`, keep forwarding the project's direct web port, which defaults to 80.

@@ -250,8 +250,7 @@ const ConfigInstructions = `
 #  https_port: 4000
 #  http_port: 3999
 # Allows a set of extra ports to be exposed via ddev-router
-# Fill in all three fields even if you don’t intend to use the https_port!
-# If you don’t add https_port, then it defaults to 0 and ddev-router will fail to start.
+# Set both http_port and https_port, or leave out both and use hostnames, see below.
 #
 # The port behavior on the ddev-webserver must be arranged separately, for example
 # using web_extra_daemons.
@@ -262,6 +261,14 @@ const ConfigInstructions = `
 #    container_port: 3000
 #    http_port: 9998
 #    https_port: 9999
+#
+# additional_hostnames and additional_fqdns give the web app its own hostname without
+# a port. This config would expose it on https://myapp.<project>.ddev.site
+# web_extra_exposed_ports:
+#  - name: myapp
+#    container_port: 3000
+#    additional_hostnames:
+#      - myapp.${DDEV_SITENAME}
 
 #web_extra_daemons:
 #- name: "http-1"

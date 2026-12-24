@@ -53,6 +53,10 @@ ddev config --additional-hostnames='admin.${DDEV_SITENAME},public-${DDEV_SITENAM
 
 In a one-line YAML list, quote each name: `additional_hostnames: ["admin.${DDEV_SITENAME}"]`.
 
+## Hostnames for Other Servers
+
+These hostnames all lead to the project's main site. To give another server its own hostname, such as Storybook or Vite in the `web` container, see [Using a Hostname Instead of a Port](customization-extendibility.md#using-a-hostname-instead-of-a-port). For a service in another container, see [Using a Hostname Without a Port](custom-compose-files.md#using-a-hostname-without-a-port).
+
 ## Additional FQDNs
 
 **Although we recommend extreme care with this feature**, you can also provide `additional_fqdns` entries, which don't use the `.ddev.site` top-level domain. **This feature populates your hosts file with entries which may hide the real DNS entries on the internet, causing way too much head-scratching.**

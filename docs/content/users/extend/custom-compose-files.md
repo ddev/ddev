@@ -129,9 +129,31 @@ When defining additional services for your project, we recommend following these
 
     * To expose a web interface to be accessible over HTTP, define the following environment variables in the `environment` section for docker-compose:
 
-        * `VIRTUAL_HOST=$DDEV_HOSTNAME` You can set a subdomain with `VIRTUAL_HOST=mysubdomain.$DDEV_HOSTNAME`. You can also specify an arbitrary hostname like `VIRTUAL_HOST=extra.ddev.site`.
+        * `VIRTUAL_HOST=$DDEV_HOSTNAME` This is a comma-separated list of all the project's hostnames. For a subdomain, use `VIRTUAL_HOST=mysubdomain.${DDEV_SITENAME}.${DDEV_TLD}`, and see [Using a Hostname Without a Port](#using-a-hostname-without-a-port). You can also specify an arbitrary hostname like `VIRTUAL_HOST=extra.ddev.site`.
         * `HTTP_EXPOSE=portNum` The `hostPort:containerPort` convention may be used here to expose a container’s port to a different external port. To expose multiple ports for a single container, define the ports as comma-separated values.
         * `HTTPS_EXPOSE=<exposedPortNumber>:portNum` This will expose an HTTPS interface on `<exposedPortNumber>` to the host (and to the `web` container) as `https://<project>.ddev.site:exposedPortNumber`. To expose multiple ports for a single container, use comma-separated definitions, as in `HTTPS_EXPOSE=9998:80,9999:81`, which would expose HTTP port 80 from the container as `https://<project>.ddev.site:9998` and HTTP port 81 from the container as `https://<project>.ddev.site:9999`.
+
+### Using a Hostname Without a Port
+
+To serve a container on its own hostname, set `VIRTUAL_HOST` to that hostname, and map the router's ports `80` and `443` to the container's port. This service answers on `https://dummy.<project>.ddev.site`:
+
+```yaml
+services:
+  dummy-service:
+    image: ${YOUR_DOCKER_IMAGE:-example/example:latest}
+    expose:
+      - "9999"
+    environment:
+      - VIRTUAL_HOST=dummy.${DDEV_SITENAME}.${DDEV_TLD}
+      - HTTP_EXPOSE=80:9999
+      - HTTPS_EXPOSE=443:9999
+```
+
+* If the project uses other [router ports](../configuration/config.md#router_http_port), use `${DDEV_ROUTER_HTTP_PORT}` and `${DDEV_ROUTER_HTTPS_PORT}` instead of `80` and `443`.
+* Don't use `dummy.$DDEV_HOSTNAME`. When the project has several hostnames, only the first one in the list gets the subdomain, and the service competes with the main site for the others.
+* A wildcard in the project's `additional_hostnames`, such as `*.${DDEV_SITENAME}`, wins over the service's hostname.
+
+For a server inside the `web` container, use [`web_extra_exposed_ports`](customization-extendibility.md#using-a-hostname-instead-of-a-port).
 
 ## Interacting with Additional Services
 

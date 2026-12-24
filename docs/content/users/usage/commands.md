@@ -479,6 +479,8 @@ Flags:
 * `--use-dns-when-possible`: Use DNS for hostname resolution instead of `/etc/hosts` when possible (default `true`).
 * `--web-environment`: Set the environment variables in the `web` container: `--web-environment="TYPO3_CONTEXT=Development,SOMEENV=someval"` or `--web-environment=""` to remove previously configured values.
 * `--web-environment-add`: Append environment variables to the `web` container: `--web-environment-add="TYPO3_CONTEXT=Development,SOMEENV=someval"`
+* `--web-extra-exposed-ports`: Replace all [`web_extra_exposed_ports`](../configuration/config.md#web_extra_exposed_ports) entries, like `--web-extra-exposed-ports='name=vite,container_port=5173,http_port=5172,https_port=5173'`, or `--web-extra-exposed-ports=""` to remove previously configured values. Use the flag multiple times for several entries.
+* `--web-extra-exposed-ports-add`: Add a `web_extra_exposed_ports` entry, like `--web-extra-exposed-ports-add='name=storybook,container_port=6006,additional_hostnames=storybook.${DDEV_SITENAME}'`. If an entry with the same name exists, only the given keys change, and an empty value, like `http_port=`, removes a key. Use the flag multiple times for several entries.
 * `--web-image`: Set the `web` container image ([for advanced use only](../configuration/config.md#webimage)).
 * `--web-image-default`: Set the default `web` container image, the same as `--web-image=""`.
 * `--web-working-dir`: Override the default working directory for the `web` service.
