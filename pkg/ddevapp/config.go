@@ -518,6 +518,9 @@ func (app *DdevApp) ValidateConfig() error {
 
 	// Validate hostnames
 	for _, hn := range app.GetHostnames() {
+		if strings.Contains(hn, "$") {
+			return fmt.Errorf("the %s project has an unsupported variable in hostname '%s', use only ${DDEV_SITENAME}, ${DDEV_PROJECT} or ${DDEV_TLD}", app.Name, hn).(invalidHostname)
+		}
 		// If they have provided "*.<hostname>" then ignore the *. part.
 		hn = strings.TrimPrefix(hn, "*.")
 		if hn == nodeps.DdevDefaultTLD {
@@ -699,6 +702,23 @@ func (app *DdevApp) GetHostname() string {
 	return strings.ToLower(app.Name) + "." + app.ProjectTLD
 }
 
+// hostnameVariableRegex matches a variable, like "${NAME}" or "$NAME"
+var hostnameVariableRegex = regexp.MustCompile(`\$(\w+|\{\w+\})`)
+
+// expandHostname replaces the variables allowed in additional_hostnames and
+// additional_fqdns. Any other "$" stays, and ValidateConfig rejects it.
+func (app *DdevApp) expandHostname(name string) string {
+	return hostnameVariableRegex.ReplaceAllStringFunc(name, func(v string) string {
+		switch v {
+		case "${DDEV_SITENAME}", "$DDEV_SITENAME", "${DDEV_PROJECT}", "$DDEV_PROJECT":
+			return app.Name
+		case "${DDEV_TLD}", "$DDEV_TLD":
+			return app.ProjectTLD
+		}
+		return v
+	})
+}
+
 // GetHostnames returns a slice of all the configured hostnames.
 func (app *DdevApp) GetHostnames() []string {
 	// Use a map to make sure that we have unique hostnames
@@ -708,12 +728,12 @@ func (app *DdevApp) GetHostnames() []string {
 
 	if !IsRouterDisabled(app) {
 		for _, name := range app.AdditionalHostnames {
-			name = strings.ToLower(name)
+			name = strings.ToLower(app.expandHostname(name))
 			nameListMap[name+"."+app.ProjectTLD] = 1
 		}
 
 		for _, name := range app.AdditionalFQDNs {
-			name = strings.ToLower(name)
+			name = strings.ToLower(app.expandHostname(name))
 			nameListMap[name] = 1
 		}
 

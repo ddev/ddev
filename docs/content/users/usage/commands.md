@@ -431,8 +431,8 @@ ddev config --webserver-type=apache-fpm
 
 Flags:
 
-* `--additional-fqdns`: Comma-delimited list of project FQDNs or `--additional-fqdns=""` to remove any configured FQDNs.
-* `--additional-hostnames`: Comma-delimited list of project hostnames or `--additional-hostnames=""` to remove any configured additional hostnames.
+* `--additional-fqdns`: Comma-delimited list of project FQDNs, like `--additional-fqdns='example.com,${DDEV_SITENAME}.example.com'`, or `--additional-fqdns=""` to remove any configured FQDNs.
+* `--additional-hostnames`: Comma-delimited list of project hostnames, like `--additional-hostnames='somename,admin.${DDEV_SITENAME}'`, or `--additional-hostnames=""` to remove any configured additional hostnames.
 * `--auto`: Automatically run config without prompting.
 * `--bind-all-interfaces`: Bind host ports on all interfaces, not only on the localhost network interface.
 * `--composer-root`: The relative path, from the project root, to the directory containing `composer.json`. (This is where all Composer-related commands are executed.)
