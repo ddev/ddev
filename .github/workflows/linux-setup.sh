@@ -77,6 +77,23 @@ if [[ "${DDEV_TEST_PODMAN_ROOTLESS:-}" == "true" || "${DDEV_TEST_DOCKER_ROOTLESS
   # "permission denied", leaving unkillable containers).
   sudo ln -sf /etc/apparmor.d/usr.sbin.mysqld /etc/apparmor.d/disable/ 2>/dev/null || true
   sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld 2>/dev/null || true
+
+  # Some hosted runners resolve api.github.com to the host's loopback, which fails
+  # in rootless containers. Remove this when the issue is fixed, or `runner-dns`
+  # notices stop: https://github.com/actions/runner-images/issues/15583
+  github_api_ip() { getent ahostsv4 api.github.com | awk 'NR == 1 { print $1 }'; }
+  api_ip=$(github_api_ip)
+  echo "api.github.com resolves to '${api_ip}'"
+  if [[ "${api_ip}" == 127.* ]]; then
+    sudo ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+    sudo resolvectl flush-caches
+    api_ip=$(github_api_ip)
+    if [[ -z "${api_ip}" || "${api_ip}" == 127.* ]]; then
+      echo "::warning title=runner-dns::api.github.com now resolves to '${api_ip}', so downloads from it in containers will fail"
+    else
+      echo "::notice title=runner-dns::api.github.com resolved to loopback; now resolves to ${api_ip}"
+    fi
+  fi
 fi
 
 if [[ ${DDEV_TEST_PODMAN_ROOTLESS:-} == "true" ]]; then
