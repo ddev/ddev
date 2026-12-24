@@ -454,7 +454,7 @@ The URL-friendly name DDEV should use to reference the project.
 
 | Type | Default | Usage
 | -- | -- | --
-| :octicons-file-directory-16: project | enclosing directory name | Must be unique; no two projects can have the same name. It’s best if this matches the directory name. If this option is omitted, the project will take the name of the enclosing directory. This value may also be set via `ddev config --project-name=<name>`. (The `ddev config` flag is `project-name`, not `name`, see [`ddev config` docs](../usage/commands.md#config).)"
+| :octicons-file-directory-16: project | enclosing directory name | Must be unique; no two projects can have the same name. It’s best if this matches the directory name. If this option is omitted, the project will take the name of the enclosing directory, and by default `ddev config` [omits it](#omit_project_name_by_default) when it is just the directory name. This value may also be set via `ddev config --project-name=<name>`. (The `ddev config` flag is `project-name`, not `name`, see [`ddev config` docs](../usage/commands.md#config).)"
 
 ## `no_bind_mounts`
 
@@ -562,13 +562,20 @@ Example: `omit_containers: [db, ddev-ssh-agent]` starts the project without a `d
 
 ## `omit_project_name_by_default`
 
-Determines whether `ddev config` updates the `name` field in the `.ddev/config.yaml` by default.
+Whether `ddev config` leaves the `name` field out of `.ddev/config.yaml` when the name is just the directory name.
 
 | Type | Default | Usage
 | -- | -- | --
-| :octicons-globe-16: global | `false` | Can be `true` or `false`.
+| :octicons-globe-16: global | `true` | Can be `true` or `false`.
 
-When the `name` field is omitted in `.ddev/config.yaml`, DDEV gets the project name from the directory the project is in. If this option is set to `true`, `ddev config` will not write a `name` that is just the directory name, but it keeps a custom name that is already in `.ddev/config.yaml` and writes one you set with `ddev config --project-name=<name>`. People using `git worktree` often prefer to omit the project name so they can work on multiple projects at the same time in different worktrees.
+When `.ddev/config.yaml` has no `name` field, DDEV gets the project name from the directory the project is in. This lets you work on several checkouts of the same project at once, for example with `git worktree`.
+
+With the default `true`, `ddev config` does not write a `name` that is just the directory name, and it removes one that is already there. It keeps a custom name that is already in `.ddev/config.yaml`, and always writes one you set with `ddev config --project-name=<name>`. If that name matches the directory name, a later `ddev config` without `--project-name` removes it again.
+
+If a project has to keep the same name in every checkout, whatever the directory is called, use `ddev config global --omit-project-name-by-default=false`, so `ddev config` always writes the `name` field. This is a global setting, so everyone who runs `ddev config` on the project needs it.
+
+!!!note "Changed in DDEV v1.26.0"
+    The default was `false` before DDEV v1.26.0. Earlier versions did not save an explicit `false`, so set it again after upgrading if you want to keep it.
 
 ## `omit_snapshot_on_delete`
 

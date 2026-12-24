@@ -65,7 +65,7 @@ ddev utility migrate-database mariadb:11.8`,
 			typeVals := strings.Split(newDBVersionType, ":")
 			app.Database.Type = typeVals[0]
 			app.Database.Version = typeVals[1]
-			err = app.WriteConfig()
+			err = app.WriteConfigRespectingOmitName()
 			if err != nil {
 				util.Failed("Failed to WriteConfig: %v", err)
 			}

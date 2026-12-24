@@ -70,7 +70,7 @@ func (app *DdevApp) AutoConfigSummary() string {
 		lines = append(lines, "This creates .ddev/config.yaml.")
 	}
 	if globalconfig.DdevGlobalConfig.OmitProjectNameByDefault && app.NameIsDirectoryDefault() {
-		lines = append(lines, "The name is not written to config.yaml because omit_project_name_by_default is set.")
+		lines = append(lines, "The name is not written to config.yaml because it is the directory name.")
 	}
 	return strings.Join(lines, "\n")
 }
