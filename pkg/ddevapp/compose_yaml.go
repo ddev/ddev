@@ -338,7 +338,6 @@ func fixupComposeYaml(project *composeTypes.Project, app *DdevApp) (*composeType
 	userGroup := uid + ":" + gid
 
 	hostDockerInternal := dockerutil.GetHostDockerInternal()
-	hostPorts := newHostPortAllocator(app)
 	hasCA := hostCAROOT() != ""
 
 	// Ensure all services have required networks and environment variables
@@ -413,23 +412,6 @@ func fixupComposeYaml(project *composeTypes.Project, app *DdevApp) (*composeType
 		if !output.ColorsEnabled() && service.Environment["NO_COLOR"] == nil {
 			noColor := os.Getenv("NO_COLOR")
 			service.Environment["NO_COLOR"] = &noColor
-		}
-
-		// Assign the host_ip for each port if it's not already set.
-		// This is needed for custom-defined user ports. For example:
-		// ports:
-		//   - 3000:3000
-		// Without this, Docker doesn't add a Docker IP, like this:
-		// ports:
-		//   - 127.0.0.1:3000:3000
-		for i, port := range service.Ports {
-			if port.HostIP == "" {
-				port.HostIP = bindIP
-			}
-			if hasUnspecifiedHostPort(port.Published) {
-				port.Published = hostPorts.assignHostPort(name, port)
-			}
-			service.Ports[i] = port
 		}
 
 		if isRootless && service.User == userGroup {
@@ -527,6 +509,28 @@ func fixupComposeYaml(project *composeTypes.Project, app *DdevApp) (*composeType
 		}
 
 		project.Services[name] = service
+	}
+
+	// Any service's .env files can add router ports, so choose host ports only
+	// after the loop above has merged them all.
+	hostPorts := newHostPortAllocator(app, project)
+	for name, service := range project.Services {
+		// Assign the host_ip for each port if it's not already set.
+		// This is needed for custom-defined user ports. For example:
+		// ports:
+		//   - 3000:3000
+		// Without this, Docker doesn't add a Docker IP, like this:
+		// ports:
+		//   - 127.0.0.1:3000:3000
+		for i, port := range service.Ports {
+			if port.HostIP == "" {
+				port.HostIP = bindIP
+			}
+			if hasUnspecifiedHostPort(port.Published) {
+				port.Published = hostPorts.assignHostPort(name, port)
+			}
+			service.Ports[i] = port
+		}
 	}
 
 	return project, nil

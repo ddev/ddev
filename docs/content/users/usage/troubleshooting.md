@@ -97,6 +97,13 @@ or
 
 it means some other process is using a needed port. Stop all Docker containers that might be using the port by running `ddev poweroff && docker rm -f $(docker ps -aq)`, then restart Docker.
 
+DDEV normally chooses ports from two separate ranges, so they don't conflict with each other:
+
+* 20000–29999 for ports that project containers publish on the host, such as [`host_db_port`](../configuration/config.md#host_db_port), when they aren't configured.
+* 30000–32000 for the router's substitute ports, such as `30001` in the first message above.
+
+If you configure your own router ports, choose them outside both ranges.
+
 ### Method 1: Stop the competing application
 
 Consider `lando poweroff` for Lando, or `fin system stop` for Docksal, or stop MAMP using GUI interface or [`stop.sh`](https://stackoverflow.com/a/17750194/215713).

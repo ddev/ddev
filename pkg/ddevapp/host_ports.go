@@ -45,12 +45,20 @@ type hostPortAllocator struct {
 	// inUse holds host ports bound by existing DDEV containers, stopped ones
 	// included, since a stopped container binds its port again when started.
 	inUse map[string]bool
+	// routerPorts holds the ports the router binds for this project. It starts
+	// after the project's containers, so these ports can still look free.
+	routerPorts map[string]bool
 }
 
-func newHostPortAllocator(app *DdevApp) *hostPortAllocator {
+func newHostPortAllocator(app *DdevApp, project *composeTypes.Project) *hostPortAllocator {
+	routerPorts := map[string]bool{globalconfig.DdevGlobalConfig.TraefikMonitorPort: true}
+	for _, port := range getConfigBasedRouterPorts([]*DdevApp{{ComposeYaml: project}}) {
+		routerPorts[port] = true
+	}
 	return &hostPortAllocator{
-		app:        app,
-		localPorts: dockerutil.CanCheckHostPortsLocally(),
+		app:         app,
+		localPorts:  dockerutil.CanCheckHostPortsLocally(),
+		routerPorts: routerPorts,
 	}
 }
 
@@ -73,7 +81,7 @@ func (a *hostPortAllocator) assignHostPort(service string, p composeTypes.Servic
 
 	hostPortsMu.Lock()
 	defer hostPortsMu.Unlock()
-	if port, ok := hostPortChoices[key]; ok {
+	if port, ok := hostPortChoices[key]; ok && !a.routerPorts[port] {
 		if portNum, _ := strconv.Atoi(port); netutil.IsHostPortFree(p.HostIP, portNum) {
 			return port
 		}
@@ -82,16 +90,16 @@ func (a *hostPortAllocator) assignHostPort(service string, p composeTypes.Servic
 	if a.inUse == nil {
 		a.inUse = ddevContainerHostPorts()
 	}
-	skip := func(port string) bool {
-		return hostPortsAssigned[port] || a.inUse[port] || globalconfig.HostPostIsAllocated(port) != ""
+	reserved := func(port string) bool {
+		return a.routerPorts[port] || a.inUse[port] || globalconfig.HostPostIsAllocated(port) != ""
 	}
-	port := netutil.AllocateHostPort(p.HostIP, MinHostPort, MaxHostPort, skip)
+	port := netutil.AllocateHostPort(p.HostIP, MinHostPort, MaxHostPort, func(port string) bool {
+		return hostPortsAssigned[port] || reserved(port)
+	})
 	if port == "" {
 		// A long-running process (the test suite) can hand out the whole range;
 		// ports it assigned earlier are protected by their containers by now.
-		port = netutil.AllocateHostPort(p.HostIP, MinHostPort, MaxHostPort, func(port string) bool {
-			return a.inUse[port] || globalconfig.HostPostIsAllocated(port) != ""
-		})
+		port = netutil.AllocateHostPort(p.HostIP, MinHostPort, MaxHostPort, reserved)
 	}
 	if port == "" {
 		util.Debug("No host port available for %s port %d in %d-%d, leaving it to the engine", service, p.Target, MinHostPort, MaxHostPort)
@@ -104,8 +112,8 @@ func (a *hostPortAllocator) assignHostPort(service string, p composeTypes.Servic
 
 // existingContainerHostPort returns the host port that this project's existing
 // container for service binds for p, or "". A container that isn't running
-// doesn't hold its port, so its port is returned only if still free; otherwise
-// it would fail to bind on every start.
+// doesn't hold its port, so its port is returned only if still free and not
+// needed by the router; otherwise it or the router would fail to bind.
 func (a *hostPortAllocator) existingContainerHostPort(service string, p composeTypes.ServicePortConfig) string {
 	c, err := a.app.FindContainerByType(service)
 	if err != nil || c == nil {
@@ -125,7 +133,7 @@ func (a *hostPortAllocator) existingContainerHostPort(service string, p composeT
 			continue
 		}
 		if c.State != container.StateRunning {
-			if portNum, _ := strconv.Atoi(b.HostPort); !netutil.IsHostPortFree(p.HostIP, portNum) {
+			if portNum, _ := strconv.Atoi(b.HostPort); a.routerPorts[b.HostPort] || !netutil.IsHostPortFree(p.HostIP, portNum) {
 				util.Debug("Host port %s of stopped %s container is taken, choosing another", b.HostPort, service)
 				return ""
 			}
