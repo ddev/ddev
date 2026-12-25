@@ -151,7 +151,7 @@ fi
 # from before this check existed.
 if ! ( cd "$PERF_PROJECT_DIR" && ddev drush --version >/dev/null 2>&1 ); then
   echo "drush not available in $PERF_PROJECT_DIR; adding it once."
-  ( cd "$PERF_PROJECT_DIR" && ddev composer require drush/drush )
+  ( cd "$PERF_PROJECT_DIR" && ddev composer require "drush/drush:^13" )
 fi
 
 PROJECT_URL=$(cd "$PERF_PROJECT_DIR" && ddev describe -j | jq -r '.raw.primary_url')

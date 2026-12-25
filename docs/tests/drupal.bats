@@ -59,7 +59,7 @@ teardown() {
 
   run -0 _retry ddev composer create-project "drupal/recommended-project:^11"
 
-  run -0 ddev composer require drush/drush
+  run -0 ddev composer require "drush/drush:^13"
 
   run -0 ddev drush site:install demo_umami --account-name=admin --account-pass=admin -y
 
