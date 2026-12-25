@@ -700,8 +700,10 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
 
     ```bash
     ddev composer create-project "drupal/recommended-project:^11"
-    ddev composer require drush/drush
+    ddev composer require "drush/drush:^13"
     ```
+
+    Drush 15 no longer provides `drush site:install`, so this example uses Drush 13.
 
     Install Drupal with the Umami demo, which has content on its front page, and launch:
 
@@ -725,7 +727,7 @@ Set [`composer_root`](./configuration/config.md#composer_root) to the subdirecto
         ddev config --project-type=drupal11 --docroot=web
         ddev start -y
         ddev composer create-project "drupal/recommended-project:^11"
-        ddev composer require drush/drush
+        ddev composer require "drush/drush:^13"
         ddev drush site:install demo_umami --account-name=admin --account-pass=admin -y
         ddev launch
         EOF
