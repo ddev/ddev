@@ -116,7 +116,8 @@ jobs:
               body += `\n* [${a.name}](${a.browser_download_url})`;
             }
             body += `\n\nFor older builds, see [all assets](${release.html_url}).`;
-            body += `\n\nIf your DDEV version supports builds published as release assets, you can also run:\n\n\`\`\`bash\nddev utility download-ddev --pr ${prNumber}\n\`\`\``;
+            // TODO: Disabled until https://github.com/ddev/ddev/pull/9352 makes release (>v1.25.6)
+            // body += `\n\nIf your DDEV version supports builds published as release assets, you can also run:\n\n\`\`\`bash\nddev utility download-ddev --pr ${prNumber}\n\`\`\``;
             body += `\n\nSee [Testing a PR](https://docs.ddev.com/en/stable/developers/building-contributing/#testing-a-pr).`;
             const codespacesLink = process.env.PR_REF && process.env.PR_REPO_ID
               ? `https://github.com/codespaces/new?ref=${process.env.PR_REF}&repo=${process.env.PR_REPO_ID}`
