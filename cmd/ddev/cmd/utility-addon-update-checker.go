@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -15,9 +17,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// The ddev.com URL redirects to GitHub, and a redirected request has no GitHub token,
+// so it is only the fallback.
 var addonUpdateCheckerURLs = []string{
-	"https://ddev.com/s/addon-update-checker.sh",
 	"https://raw.githubusercontent.com/ddev/ddev-addon-template/main/.github/scripts/update-checker.sh",
+	"https://ddev.com/s/addon-update-checker.sh",
 }
 
 // AddonUpdateCheckerCmd implements the "ddev utility addon-update-checker" command
@@ -26,7 +30,7 @@ var AddonUpdateCheckerCmd = &cobra.Command{
 	Annotations: map[string]string{NoDockerCommand: "true"},
 	Args:        cobra.NoArgs,
 	Short:       "Run the DDEV add-on update checker script (for add-on developers)",
-	Long: `Fetch and run the DDEV add-on update checker script from https://ddev.com/s/addon-update-checker.sh
+	Long: `Fetch and run the DDEV add-on update checker script, also available at https://ddev.com/s/addon-update-checker.sh
 This is a tool for add-on developers to verify their add-on's scripts and tooling are up to date.
 
 If the target directory contains install.yaml, the checker runs there. Otherwise, it scans immediate
@@ -43,25 +47,18 @@ ddev ut addon-update-checker -d /path/to/my-addons-workspace
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		bashPath := util.FindBashPath()
-		client := &http.Client{Timeout: 30 * time.Second}
 
 		var script string
 		for i, url := range addonUpdateCheckerURLs {
-			resp, err := client.Get(url)
-			if err != nil || resp.StatusCode != http.StatusOK {
-				if i < len(addonUpdateCheckerURLs)-1 {
-					util.Warning("Unable to fetch update checker script from %s, trying fallback", url)
-					continue
-				}
+			var err error
+			script, err = fetchScript(cmd.Context(), url)
+			if err == nil {
+				break
+			}
+			if i == len(addonUpdateCheckerURLs)-1 {
 				util.Failed("Unable to fetch update checker script: %v", err)
 			}
-			b, err := io.ReadAll(resp.Body)
-			util.CheckClose(resp.Body)
-			if err != nil {
-				util.Failed("Unable to read update checker script: %v", err)
-			}
-			script = string(b)
-			break
+			util.Warning("Unable to fetch update checker script, trying fallback: %v", err)
 		}
 
 		rootDir := cmd.Flag("dir").Value.String()
@@ -86,6 +83,20 @@ ddev ut addon-update-checker -d /path/to/my-addons-workspace
 			util.Failed("Unable to run update checker script: %v", err)
 		}
 	},
+}
+
+// fetchScript returns the body of url.
+func fetchScript(ctx context.Context, url string) (string, error) {
+	resp, err := util.GetWithRetry(ctx, util.NewRetryClient(2, 30*time.Second), url)
+	if err != nil {
+		return "", err
+	}
+	defer util.CheckClose(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("unexpected HTTP status downloading %s: %s", url, resp.Status)
+	}
+	b, err := io.ReadAll(resp.Body)
+	return string(b), err
 }
 
 func registerUtilityAddonUpdateCheckerCmd() {
