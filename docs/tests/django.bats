@@ -18,7 +18,9 @@ teardown() {
   run -0 ddev config --project-type=generic --webserver-type=generic \
     --webimage-extra-packages=python3-venv \
     --web-environment-add=DJANGO_SETTINGS_MODULE=mysite.settings \
-    --omit-containers=db
+    --omit-containers=db \
+    --disable-upload-dirs-warning \
+    --performance-mode=none
 
   echo django > requirements.txt
   cat <<'EOF' > .ddev/docker-compose.django.yaml
