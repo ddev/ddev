@@ -135,6 +135,23 @@ func TestDownloadFileRetryLogic(t *testing.T) {
 		require.NoFileExistsf(t, dest, "expected file %s to be deleted after failure", dest)
 	})
 
+	t.Run("rate limit reports its status and waits between retries", func(t *testing.T) {
+		attempts = 0
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			attempts++
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+		}))
+		t.Cleanup(ts.Close)
+
+		dest := filepath.Join(tmpDir, "rate-limit.txt")
+		start := time.Now()
+		err := util.DownloadFile(dest, ts.URL+"/"+fileName, false, "")
+		require.ErrorContains(t, err, "giving up after 3 attempt(s): unexpected HTTP status 429 Too Many Requests (Retry-After: 0)")
+		require.Equal(t, 3, attempts)
+		require.GreaterOrEqual(t, time.Since(start), time.Second, "expected at least 500ms before each of 2 retries")
+	})
+
 	t.Run("shasum server errors then success with retries", func(t *testing.T) {
 		attempts = 0
 		sum := fmt.Sprintf("%x", sha256.Sum256([]byte(testData)))
@@ -249,3 +266,32 @@ func TestDownloadFileRetryLogic(t *testing.T) {
 		require.NoFileExistsf(t, dest, "expected file %s to be deleted after failure", dest)
 	})
 }
+
+// TestGetWithRetryInvalidToken checks that a token GitHub rejects doesn't break
+// the download of a public file.
+func TestGetWithRetryInvalidToken(t *testing.T) {
+	t.Setenv("DDEV_GITHUB_TOKEN", "test_token")
+
+	var authorizations []string
+	client := util.NewRetryClient(0, 10*time.Second)
+	client.HTTPClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		authorization := req.Header.Get("Authorization")
+		authorizations = append(authorizations, authorization)
+		// raw.githubusercontent.com answers a bad token with 404, not 401
+		status := http.StatusNotFound
+		if authorization == "" {
+			status = http.StatusOK
+		}
+		return &http.Response{StatusCode: status, Body: http.NoBody, Request: req}, nil
+	})
+
+	resp, err := util.GetWithRetry(context.Background(), client, "https://raw.githubusercontent.com/ddev/ddev/main/README.md")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Equal(t, []string{"Bearer test_token", ""}, authorizations)
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }

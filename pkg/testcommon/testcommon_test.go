@@ -2,6 +2,8 @@ package testcommon
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -109,7 +111,11 @@ func TestValidTestSite(t *testing.T) {
 // TestGetCachedArchive tests download and extraction of archives for test sites
 // to testcache directory.
 func TestGetCachedArchive(t *testing.T) {
-	sourceURL := "https://raw.githubusercontent.com/ddev/ddev/main/.gitignore"
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("not an archive\n"))
+	}))
+	t.Cleanup(ts.Close)
+	sourceURL := ts.URL + "/not-an-archive"
 	exPath, archPath, err := GetCachedArchive("TestInvalidArchive", "test", "", sourceURL)
 	require.Error(t, err)
 	if err != nil {

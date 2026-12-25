@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -43,25 +45,18 @@ ddev ut addon-update-checker -d /path/to/my-addons-workspace
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		bashPath := util.FindBashPath()
-		client := &http.Client{Timeout: 30 * time.Second}
 
 		var script string
 		for i, url := range addonUpdateCheckerURLs {
-			resp, err := client.Get(url)
-			if err != nil || resp.StatusCode != http.StatusOK {
-				if i < len(addonUpdateCheckerURLs)-1 {
-					util.Warning("Unable to fetch update checker script from %s, trying fallback", url)
-					continue
-				}
+			var err error
+			script, err = fetchScript(cmd.Context(), url)
+			if err == nil {
+				break
+			}
+			if i == len(addonUpdateCheckerURLs)-1 {
 				util.Failed("Unable to fetch update checker script: %v", err)
 			}
-			b, err := io.ReadAll(resp.Body)
-			util.CheckClose(resp.Body)
-			if err != nil {
-				util.Failed("Unable to read update checker script: %v", err)
-			}
-			script = string(b)
-			break
+			util.Warning("Unable to fetch update checker script, trying fallback: %v", err)
 		}
 
 		rootDir := cmd.Flag("dir").Value.String()
@@ -86,6 +81,20 @@ ddev ut addon-update-checker -d /path/to/my-addons-workspace
 			util.Failed("Unable to run update checker script: %v", err)
 		}
 	},
+}
+
+// fetchScript returns the body of url.
+func fetchScript(ctx context.Context, url string) (string, error) {
+	resp, err := util.GetWithRetry(ctx, util.NewRetryClient(2, 30*time.Second), url)
+	if err != nil {
+		return "", err
+	}
+	defer util.CheckClose(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("unexpected HTTP status downloading %s: %s", url, resp.Status)
+	}
+	b, err := io.ReadAll(resp.Body)
+	return string(b), err
 }
 
 func registerUtilityAddonUpdateCheckerCmd() {

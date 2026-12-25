@@ -27,7 +27,7 @@ func projectToolsInstallDockerfile(projectType string) string {
 
 const wpCLIInstallDockerfile = `
 ### DDEV-injected WP-CLI install for wordpress/wp-bedrock projects
-RUN curl --fail -sSL -o /usr/local/bin/wp-cli https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar && chmod +x /usr/local/bin/wp-cli && ln -sf /usr/local/bin/wp-cli /usr/local/bin/wp
+RUN curl --fail -sSL --retry 3 -o /usr/local/bin/wp-cli https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar && chmod +x /usr/local/bin/wp-cli && ln -sf /usr/local/bin/wp-cli /usr/local/bin/wp
 `
 
 const magerunInstallDockerfile = `
@@ -36,7 +36,7 @@ RUN <<EOF
     set -eu -o pipefail
     curl --fail -sSL https://files.magerun.net/n98-magerun-latest.phar -o /usr/local/bin/magerun
     chmod 755 /usr/local/bin/magerun
-    curl --fail -sSL https://raw.githubusercontent.com/netz98/n98-magerun/master/res/autocompletion/bash/n98-magerun.phar.bash -o /etc/bash_completion.d/n98-magerun.phar
+    curl --fail -sSL --retry 3 https://raw.githubusercontent.com/netz98/n98-magerun/master/res/autocompletion/bash/n98-magerun.phar.bash -o /etc/bash_completion.d/n98-magerun.phar
 EOF
 `
 
@@ -46,7 +46,7 @@ RUN <<EOF
     set -eu -o pipefail
     curl --fail -sSL https://files.magerun.net/n98-magerun2-latest.phar -o /usr/local/bin/magerun2
     chmod 755 /usr/local/bin/magerun2
-    curl --fail -sSL https://raw.githubusercontent.com/netz98/n98-magerun2/master/res/autocompletion/bash/n98-magerun2.phar.bash -o /etc/bash_completion.d/n98-magerun2.phar
+    curl --fail -sSL --retry 3 https://raw.githubusercontent.com/netz98/n98-magerun2/master/res/autocompletion/bash/n98-magerun2.phar.bash -o /etc/bash_completion.d/n98-magerun2.phar
 EOF
 `
 
@@ -57,7 +57,7 @@ const drush8InstallDockerfile = `
 RUN <<ENDDRUSH
     set -eu -o pipefail
     mkdir -p /usr/local/src/drush
-    curl -sSfL -o /tmp/drush.tgz https://github.com/drush-ops/drush/archive/refs/tags/8.5.0.tar.gz
+    curl -sSfL --retry 3 -o /tmp/drush.tgz https://github.com/drush-ops/drush/archive/refs/tags/8.5.0.tar.gz
     tar -C /usr/local/src/drush --strip-components=1 -zxf /tmp/drush.tgz
     pushd /usr/local/src/drush >/dev/null
     php8.4 /usr/local/bin/composer install --no-interaction
@@ -73,7 +73,7 @@ const backdropDrushInstallDockerfile = `
 ### DDEV-injected Backdrop Drush extension install for backdrop projects
 RUN <<EOF
     set -eu -o pipefail
-    curl --fail -sSL "https://github.com/backdrop-contrib/backdrop-drush-extension/releases/download/1.4.1/backdrop-drush-extension.zip" -o /tmp/backdrop-drush-extension.zip
+    curl --fail -sSL --retry 3 "https://github.com/backdrop-contrib/backdrop-drush-extension/releases/download/1.4.1/backdrop-drush-extension.zip" -o /tmp/backdrop-drush-extension.zip
     unzip -o /tmp/backdrop-drush-extension.zip -d /var/tmp/backdrop_drush_commands
     chmod -R ugo+w /var/tmp/backdrop_drush_commands
     rm -f /tmp/backdrop-drush-extension.zip
