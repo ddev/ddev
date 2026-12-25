@@ -293,17 +293,20 @@ extension_is_packaged() {
     extensions="$extensions json memcached redis xdebug"
     ;;
   7.0|7.1|7.2|7.3)
-    extensions="$extensions json memcached xdebug"
+    extensions="$extensions brotli json memcached xdebug"
     # php7.0-7.3: redis arm64 is missing in Debian Trixie Sury
     if [ "$(uname -m)" != "aarch64" ] && [ "$(uname -m)" != "arm64" ]; then
       extensions="$extensions redis"
     fi
     ;;
   7.4)
-    extensions="$extensions json memcached redis xdebug"
+    extensions="$extensions brotli json memcached redis xdebug"
     ;;
-  8.0|8.1|8.2|8.3|8.4|8.5|8.6)
-    extensions="$extensions memcached redis xdebug"
+  8.0|8.1)
+    extensions="$extensions brotli memcached redis xdebug"
+    ;;
+  8.2|8.3|8.4|8.5|8.6)
+    extensions="$extensions brotli deepclone memcached redis xdebug"
     ;;
   *)
     # Default fallback for future PHP versions - assume redis available
