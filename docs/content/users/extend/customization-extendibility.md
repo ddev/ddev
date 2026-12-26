@@ -182,8 +182,49 @@ web_extra_exposed_ports:
     http_port: 3999
 ```
 
-!!!warning "Fill in all three fields even if you don’t intend to use the `https_port`!"
-    If you don’t add `https_port`, then it defaults to `0` and `ddev-router` will fail to start.
+Always set `http_port` and `https_port` together, even if you use only one of them. An entry with its own hostname can leave out both, and so can the [main app of a `generic` project](#main-app-of-a-generic-project).
+
+### Using a Hostname Instead of a Port
+
+In DDEV v1.26.0+, an entry can have its own hostnames. This configuration exposes Storybook, running in the `web` container on port 6006, as `https://storybook.<project>.ddev.site`:
+
+```yaml
+web_extra_exposed_ports:
+  - name: storybook
+    container_port: 6006
+    additional_hostnames:
+      - storybook.${DDEV_SITENAME}
+```
+
+The same from the command line, with single quotes so that your shell doesn't replace the variable:
+
+```bash
+ddev config --web-extra-exposed-ports-add='name=storybook,container_port=6006,additional_hostnames=storybook.${DDEV_SITENAME}'
+```
+
+- Add `http_port` and `https_port` to keep the URL with a port as well.
+- `additional_hostnames` and `additional_fqdns` work like the project's own [additional hostnames](additional-hostnames.md), with the same variables and wildcards.
+- A hostname can be used only once in a project. When an exact hostname and a wildcard both match, the exact hostname wins.
+- With `webserver_type: generic`, an entry with only hostnames is not the [main app](#main-app-of-a-generic-project).
+- Add-ons that use this need `ddev_version_constraint: '>= v1.26.0'` in `install.yaml`. Earlier versions fail with `same 'http_port: 0' and 'https_port: 0'`.
+
+For a service in another container, see [Using a Hostname Without a Port](custom-compose-files.md#using-a-hostname-without-a-port).
+
+### Main App of a Generic Project
+
+With [`webserver_type: generic`](../configuration/config.md#webserver_type), DDEV runs no web server, so one of your servers has to serve the main URL. In DDEV v1.26.0+, that is the entry with neither ports nor hostnames. This configuration exposes a Node.js server on port 3000 as `https://<project>.ddev.site`:
+
+```yaml
+webserver_type: generic
+web_extra_exposed_ports:
+  - name: nodejs
+    container_port: 3000
+```
+
+- The main app uses the project's normal router ports, so it follows [`router_http_port`](../configuration/config.md#router_http_port) and [`router_https_port`](../configuration/config.md#router_https_port) from the project or global configuration.
+- A project can have only one such entry, and no other entry can use the same router ports.
+- An entry with `http_port: 80` and `https_port: 443` still works as the main app, but it ignores the global router ports.
+- Add-ons that use the short form need `ddev_version_constraint: '>= v1.26.0'` in `install.yaml`. Earlier versions fail with `same 'http_port: 0' and 'https_port: 0'`.
 
 ## Exposing Extra Non-HTTP Ports
 

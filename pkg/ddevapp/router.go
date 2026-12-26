@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -663,6 +664,12 @@ func getConfigBasedRouterPorts(activeApps []*DdevApp) []string {
 		if app.ComposeYaml == nil || app.ComposeYaml.Services == nil {
 			continue
 		}
+		// Hostnames of web_extra_exposed_ports use the primary router ports
+		for _, p := range app.WebExtraExposedPorts {
+			if len(app.exposedPortHostnames(p)) > 0 {
+				routerPorts = ProcessExposePorts([]string{app.GetPrimaryRouterHTTPPort(), app.GetPrimaryRouterHTTPSPort()}, routerPorts)
+			}
+		}
 		// Extract ports from compose services
 		for _, service := range app.ComposeYaml.Services {
 			if service.Environment == nil {
@@ -1077,7 +1084,7 @@ func (app *DdevApp) restoreConfiguredRouterPorts() {
 			*field = r.configured[name]
 		}
 	}
-	if r.configuredWebX != nil && r.resolvedWebX != nil && len(app.WebExtraExposedPorts) > 0 && app.WebExtraExposedPorts[0] == *r.resolvedWebX {
+	if r.configuredWebX != nil && r.resolvedWebX != nil && len(app.WebExtraExposedPorts) > 0 && reflect.DeepEqual(app.WebExtraExposedPorts[0], *r.resolvedWebX) {
 		// Clone so that restoring on a copy of app leaves the original's slice alone.
 		app.WebExtraExposedPorts = slices.Clone(app.WebExtraExposedPorts)
 		app.WebExtraExposedPorts[0].HTTPPort = r.configuredWebX.HTTPPort
@@ -1128,14 +1135,32 @@ func GetSubstitutePortsIfNeeded(ports []*string, verbose bool) {
 	}
 }
 
+// isGenericMainApp reports whether p is the main app of a generic project
+// because it has no ports and no hostnames.
+func (app *DdevApp) isGenericMainApp(p WebExposedPort) bool {
+	return app.WebserverType == nodeps.WebserverGeneric && !p.HasRouterPorts() && len(p.AdditionalHostnames)+len(p.AdditionalFQDNs) == 0
+}
+
+// exposedPortRouterPorts returns the router ports that serve p on the project's
+// hostnames, or empty strings when p has only its own hostnames.
+func (app *DdevApp) exposedPortRouterPorts(p WebExposedPort) (httpPort string, httpsPort string) {
+	if app.isGenericMainApp(p) {
+		return app.GetPrimaryRouterHTTPPort(), app.GetPrimaryRouterHTTPSPort()
+	}
+	if p.HasRouterPorts() {
+		return strconv.Itoa(p.HTTPPort), strconv.Itoa(p.HTTPSPort)
+	}
+	return "", ""
+}
+
 // AssignRouterPortsToGenericWebserverPorts assigns the router ports to the generic webserver.
-// For generic webservers, the router ports come from WebExtraExposedPorts[0].
+// For generic webservers, the router ports come from WebExtraExposedPorts[0], if it has any.
 //
 // IMPORTANT: This function assumes SortWebExtraExposedPorts was called by app.ReadConfig,
 // which ensures the entry matching the configured router ports (80/443 by default) is at index 0.
 // See SortWebExtraExposedPorts for the sorting logic.
 func AssignRouterPortsToGenericWebserverPorts(app *DdevApp) {
-	if app.WebserverType == nodeps.WebserverGeneric && len(app.WebExtraExposedPorts) > 0 {
+	if app.WebserverType == nodeps.WebserverGeneric && len(app.WebExtraExposedPorts) > 0 && app.WebExtraExposedPorts[0].HasRouterPorts() {
 		app.RouterHTTPPort = strconv.Itoa(app.WebExtraExposedPorts[0].HTTPPort)
 		app.RouterHTTPSPort = strconv.Itoa(app.WebExtraExposedPorts[0].HTTPSPort)
 	}
@@ -1148,7 +1173,7 @@ func AssignRouterPortsToGenericWebserverPorts(app *DdevApp) {
 // IMPORTANT: This function assumes SortWebExtraExposedPorts was called by app.ReadConfig,
 // which ensures the primary entry is at index 0. See SortWebExtraExposedPorts for details.
 func SyncGenericWebserverPortsWithRouterPorts(app *DdevApp) {
-	if app.WebserverType == nodeps.WebserverGeneric && len(app.WebExtraExposedPorts) > 0 {
+	if app.WebserverType == nodeps.WebserverGeneric && len(app.WebExtraExposedPorts) > 0 && app.WebExtraExposedPorts[0].HasRouterPorts() {
 		if httpPort, err := strconv.Atoi(app.GetPrimaryRouterHTTPPort()); err == nil {
 			app.WebExtraExposedPorts[0].HTTPPort = httpPort
 		}
@@ -1166,6 +1191,8 @@ func SyncGenericWebserverPortsWithRouterPorts(app *DdevApp) {
 //
 // Priority for matching: app.RouterHTTPPort -> global config -> defaults (80/443).
 // Entries with full match (both HTTP and HTTPS) come before partial matches.
+// The generic main app, without ports and hostnames, comes before all of them.
+// Entries with only hostnames come last, because they can't be the primary app.
 func SortWebExtraExposedPorts(app *DdevApp) {
 	if len(app.WebExtraExposedPorts) <= 1 {
 		return
@@ -1191,25 +1218,20 @@ func SortWebExtraExposedPorts(app *DdevApp) {
 	// Sort ports so the best match for the requested HTTP/HTTPS ports comes first.
 	// The order is stable, so ports with the same match quality keep their
 	// original relative order.
+	match := func(p WebExposedPort) int {
+		switch {
+		case app.isGenericMainApp(p):
+			return 3
+		case p.HTTPPort == httpPort && p.HTTPSPort == httpsPort:
+			return 2
+		case p.HTTPPort == httpPort || p.HTTPSPort == httpsPort:
+			return 1
+		case p.HasRouterPorts():
+			return 0
+		}
+		return -1
+	}
 	slices.SortStableFunc(app.WebExtraExposedPorts, func(a, b WebExposedPort) int {
-		aMatch := 0
-		bMatch := 0
-
-		// Match scoring:
-		// 2 = both HTTP and HTTPS ports match exactly
-		// 1 = either HTTP or HTTPS port matches
-		// 0 = no match at all
-		if a.HTTPPort == httpPort && a.HTTPSPort == httpsPort {
-			aMatch = 2
-		} else if a.HTTPPort == httpPort || a.HTTPSPort == httpsPort {
-			aMatch = 1
-		}
-		if b.HTTPPort == httpPort && b.HTTPSPort == httpsPort {
-			bMatch = 2
-		} else if b.HTTPPort == httpPort || b.HTTPSPort == httpsPort {
-			bMatch = 1
-		}
-		// Sort in descending order so higher-quality matches appear first
-		return bMatch - aMatch
+		return match(b) - match(a)
 	})
 }

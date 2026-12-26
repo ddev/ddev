@@ -77,11 +77,20 @@ type DatabaseDesc struct {
 type WebExposedPort struct {
 	Name             string `yaml:"name"`
 	WebContainerPort int    `yaml:"container_port"`
-	HTTPPort         int    `yaml:"http_port"`
-	HTTPSPort        int    `yaml:"https_port"`
+	HTTPPort         int    `yaml:"http_port,omitempty"`
+	HTTPSPort        int    `yaml:"https_port,omitempty"`
+	// Analytics get this struct as JSON, so hostnames stay out of it
+	AdditionalHostnames []string `yaml:"additional_hostnames,omitempty" json:"-"`
+	AdditionalFQDNs     []string `yaml:"additional_fqdns,omitempty" json:"-"`
 }
 
-// WebExtraExposedURL is the URL the router gives a web_extra_exposed_ports entry.
+// HasRouterPorts reports whether the entry has router ports of its own.
+func (p WebExposedPort) HasRouterPorts() bool {
+	return p.HTTPPort != 0 || p.HTTPSPort != 0
+}
+
+// WebExtraExposedURL is a URL the router gives a web_extra_exposed_ports entry.
+// An entry with ports and hostnames has several, with the same Name.
 type WebExtraExposedURL struct {
 	Name          string `json:"name"`
 	URL           string `json:"url"`
@@ -4105,21 +4114,29 @@ func (app *DdevApp) GetHTTPSURL() string {
 	return url
 }
 
-// GetWebExtraExposedURLs returns the router URL of each web_extra_exposed_ports
-// entry, such as a Vite or Astro dev server, preferring an external URL.
+// GetWebExtraExposedURLs returns the router URLs of each web_extra_exposed_ports
+// entry, such as a Vite or Astro dev server. The URL with a port comes first,
+// and an external URL replaces it.
 func (app *DdevApp) GetWebExtraExposedURLs() []WebExtraExposedURL {
 	SyncGenericWebserverPortsWithRouterPorts(app)
 	urls := make([]WebExtraExposedURL, 0, len(app.WebExtraExposedPorts))
 	for _, p := range app.WebExtraExposedPorts {
-		scheme, port := "https", p.HTTPSPort
+		httpPort, httpsPort := app.exposedPortRouterPorts(p)
+		scheme, port, primaryPort := "https", httpsPort, app.GetPrimaryRouterHTTPSPort()
 		if app.CanUseHTTPOnly() {
-			scheme, port = "http", p.HTTPPort
+			scheme, port, primaryPort = "http", httpPort, app.GetPrimaryRouterHTTPPort()
 		}
-		u := netutil.NormalizeURL(fmt.Sprintf("%s://%s:%d", scheme, app.GetHostname(), port))
-		if ext := app.GetExternalURL(strconv.Itoa(p.HTTPPort)); ext != "" {
-			u = ext
+		if port != "" {
+			u := netutil.NormalizeURL(fmt.Sprintf("%s://%s:%s", scheme, app.GetHostname(), port))
+			if ext := app.GetExternalURL(httpPort); ext != "" {
+				u = ext
+			}
+			urls = append(urls, WebExtraExposedURL{Name: p.Name, URL: u, ContainerPort: p.WebContainerPort})
 		}
-		urls = append(urls, WebExtraExposedURL{Name: p.Name, URL: u, ContainerPort: p.WebContainerPort})
+		for _, name := range app.exposedPortHostnames(p) {
+			u := netutil.NormalizeURL(fmt.Sprintf("%s://%s:%s", scheme, name, primaryPort))
+			urls = append(urls, WebExtraExposedURL{Name: p.Name, URL: u, ContainerPort: p.WebContainerPort})
+		}
 	}
 	return urls
 }

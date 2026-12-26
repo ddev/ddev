@@ -29,7 +29,7 @@ func (app *DdevApp) AddHostsEntriesIfNeeded() error {
 	lock, unlock := lazyHostsFileLock()
 	defer unlock()
 
-	for _, name := range app.GetHostnames() {
+	for _, name := range app.routedHostnames() {
 		// If we're able to resolve the hostname via DNS or otherwise we
 		// don't have to worry about this. This will allow resolution
 		// of <whatever>.ddev.site for example
@@ -94,7 +94,7 @@ func (app *DdevApp) RemoveHostsEntriesIfNeeded() error {
 	lock, unlock := lazyHostsFileLock()
 	defer unlock()
 
-	for _, name := range app.GetHostnames() {
+	for _, name := range app.routedHostnames() {
 		exists, err := hostname.IsHostnameInHostsFile(name)
 		if !exists {
 			continue

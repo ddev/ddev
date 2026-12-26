@@ -7,7 +7,7 @@ http:
   routers:
     {{ $appname := .App.Name}}{{ range $s := .RoutingTable }}
     {{- if not $s.HTTPS -}}
-    {{ $appname }}-{{ $s.Service.InternalServiceName }}-{{ $s.Service.InternalServicePort }}-http:
+    {{ $appname }}-{{ $s.Service.InternalServiceName }}-{{ $s.Service.InternalServicePort }}{{ $s.RouterNameSuffix }}-http:
       entrypoints:
         - http-{{$s.ExternalPort}}
       {{- if not $.UseLetsEncrypt -}}{{/* Let's Encrypt only works with Host(), but we need HostRegexp() for wildcards*/}}
@@ -15,9 +15,13 @@ http:
       {{ else }}
       rule: {{ $length := len $s.ExternalHostnames }}{{ range $i, $h := $s.ExternalHostnames }}Host(`{{$h}}`){{if lt $i (sub $length 1)}} || {{end}}{{end}}
       {{ end }}
+      {{- if $s.Priority }}
+      priority: {{ $s.Priority }}
+      {{- end }}
       service: "{{$appname}}-{{$s.Service.InternalServiceName}}-{{$s.Service.InternalServicePort}}"
       tls: false
-      {{- if index $.ForwardedHosts $s.ExternalPort }}
+      {{- /* The middleware rewrites Host to the main site */}}
+      {{- if and (index $.ForwardedHosts $s.ExternalPort) (not $s.Priority) }}
       middlewares:
         - "{{ $.App.Name }}-forwarded-{{ $s.ExternalPort }}"
       {{- end }}
@@ -26,7 +30,7 @@ http:
     {{ end }}{{ end }}
     {{ range $s := .RoutingTable }}
       {{- if $s.HTTPS -}}
-    {{$appname}}-{{$s.Service.InternalServiceName}}-{{$s.Service.InternalServicePort}}-https:
+    {{$appname}}-{{$s.Service.InternalServiceName}}-{{$s.Service.InternalServicePort}}{{$s.RouterNameSuffix}}-https:
       entrypoints:
         - http-{{$s.ExternalPort}}
       {{- if not $.UseLetsEncrypt -}}{{/* Let's Encrypt only works with Host(), but we need HostRegexp() for wildcards*/}}
@@ -34,6 +38,9 @@ http:
       {{ else }}
       rule: {{ $length := len $s.ExternalHostnames }}{{ range $i, $h := $s.ExternalHostnames }}Host(`{{$h}}`){{if lt $i (sub $length 1)}} || {{end}}{{end}}
       {{ end }}
+      {{- if $s.Priority }}
+      priority: {{ $s.Priority }}
+      {{- end }}
       service: "{{$appname}}-{{$s.Service.InternalServiceName}}-{{$s.Service.InternalServicePort}}"
       {{ if not $.UseLetsEncrypt }}
       tls: true
