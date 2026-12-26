@@ -3,6 +3,7 @@ package ddevapp_test
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -1490,6 +1491,23 @@ func TestDdevImportDB(t *testing.T) {
 			out = strings.Trim(out, " \n")
 			assert.Equal(fmt.Sprintf("%s2", db), out)
 
+			// --no-drop from stdin must create a missing target database too.
+			nodropDB := db + "_stdin_nodrop"
+			_, err = f.Seek(0, io.SeekStart)
+			require.NoError(t, err)
+			os.Stdin = f
+			err = app.ImportDB("", "", false, true, nodropDB)
+			os.Stdin = savedStdin
+			require.NoError(t, err, "stdin import with noDrop into new database %s failed for %s", nodropDB, dbType)
+			c[nodeps.MariaDB] = fmt.Sprintf(`%s -N %s -e "SELECT COUNT(*) from stdintable"`, app.GetDBClientCommand(), nodropDB)
+			c[nodeps.Postgres] = fmt.Sprintf(`psql -t -d %s -c "SELECT COUNT(*) from stdintable"`, nodropDB)
+			out, stderr, err = app.Exec(&ddevapp.ExecOpts{
+				Service: "db",
+				Cmd:     c[dbType],
+			})
+			require.NoError(t, err, "db=%s dbType=%s stdout=%s, stderr=%s", nodropDB, dbType, out, stderr)
+			require.Equal(t, "2", strings.TrimSpace(out))
+
 			// Import 2-user users.sql into users table
 			sqlPath := filepath.Join(origDir, "testdata", t.Name(), dbType, "users.sql")
 			err = app.ImportDB(sqlPath, "", false, false, db)
@@ -1837,6 +1855,32 @@ func TestDdevAllDatabases(t *testing.T) {
 		if err != nil {
 			assert.NoError(err, "failed to import %s on %s:%s", importPath, dbType, dbVersion)
 			continue
+		}
+
+		// A MariaDB dump starts with a sandbox directive the MySQL client rejects.
+		if dbType == nodeps.MySQL && dbVersion == nodeps.MySQL80 {
+			f, err := os.Open(filepath.Join(origDir, "testdata", t.Name(), dbType, "sandbox.sql"))
+			require.NoError(t, err)
+			savedStdin := os.Stdin
+			os.Stdin = f
+			err = app.ImportDB("", "", false, true, "db")
+			os.Stdin = savedStdin
+			_ = f.Close()
+			require.NoError(t, err, "stdin import of sandbox.sql failed on %s:%s", dbType, dbVersion)
+			out, stderr, err := app.Exec(&ddevapp.ExecOpts{
+				Service: "db",
+				Cmd:     fmt.Sprintf(`%s -N db -e "SELECT COUNT(*) FROM sandboxtable"`, app.GetDBClientCommand()),
+			})
+			require.NoError(t, err, "stderr=%s", stderr)
+			require.Equal(t, "2", strings.TrimRight(out, "\r\n"))
+
+			f, err = os.Open(filepath.Join(origDir, "testdata", t.Name(), dbType, "create_database_multiline.sql"))
+			require.NoError(t, err)
+			os.Stdin = f
+			err = app.ImportDB("", "", false, true, "db")
+			os.Stdin = savedStdin
+			_ = f.Close()
+			require.NoError(t, err, "stdin import of create_database_multiline.sql failed on %s:%s", dbType, dbVersion)
 		}
 
 		_ = os.Mkdir("tmp", 0777)
