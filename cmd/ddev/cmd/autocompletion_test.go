@@ -497,6 +497,16 @@ func TestAutocompleteServiceForServiceFlag(t *testing.T) {
 	assert.Contains(out, "db")
 	assert.Contains(out, "xhgui")
 
+	// Outside the project, only --project tells ddev exec which services to complete
+	err = os.Chdir(origDir)
+	require.NoError(t, err)
+	out, err = exec.RunHostCommand(DdevBin, "__complete", "exec", "-p", site.Name, "-s", "")
+	require.NoError(t, err)
+	require.Contains(t, out, "web")
+	require.Contains(t, out, "db")
+	err = os.Chdir(site.Dir)
+	require.NoError(t, err)
+
 	err = app.Stop(false, false)
 	require.NoError(t, err)
 

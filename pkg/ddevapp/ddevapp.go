@@ -1422,10 +1422,48 @@ func (app *DdevApp) SiteStatus() (string, string) {
 
 	// Base the siteStatus on web container. Then override it if others are not the same.
 	if siteStatusDesc == "" {
+		// Another service can run without web and db
+		if statuses["web"] == SiteStopped && app.hasContainers() {
+			return SiteUnhealthy, "web: " + SiteStopped
+		}
 		return app.determineStatus(statuses), statuses["web"]
 	}
 
 	return app.determineStatus(statuses), siteStatusDesc
+}
+
+// hasContainers returns true if any service of the project has a container.
+func (app *DdevApp) hasContainers() bool {
+	c, err := dockerutil.FindContainerByLabels(map[string]string{
+		"com.ddev.site-name":        app.GetName(),
+		"com.docker.compose.oneoff": "False",
+	})
+	return err == nil && c != nil
+}
+
+// isServiceRunning returns true if the service's container runs, healthy or not.
+func (app *DdevApp) isServiceRunning(service string) bool {
+	c, err := app.FindContainerByType(service)
+	return err == nil && c != nil && c.State == container.StateRunning
+}
+
+// ServiceReady returns true if the service runs, and web and db are healthy or have no container.
+func (app *DdevApp) ServiceReady(service string) bool {
+	defer dockerutil.EnsureCachedContainers()()
+
+	if !app.isServiceRunning(service) {
+		return false
+	}
+	for _, name := range []string{"web", "db"} {
+		c, err := app.FindContainerByType(name)
+		if err != nil {
+			return false
+		}
+		if c != nil && dockerutil.GetContainerHealthStatus(c) != string(container.Healthy) {
+			return false
+		}
+	}
+	return true
 }
 
 // Return one of the Site* statuses to describe the overall status of the project
@@ -1589,6 +1627,9 @@ func (app *DdevApp) ProcessHooks(hookName string) error {
 				output.UserOut.Infof("Skipping global %s hook, service '%s' is not available in this project: %s", hookName, service, a.GetDescription())
 				continue
 			}
+		} else if service, missing := app.execServiceNotStarted(a); missing {
+			output.UserOut.Infof("Skipping %s hook, service '%s' has not been started: %s", hookName, service, a.GetDescription())
+			continue
 		}
 
 		output.UserOut.Debugf("=== Running task%s: %s, output below", source, a.GetDescription())
@@ -1622,6 +1663,10 @@ type StartOptions struct {
 	// Profiles are the compose profiles to start. nil starts the default
 	// services plus COMPOSE_PROFILES; a list replaces COMPOSE_PROFILES.
 	Profiles []string
+	// Services starts only these services and their dependencies, whatever their profiles.
+	Services []string
+	// recreate gives Services new containers even when nothing changed.
+	recreate bool
 	// NoCache builds the started services' images without the build cache,
 	// and also the profile images that were built before.
 	NoCache bool
@@ -1674,13 +1719,31 @@ func (app *DdevApp) start(o StartOptions) error {
 		GetSubstitutePortsIfNeeded(ports, true)
 	})
 
+	app.SeedSnapshotMountDir = ""
+	startsWeb, startsDB := true, !app.IsDBOmitted()
+	if len(o.Services) > 0 {
+		if slices.Contains(o.Services, "xhgui") {
+			if err = CheckXHGuiAvailable(app); err != nil {
+				return err
+			}
+		}
+		project, err := app.renderServices(o.Services)
+		if err != nil {
+			return err
+		}
+		// Don't set up web again when it runs and is only a dependency
+		_, startsWeb = project.Services["web"]
+		startsWeb = startsWeb && (slices.Contains(o.Services, "web") || !app.isServiceRunning("web"))
+		_, hasDB := project.Services["db"]
+		startsDB = startsDB && hasDB
+	}
+
 	// dbNeedsInitialization means the database volume has no database in it yet,
 	// so the db container will seed it during this start. Seeding contributes a
 	// container command and a mount, so it has to settle before compose renders.
 	dbNeedsInitialization := false
 	var seedSnapshot *SeedSnapshot
-	app.SeedSnapshotMountDir = ""
-	if !app.IsDBOmitted() {
+	if startsDB {
 		dbType, err := app.GetExistingDBType()
 		if err != nil {
 			return err
@@ -1728,9 +1791,10 @@ func (app *DdevApp) start(o StartOptions) error {
 	}
 	warnWSL2WindowsFilesystem(app)
 	warnWSL2NoneMode()
-	err = app.ProcessHooks("pre-start")
-	if err != nil {
-		return err
+	if startsWeb {
+		if err = app.ProcessHooks("pre-start"); err != nil {
+			return err
+		}
 	}
 
 	// WriteConfig .ddev-docker-compose-*.yaml
@@ -1738,7 +1802,7 @@ func (app *DdevApp) start(o StartOptions) error {
 	if err != nil {
 		return err
 	}
-	project, err := app.loadRenderedProject(o.Profiles)
+	project, err := app.loadProjectToStart(o)
 	if err != nil {
 		return err
 	}
@@ -1763,7 +1827,7 @@ func (app *DdevApp) start(o StartOptions) error {
 		return err
 	}
 
-	if app.IsMutagenEnabled() {
+	if startsWeb && app.IsMutagenEnabled() {
 		if globalconfig.DdevGlobalConfig.NoBindMounts {
 			util.Warning("Mutagen is enabled because `no_bind_mounts: true` is set.\n`ddev config global --no-bind-mounts=false` if you do not intend that.")
 		}
@@ -1814,8 +1878,10 @@ func (app *DdevApp) start(o StartOptions) error {
 				return fmt.Errorf("unable to create new Mutagen Docker volume %s: %v", GetMutagenVolumeName(app), err)
 			}
 		}
-	} else if err = endLeftoverMutagenSession(app); err != nil {
-		util.Warning("Unable to terminate Mutagen sync session '%s': %v", MutagenSyncName(app.Name), err)
+	} else if startsWeb {
+		if err = endLeftoverMutagenSession(app); err != nil {
+			util.Warning("Unable to terminate Mutagen sync session '%s': %v", MutagenSyncName(app.Name), err)
+		}
 	}
 
 	volumesNeeded := []string{"ddev-global-cache"}
@@ -2019,7 +2085,7 @@ func (app *DdevApp) start(o StartOptions) error {
 	if err != nil {
 		return err
 	}
-	project, err = app.loadRenderedProject(o.Profiles)
+	project, err = app.loadProjectToStart(o)
 	if err != nil {
 		return err
 	}
@@ -2072,7 +2138,9 @@ func (app *DdevApp) start(o StartOptions) error {
 	}
 
 	buildProject, buildOptions := project, api.BuildOptions{NoCache: o.NoCache}
-	if o.NoCache {
+	if o.NoCache && len(o.Services) > 0 {
+		buildOptions.Services = o.Services
+	} else if o.NoCache {
 		// Build applies NoCache only to enabled services, so enable every profile.
 		if buildProject, err = app.loadRenderedProject([]string{"*"}); err != nil {
 			return err
@@ -2085,7 +2153,9 @@ func (app *DdevApp) start(o StartOptions) error {
 		wait.Complete(err)
 		return err
 	}
-	if built {
+	if built && !startsWeb {
+		wait.Done(nil, "built")
+	} else if built {
 		_, logStderrOutput, logStderrErr := dockerutil.RunSimpleContainer(app.WebImage+"-"+app.Name+"-built", "log-stderr-"+app.Name+"-"+util.RandString(6), []string{"sh", "-c", "log-stderr.sh --show 2>/dev/null || true"}, []string{}, []string{}, nil, uid, true, false, nil, nil, nil)
 		// If the web image is dirty, try to rebuild it immediately
 		if logStderrErr == nil && strings.TrimSpace(logStderrOutput) != "" && dockerutil.IsRegistryReachable() {
@@ -2125,7 +2195,11 @@ func (app *DdevApp) start(o StartOptions) error {
 
 	util.Debug("Executing docker-compose -f %s up -d", app.DockerComposeFullRenderedYAMLPath())
 
-	err = app.composeUp(project, api.CreateOptions{})
+	createOptions := api.CreateOptions{}
+	if len(o.Services) > 0 {
+		createOptions = app.createOptionsForServices(project, o)
+	}
+	err = app.composeUp(project, createOptions)
 	if err != nil {
 		return err
 	}
@@ -2162,15 +2236,192 @@ func (app *DdevApp) start(o StartOptions) error {
 		}
 	}
 
+	var oldSupervisordPIDs []string
+	if startsWeb {
+		if oldSupervisordPIDs, err = app.setUpWeb(); err != nil {
+			return err
+		}
+	}
+
+	// Wait for web/db containers to become healthy
+	var dependers []string
+	if startsWeb {
+		dependers = append(dependers, "web")
+	}
+	if startsDB {
+		dependers = append(dependers, "db")
+	}
+	var waitErr error
+	if len(dependers) > 0 {
+		wait = output.StartWait(fmt.Sprintf("Waiting for containers to become ready: %v", dependers))
+		waitErr = app.Wait(dependers)
+		if waitErr == nil && len(oldSupervisordPIDs) > 0 {
+			waitErr = app.waitForWebRestart(oldSupervisordPIDs)
+		}
+		wait.Complete(waitErr)
+	}
+	app.DefaultContainerTimeout = origDefaultContainerTimeout
+
+	if waitErr == nil && startsWeb && app.XdebugEnabled {
+		if _, _, err := app.Exec(&ExecOpts{Cmd: `php -m | grep -qx xdebug`}); err != nil {
+			util.Warning("xdebug_enabled is set, but Xdebug could not be enabled for PHP %s in this ddev-webserver image; it will have no effect. Run 'ddev logs -s web' for details.", app.PHPVersion)
+		}
+	}
+
+	if startsDB && app.Database.Type == nodeps.MySQL && (app.Database.Version == nodeps.MySQL80 || app.Database.Version == nodeps.MySQL84) && slices.Contains([]string{nodeps.PHP73, nodeps.PHP72, nodeps.PHP71, nodeps.PHP70, nodeps.PHP56}, app.PHPVersion) {
+		alterString := `ALTER USER 'db'@'%' IDENTIFIED WITH mysql_native_password BY 'db';
+			ALTER USER 'db'@'localhost' IDENTIFIED WITH mysql_native_password BY 'db';
+			ALTER USER 'root'@'%' IDENTIFIED WITH mysql_native_password BY 'root';
+			ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY 'root';`
+		userOutFunc := util.CaptureUserOut()
+		_, _, err = app.Exec(&ExecOpts{
+			Cmd:     fmt.Sprintf(`%s -uroot -proot -e "%s"`, app.GetDBClientCommand(), alterString),
+			Service: `db`,
+		})
+		_ = userOutFunc()
+		if err != nil {
+			util.Warning("unable to set mysql_native_password db password: %v", err)
+		}
+		util.Debug(`mysql 8, php 5.6-7.3, set mysql_native_password`)
+	}
+
+	if startsWeb && globalconfig.DdevVerbose {
+		logOut, logErr := app.CaptureLogs("web", true, "200")
+		if logErr != nil {
+			util.Warning("Unable to capture logs from web container: %v", logErr)
+		} else {
+			util.Debug("docker-compose up output:\n%s\n\n", logOut)
+		}
+	}
+
+	if waitErr != nil {
+		util.Failed("Failed waiting for web/db containers to become ready: %v", waitErr)
+	}
+
+	if slices.Contains(o.Services, "xhgui") {
+		if err = app.prepareXHGui(); err != nil {
+			return err
+		}
+	}
+
+	// WebExtraDaemons have to be started after Mutagen sync is done, because so often
+	// they depend on code being synced into the container/volume
+	if startsWeb && len(app.WebExtraDaemons) > 0 {
+		wait := output.StartWait("Starting web_extra_daemons")
+		stdout, stderr, err := app.Exec(&ExecOpts{
+			Cmd: `supervisorctl start webextradaemons:*`,
+		})
+		wait.Done(err, "started")
+		if err != nil {
+			util.Warning("Unable to start web_extra_daemons using supervisorctl, stdout=%s, stderr=%s: %v", stdout, stderr, err)
+		}
+	}
+
+	// Start the router in the background; it's independent of the steps below,
+	// and waiting for it to become ready is the slowest part of startup.
+	var routerWg sync.WaitGroup
+	var routerErr error
+	if !IsRouterDisabled(app) {
+		routerWg.Go(func() {
+			routerErr = StartDdevRouter()
+		})
+	}
+
+	waitForGlobalCommands()
+
+	var logStderr string
+	if startsWeb {
+		util.Verbose("Testing to see if /mnt/ddev_config is properly mounted")
+		_, _, err = app.Exec(&ExecOpts{
+			Cmd: `ls -l /mnt/ddev_config/nginx_full/nginx-site.conf >/dev/null`,
+		})
+		if err != nil {
+			util.Warning("Something is wrong with your Docker provider and /mnt/ddev_config is not mounted from the project .ddev folder. Your project cannot normally function successfully with this situation. Is your project in your home directory?")
+		}
+
+		util.Verbose("Getting stderr output from 'log-stderr.sh --show'")
+		logStderr, _, _ = app.Exec(&ExecOpts{
+			Cmd: "log-stderr.sh --show 2>/dev/null || true",
+		})
+		logStderr = strings.TrimSpace(logStderr)
+	}
+
+	routerWg.Wait()
+	if routerErr != nil {
+		return routerErr
+	}
+
+	waitLabels := map[string]string{
+		"com.ddev.site-name":        app.GetName(),
+		"com.docker.compose.oneoff": "False",
+	}
+	// Wait only on the services this start brought up: a container left over from
+	// an inactive profile can sit "exited" forever, and a service that opted out
+	// of DDEV labels can never be found by label.
+	var waitServices, additionalServices []string
+	for name, service := range project.Services {
+		if service.Labels["com.ddev.site-name"] != app.GetName() {
+			continue
+		}
+		waitServices = append(waitServices, name)
+		if name != "web" && name != "db" {
+			additionalServices = append(additionalServices, name)
+		}
+	}
+	slices.Sort(waitServices)
+	slices.Sort(additionalServices)
+	if len(additionalServices) > 0 {
+		wait := output.StartWait(fmt.Sprintf("Waiting for additional project containers %v to become ready", additionalServices))
+		err = app.WaitByLabels(waitLabels, waitServices...)
+		wait.Complete(err)
+		if err != nil {
+			return err
+		}
+	} else if len(waitServices) > 0 {
+		err = app.WaitByLabels(waitLabels, waitServices...)
+		if err != nil {
+			return err
+		}
+	}
+
+	if _, err = app.CreateSettingsFile(); err != nil {
+		return fmt.Errorf("failed to write settings file %s: %v", app.SiteDdevSettingsFile, err)
+	}
+
+	err = app.PostStartAction()
+	if err != nil {
+		return err
+	}
+
+	if startsWeb {
+		if err = app.ProcessHooks("post-start"); err != nil {
+			return err
+		}
+	}
+
+	if logStderr != "" {
+		util.Warning(`%s
+Some components of the project %s were not installed properly.
+The project is running anyway, but see the warnings above for details.
+If offline, run 'ddev restart' once you are back online.
+If online, check your connection and run 'ddev restart' later.
+If this seems to be a config issue, update it accordingly.`, fmt.Sprintf("%s\n", logStderr), app.Name)
+	}
+
+	return nil
+}
+
+// setUpWeb syncs the code and runs /start.sh in web. It returns the PIDs of the replaced supervisord.
+func (app *DdevApp) setUpWeb() ([]string, error) {
 	if app.IsMutagenEnabled() {
 		if cliErr := dockerutil.CheckDockerCLI(); cliErr != nil {
-			return fmt.Errorf("mutagen requires a working docker CLI to connect to containers, but: %v\nInstall docker CLI and ensure it is in PATH, then retry", cliErr)
+			return nil, fmt.Errorf("mutagen requires a working docker CLI to connect to containers, but: %v\nInstall docker CLI and ensure it is in PATH, then retry", cliErr)
 		}
 		app.checkMutagenUploadDirs()
 
 		mounted, err := IsMutagenVolumeMounted(app)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !mounted {
 			util.Failed("Mutagen Docker volume is not mounted. Please use `ddev restart`")
@@ -2179,7 +2430,7 @@ func (app *DdevApp) start(o StartOptions) error {
 		err = SetMutagenVolumeOwnership(app)
 		if err != nil {
 			wait.Complete(err)
-			return err
+			return nil, err
 		}
 		lineEnded, err := CreateOrResumeMutagenSync(app)
 		if lineEnded {
@@ -2187,12 +2438,12 @@ func (app *DdevApp) start(o StartOptions) error {
 		}
 		if err != nil {
 			wait.Complete(err)
-			return fmt.Errorf("failed to CreateOrResumeMutagenSync on Mutagen sync session '%s'. You may be able to resolve this problem using 'ddev mutagen reset' (err=%v)", MutagenSyncName(app.Name), err)
+			return nil, fmt.Errorf("failed to CreateOrResumeMutagenSync on Mutagen sync session '%s'. You may be able to resolve this problem using 'ddev mutagen reset' (err=%v)", MutagenSyncName(app.Name), err)
 		}
 		mStatus, _, _, err := app.MutagenStatus()
 		if err != nil {
 			wait.Complete(err)
-			return err
+			return nil, err
 		}
 		util.Debug("Mutagen status after sync: %s", mStatus)
 
@@ -2250,156 +2501,7 @@ func (app *DdevApp) start(o StartOptions) error {
 		}
 	}
 
-	// Wait for web/db containers to become healthy
-	dependers := []string{"web"}
-	if !app.IsDBOmitted() {
-		dependers = append(dependers, "db")
-	}
-	wait = output.StartWait(fmt.Sprintf("Waiting for containers to become ready: %v", dependers))
-	waitErr := app.Wait(dependers)
-	if waitErr == nil && len(oldSupervisordPIDs) > 0 {
-		waitErr = app.waitForWebRestart(oldSupervisordPIDs)
-	}
-	wait.Complete(waitErr)
-	app.DefaultContainerTimeout = origDefaultContainerTimeout
-
-	if waitErr == nil && app.XdebugEnabled {
-		if _, _, err := app.Exec(&ExecOpts{Cmd: `php -m | grep -qx xdebug`}); err != nil {
-			util.Warning("xdebug_enabled is set, but Xdebug could not be enabled for PHP %s in this ddev-webserver image; it will have no effect. Run 'ddev logs -s web' for details.", app.PHPVersion)
-		}
-	}
-
-	if !slices.Contains(app.OmitContainers, "db") && app.Database.Type == nodeps.MySQL && (app.Database.Version == nodeps.MySQL80 || app.Database.Version == nodeps.MySQL84) && slices.Contains([]string{nodeps.PHP73, nodeps.PHP72, nodeps.PHP71, nodeps.PHP70, nodeps.PHP56}, app.PHPVersion) {
-		alterString := `ALTER USER 'db'@'%' IDENTIFIED WITH mysql_native_password BY 'db';
-			ALTER USER 'db'@'localhost' IDENTIFIED WITH mysql_native_password BY 'db';
-			ALTER USER 'root'@'%' IDENTIFIED WITH mysql_native_password BY 'root';
-			ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY 'root';`
-		userOutFunc := util.CaptureUserOut()
-		_, _, err = app.Exec(&ExecOpts{
-			Cmd:     fmt.Sprintf(`%s -uroot -proot -e "%s"`, app.GetDBClientCommand(), alterString),
-			Service: `db`,
-		})
-		_ = userOutFunc()
-		if err != nil {
-			util.Warning("unable to set mysql_native_password db password: %v", err)
-		}
-		util.Debug(`mysql 8, php 5.6-7.3, set mysql_native_password`)
-	}
-
-	if globalconfig.DdevVerbose {
-		logOut, logErr := app.CaptureLogs("web", true, "200")
-		if logErr != nil {
-			util.Warning("Unable to capture logs from web container: %v", logErr)
-		} else {
-			util.Debug("docker-compose up output:\n%s\n\n", logOut)
-		}
-	}
-
-	if waitErr != nil {
-		util.Failed("Failed waiting for web/db containers to become ready: %v", waitErr)
-	}
-
-	// WebExtraDaemons have to be started after Mutagen sync is done, because so often
-	// they depend on code being synced into the container/volume
-	if len(app.WebExtraDaemons) > 0 {
-		wait := output.StartWait("Starting web_extra_daemons")
-		stdout, stderr, err := app.Exec(&ExecOpts{
-			Cmd: `supervisorctl start webextradaemons:*`,
-		})
-		wait.Done(err, "started")
-		if err != nil {
-			util.Warning("Unable to start web_extra_daemons using supervisorctl, stdout=%s, stderr=%s: %v", stdout, stderr, err)
-		}
-	}
-
-	// Start the router in the background; it's independent of the steps below,
-	// and waiting for it to become ready is the slowest part of startup.
-	var routerWg sync.WaitGroup
-	var routerErr error
-	if !IsRouterDisabled(app) {
-		routerWg.Go(func() {
-			routerErr = StartDdevRouter()
-		})
-	}
-
-	waitForGlobalCommands()
-
-	util.Verbose("Testing to see if /mnt/ddev_config is properly mounted")
-	_, _, err = app.Exec(&ExecOpts{
-		Cmd: `ls -l /mnt/ddev_config/nginx_full/nginx-site.conf >/dev/null`,
-	})
-	if err != nil {
-		util.Warning("Something is wrong with your Docker provider and /mnt/ddev_config is not mounted from the project .ddev folder. Your project cannot normally function successfully with this situation. Is your project in your home directory?")
-	}
-
-	util.Verbose("Getting stderr output from 'log-stderr.sh --show'")
-	logStderr, _, _ := app.Exec(&ExecOpts{
-		Cmd: "log-stderr.sh --show 2>/dev/null || true",
-	})
-	logStderr = strings.TrimSpace(logStderr)
-
-	routerWg.Wait()
-	if routerErr != nil {
-		return routerErr
-	}
-
-	waitLabels := map[string]string{
-		"com.ddev.site-name":        app.GetName(),
-		"com.docker.compose.oneoff": "False",
-	}
-	// Wait only on the services this start brought up: a container left over from
-	// an inactive profile can sit "exited" forever, and a service that opted out
-	// of DDEV labels can never be found by label.
-	var waitServices, additionalServices []string
-	for name, service := range project.Services {
-		if service.Labels["com.ddev.site-name"] != app.GetName() {
-			continue
-		}
-		waitServices = append(waitServices, name)
-		if name != "web" && name != "db" {
-			additionalServices = append(additionalServices, name)
-		}
-	}
-	slices.Sort(waitServices)
-	slices.Sort(additionalServices)
-	if len(additionalServices) > 0 {
-		wait := output.StartWait(fmt.Sprintf("Waiting for additional project containers %v to become ready", additionalServices))
-		err = app.WaitByLabels(waitLabels, waitServices...)
-		wait.Complete(err)
-		if err != nil {
-			return err
-		}
-	} else {
-		err = app.WaitByLabels(waitLabels, waitServices...)
-		if err != nil {
-			return err
-		}
-	}
-
-	if _, err = app.CreateSettingsFile(); err != nil {
-		return fmt.Errorf("failed to write settings file %s: %v", app.SiteDdevSettingsFile, err)
-	}
-
-	err = app.PostStartAction()
-	if err != nil {
-		return err
-	}
-
-	err = app.ProcessHooks("post-start")
-	if err != nil {
-		return err
-	}
-
-	if logStderr != "" {
-		util.Warning(`%s
-Some components of the project %s were not installed properly.
-The project is running anyway, but see the warnings above for details.
-If offline, run 'ddev restart' once you are back online.
-If online, check your connection and run 'ddev restart' later.
-If this seems to be a config issue, update it accordingly.`, fmt.Sprintf("%s\n", logStderr), app.Name)
-	}
-
-	return nil
+	return oldSupervisordPIDs, nil
 }
 
 // warnWSL2NoneMode warns users that WSL2 networkingMode=none disables internet access entirely,
@@ -2498,32 +2600,35 @@ func (app *DdevApp) RestartWith(o StartOptions) error {
 	return app.StartWith(o)
 }
 
-// RestartKeepingProfiles does RestartWith(o), also starting the profiles of
-// the services that have a container, so restarting the project for web keeps
-// them. With none, o.Profiles stays nil and COMPOSE_PROFILES still applies.
-func (app *DdevApp) RestartKeepingProfiles(o StartOptions) error {
-	project, err := app.loadRenderedProject([]string{"*"})
+// RestartServices rebuilds and recreates the named services, starting those without a container.
+func (app *DdevApp) RestartServices(services []string, o StartOptions) error {
+	project, err := app.renderServices(services)
 	if err != nil {
 		return err
 	}
-	for name, service := range project.Services {
-		if c, _ := app.FindContainerByType(name); c == nil {
-			continue
-		}
-		for _, profile := range service.Profiles {
-			if !slices.Contains(o.Profiles, profile) {
-				o.Profiles = append(o.Profiles, profile)
+	o.Services = services
+	o.recreate = true
+
+	if slices.Contains(services, "web") {
+		if c, _ := app.FindContainerByType("web"); c != nil {
+			err = app.stopWeb(func() error { return app.composeStop(project, "web") })
+			if err != nil {
+				return err
 			}
 		}
+		return app.StartWith(o)
 	}
-	return app.RestartWith(o)
+	for _, name := range services {
+		if c, _ := app.FindContainerByType(name); c == nil {
+			return app.StartWith(o)
+		}
+	}
+	return app.recreateServices(services, &api.BuildOptions{NoCache: o.NoCache})
 }
 
-// RestartServices gives the named started services new containers with the
-// current configuration, building their images first as start does, without
-// the cache for o.NoCache. Naming web restarts the whole project, since start
-// sets web up beyond its container.
-func (app *DdevApp) RestartServices(services []string, o StartOptions) error {
+// StopServices removes the containers of the named services and their dependents.
+// It stops the project when no other container is left.
+func (app *DdevApp) StopServices(services []string) error {
 	_ = app.DockerEnv()
 	if err := app.WriteDockerComposeYAML(); err != nil {
 		return err
@@ -2532,29 +2637,46 @@ func (app *DdevApp) RestartServices(services []string, o StartOptions) error {
 	if err != nil {
 		return err
 	}
-	if _, err = project.WithSelectedServices(services); err != nil {
+	selected, err := project.WithSelectedServices(services, composeTypes.IncludeDependents)
+	if err != nil {
 		return err
 	}
-	// Starting a service is left to `ddev start` and `ddev xhgui on`, which
-	// also run setup some services need beyond their container. A container
-	// that exited, as after a crash, was set up and can be replaced.
-	for _, name := range services {
-		if c, _ := app.FindContainerByType(name); c != nil {
-			continue
-		}
-		hint := "ddev start"
-		if name == "xhgui" {
-			hint = "ddev xhgui on"
-		} else if profiles := project.Services[name].Profiles; len(profiles) > 0 {
-			hint = "ddev start --profiles=" + strings.Join(profiles, ",")
-		}
-		return fmt.Errorf("service %s is not running, use '%s' to start it", name, hint)
+	stopped := selected.ServiceNames()
+	containers, err := dockerutil.FindContainersByLabels(map[string]string{
+		"com.docker.compose.project": app.GetComposeProjectName(),
+		"com.docker.compose.oneoff":  "False",
+	})
+	if err != nil {
+		return err
 	}
-	if slices.Contains(services, "web") {
-		output.UserOut.Printf("web can't restart on its own, restarting the whole project...")
-		return app.RestartKeepingProfiles(o)
+	othersLeft := slices.ContainsFunc(containers, func(c container.Summary) bool {
+		return !slices.Contains(stopped, c.Labels["com.docker.compose.service"])
+	})
+	if !othersLeft {
+		return app.Stop(false, false)
 	}
-	return app.recreateServices(services, &api.BuildOptions{NoCache: o.NoCache})
+	down := func() error { return app.composeDown(project, stopped) }
+	if c, _ := app.FindContainerByType("web"); c != nil && slices.Contains(stopped, "web") {
+		return app.stopWeb(down)
+	}
+	return down()
+}
+
+// stopWeb calls stop between the stop hooks, with the Mutagen sync paused.
+func (app *DdevApp) stopWeb(stop func() error) error {
+	if err := app.ProcessHooks("pre-stop"); err != nil {
+		return fmt.Errorf("failed to process pre-stop hooks: %v", err)
+	}
+	if err := SyncAndPauseMutagenSession(app); err != nil {
+		util.Warning("Unable to SyncAndPauseMutagenSession: %v", err)
+	}
+	if err := stop(); err != nil {
+		return err
+	}
+	if err := app.ProcessHooks("post-stop"); err != nil {
+		return fmt.Errorf("failed to process post-stop hooks: %v", err)
+	}
+	return nil
 }
 
 // RecreateServices replaces the named services' containers with new ones from
@@ -2567,11 +2689,7 @@ func (app *DdevApp) RecreateServices(services []string) error {
 // recreateServices does RecreateServices, building the services' images first
 // when build is set.
 func (app *DdevApp) recreateServices(services []string, build *api.BuildOptions) error {
-	project, err := app.loadRenderedProject([]string{"*"})
-	if err != nil {
-		return err
-	}
-	project, err = project.WithSelectedServices(services)
+	project, err := app.loadProjectToStart(StartOptions{Services: services})
 	if err != nil {
 		return err
 	}
@@ -4439,6 +4557,14 @@ func (app *DdevApp) StartAppIfNotRunning() error {
 	}
 
 	return err
+}
+
+// StartAppForService starts the project unless the service is ready to use.
+func (app *DdevApp) StartAppForService(service string) error {
+	if app.ServiceReady(service) {
+		return nil
+	}
+	return app.StartAppIfNotRunning()
 }
 
 // GetContainerName returns the contructed container name of the

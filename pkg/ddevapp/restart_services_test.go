@@ -14,11 +14,10 @@ import (
 )
 
 // TestRestartServices checks that RestartServices gives only the named
-// started services new containers, an exited one included, refuses one that
-// wasn't started or a db the volume doesn't match, leaves a dependency's
-// container alone, applies compose file and Dockerfile edits, rebuilds with
-// NoCache, and keeps the profile services running through the full restart
-// for web.
+// services new containers, an exited one included, starts one that wasn't
+// started, refuses a db the volume doesn't match, leaves the containers of
+// other services alone, applies compose file and Dockerfile edits, and
+// rebuilds with NoCache.
 // See https://github.com/ddev/ddev/issues/7904
 func TestRestartServices(t *testing.T) {
 	site := TestSites[0]
@@ -82,9 +81,6 @@ func TestRestartServices(t *testing.T) {
 
 	err = app.Stop(false, false)
 	require.NoError(t, err)
-	err = app.RestartServices([]string{"db"}, ddevapp.StartOptions{})
-	require.ErrorContains(t, err, "service db is not running, use 'ddev start' to start it")
-
 	err = app.Start()
 	require.NoError(t, err)
 	webID := containerID("web")
@@ -116,12 +112,10 @@ func TestRestartServices(t *testing.T) {
 	dbID = containerID("db")
 
 	err = app.RestartServices([]string{"db", "busybox1"}, ddevapp.StartOptions{})
-	require.ErrorContains(t, err, "service busybox1 is not running, use 'ddev start --profiles=busybox'")
-	require.Equal(t, dbID, containerID("db"))
-
-	err = app.StartOptionalProfiles([]string{"busybox"})
 	require.NoError(t, err)
-	webID = containerID("web")
+	require.NotEqual(t, dbID, containerID("db"))
+	require.Equal(t, webID, containerID("web"))
+	dbID = containerID("db")
 	busybox2ID := containerID("busybox2")
 	err = app.RestartServices([]string{"db", "busybox1"}, ddevapp.StartOptions{})
 	require.NoError(t, err)
@@ -148,9 +142,14 @@ func TestRestartServices(t *testing.T) {
 	require.Equal(t, webID, containerID("web"))
 
 	busyboxID := containerID("busybox1")
+	dbID = containerID("db")
 	err = app.RestartServices([]string{"web"}, ddevapp.StartOptions{})
 	require.NoError(t, err)
 	require.NotEqual(t, webID, containerID("web"))
-	require.NotEqual(t, busyboxID, containerID("busybox1"))
-	require.NotEqual(t, busybox2ID, containerID("busybox2"))
+	require.Equal(t, dbID, containerID("db"))
+	require.Equal(t, busyboxID, containerID("busybox1"))
+	require.Equal(t, busybox2ID, containerID("busybox2"))
+	out, _, err := app.Exec(&ddevapp.ExecOpts{Cmd: "supervisorctl status php-fpm"})
+	require.NoError(t, err)
+	require.Contains(t, out, "RUNNING")
 }

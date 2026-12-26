@@ -136,8 +136,6 @@ func syncAndPauseMutagenSession(app *DdevApp) error {
 	}
 	syncName := MutagenSyncName(app.Name)
 
-	projStatus, _ := app.SiteStatus()
-
 	if !MutagenSyncExists(app) {
 		return nil
 	}
@@ -149,7 +147,7 @@ func syncAndPauseMutagenSession(app *DdevApp) error {
 
 	// We don't want to flush if the web container isn't running
 	// because mutagen flush will hang forever - disconnected
-	if projStatus == SiteRunning && (mutagenStatus == "ok" || mutagenStatus == "problems") {
+	if app.ServiceReady("web") && (mutagenStatus == "ok" || mutagenStatus == "problems") {
 		err := app.mutagenSyncFlush()
 		if err != nil {
 			util.Error("Error on 'mutagen sync flush %s': %v", syncName, err)
@@ -680,7 +678,7 @@ func (app *DdevApp) mutagenSyncFlush() error {
 	if _, err := dockerutil.GetDockerVersion(); err != nil {
 		return nil
 	}
-	if stat, _ := app.SiteStatus(); stat == SiteStopped {
+	if c, err := app.FindContainerByType("web"); err == nil && c == nil {
 		return nil
 	}
 	container, err := GetContainer(app, "web")

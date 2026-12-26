@@ -14,6 +14,8 @@ hooks:
     - exec: "drush uli"
 ```
 
+An `exec` task whose `service` has not been started, for example `db` after [`ddev start --service=web`](../usage/commands.md#start), is skipped with a notice.
+
 ## Global Hooks
 
 Hooks that should run for every project on your machine go in the `hooks` section of `$HOME/.ddev/global_config.yaml` (see [global configuration directory](../usage/architecture.md#global-files)), with the same syntax as above:

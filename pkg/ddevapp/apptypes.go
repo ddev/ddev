@@ -377,7 +377,7 @@ func (app *DdevApp) CreateSettingsFile() (string, error) {
 			}
 		}
 		// Sync any newly written settings files into the container.
-		if s, _ := app.SiteStatus(); s == SiteRunning {
+		if app.ServiceReady("web") {
 			if err = app.MutagenSyncFlush(); err != nil {
 				return "", err
 			}

@@ -3,8 +3,8 @@ package cmd
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ddev/ddev/pkg/amplitude"
@@ -15,7 +15,6 @@ import (
 	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/output"
 	"github.com/ddev/ddev/pkg/util"
-	"github.com/manifoldco/promptui"
 	"github.com/spf13/cobra"
 )
 
@@ -30,10 +29,16 @@ var StartCmd = &cobra.Command{
 	Long: `Start initializes and configures the web server and database containers
 to provide a local development environment. You can run 'ddev start' from a
 project directory to start that project, or you can start stopped projects in
-any directory by running 'ddev start projectname [projectname ...]'`,
+any directory by running 'ddev start projectname [projectname ...]'.
+
+With --service, only the named services and the ones they depend on start, for
+example only web to run Composer. The rest of the project stays as it is.
+A named service starts even if it is in an optional profile.`,
 	Example: `ddev start
 ddev start <project1> <project2>
 ddev start --all
+ddev start --service=web
+ddev start -s web,redis <project1>
 ddev start --seed-snapshot=mysnapshot
 ddev start --seed-snapshot=$HOME/tmp/mysnapshot-mariadb_11.8.zst --reset-database -y
 ddev start --reset-database
@@ -83,47 +88,6 @@ ddev start --reset-database -y`,
 		// comes before any of the start output.
 		ddevapp.RunUpgradeCheck()
 
-		selectFlag, err := cmd.Flags().GetBool("select")
-
-		if err != nil {
-			util.Failed(err.Error())
-		}
-
-		if selectFlag {
-			inactiveProjects, err := ddevapp.GetInactiveProjects()
-
-			if err != nil {
-				util.Failed(err.Error())
-			}
-
-			if len(inactiveProjects) == 0 {
-				util.Warning("No project to start available")
-				os.Exit(0)
-			}
-
-			inactiveProjectNames := ddevapp.ExtractProjectNames(inactiveProjects)
-
-			prompt := promptui.Select{
-				Label: "Projects",
-				Items: inactiveProjectNames,
-				Templates: &promptui.SelectTemplates{
-					Label: "{{ . | cyan }}:",
-				},
-				StartInSearchMode: true,
-				Searcher: func(input string, idx int) bool {
-					return strings.Contains(inactiveProjectNames[idx], input)
-				},
-			}
-
-			_, projectName, err := prompt.Run()
-
-			if err != nil {
-				util.Failed(err.Error())
-			}
-
-			args = append(args, projectName)
-		}
-
 		skipConfirmation, _ := cmd.Flags().GetBool("skip-confirmation")
 		projects, err := getRequestedProjects(args, startAll)
 		if len(args) == 0 && !startAll && errors.Is(err, ddevapp.ErrNoProjectConfig) {
@@ -138,8 +102,9 @@ ddev start --reset-database -y`,
 		}
 
 		noCache, _ := cmd.Flags().GetBool("no-cache")
+		services, _ := cmd.Flags().GetStringSlice("service")
 		profilesFlag, _ := cmd.Flags().GetString("profiles")
-		startOptions := ddevapp.StartOptions{Profiles: splitProfiles(profilesFlag), NoCache: noCache}
+		startOptions := ddevapp.StartOptions{Profiles: splitProfiles(profilesFlag), Services: services, NoCache: noCache}
 		seedSnapshot, _ := cmd.Flags().GetString("seed-snapshot")
 		resetDatabase, _ := cmd.Flags().GetBool("reset-database")
 		omitSnapshot, _ := cmd.Flags().GetBool("omit-snapshot")
@@ -157,14 +122,20 @@ ddev start --reset-database -y`,
 				}
 			}
 
-			output.UserOut.Printf("Starting %s...", project.GetName())
+			what := project.GetName()
+			if len(services) > 0 {
+				what = strings.Join(services, ", ") + " in " + what
+			}
+			output.UserOut.Printf("Starting %s...", what)
 
 			if err := project.StartWith(startOptions); err != nil {
-				util.Failed("Failed to start %s: %v", project.GetName(), err)
+				util.Failed("Failed to start %s: %v", what, err)
 			}
 
-			util.Success("Successfully started %s", project.GetName())
-			emitReachProjectMessage(project)
+			util.Success("Successfully started %s", what)
+			if len(services) == 0 || slices.Contains(services, "web") {
+				emitReachProjectMessage(project)
+			}
 		}
 		util.WarnAboutMultipleGlobalDdevDirs()
 		amplitude.CheckSetUp()
@@ -232,14 +203,6 @@ func registerStartCmd() {
 	StartCmd.Flags().BoolP("no-cache", "", false, "Rebuild custom Docker image layers without cache")
 	addResetDatabaseFlags(StartCmd)
 	StartCmd.Flags().String("profiles", "", "Start optional comma-separated docker compose profiles")
-	StartCmd.Flags().BoolP("select", "s", false, "Interactively select a project to start")
-	err := StartCmd.Flags().MarkHidden("select")
-	if err != nil {
-		util.Warning("Unexpected error marking flag as hidden: %v", err)
-	}
-	err = StartCmd.Flags().MarkDeprecated("select", "Use tabbed autocompletion instead.")
-	if err != nil {
-		util.Warning("Unexpected error marking flag as deprecated: %v", err)
-	}
+	addServiceListFlag(StartCmd, nil, "Start", false)
 	RootCmd.AddCommand(StartCmd)
 }

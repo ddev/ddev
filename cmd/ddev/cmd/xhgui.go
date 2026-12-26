@@ -3,10 +3,8 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/ddev/ddev/pkg/config/types"
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/exec"
-	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/ddev/ddev/pkg/heredoc"
 	"github.com/ddev/ddev/pkg/output"
 	"github.com/ddev/ddev/pkg/util"
@@ -38,16 +36,12 @@ var DdevXHGuiCmd = &cobra.Command{
 
 		_ = app.DockerEnv()
 
-		if globalconfig.DdevGlobalConfig.UseHardenedImages {
-			util.Failed("XHGui is not available with use-hardened-images.")
+		if err = ddevapp.CheckXHGuiAvailable(app); err != nil {
+			return err
 		}
 
 		if err = app.StartAppIfNotRunning(); err != nil {
 			return fmt.Errorf("failed to start app %s: %v", app.Name, err)
-		}
-
-		if app.GetXHProfMode() != types.XHProfModeXHGui {
-			util.Failed("XHProf Mode is set to '%s', can't use 'ddev xhgui'.\nUse the command below to enable it:\nddev config global --xhprof-mode=xhgui && ddev restart", app.GetXHProfMode())
 		}
 
 		action := "launch"
