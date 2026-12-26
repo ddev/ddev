@@ -128,6 +128,12 @@ var (
 
 	webEnvironmentLocal string
 
+	// webExtraExposedPortsArg replaces all web_extra_exposed_ports entries
+	webExtraExposedPortsArg []string
+
+	// webExtraExposedPortsAddArg adds or updates web_extra_exposed_ports entries
+	webExtraExposedPortsAddArg []string
+
 	// ddevVersionConstraint sets a ddev version constraint to validate the ddev against
 	ddevVersionConstraint string
 )
@@ -252,12 +258,14 @@ func registerConfigCmd() {
 	_ = ConfigCommand.Flags().MarkHidden("xdebug-enabled")
 	ConfigCommand.Flags().BoolVar(&noProjectMountArg, "no-project-mount", false, "Whether to skip mounting project code into the web container")
 	_ = ConfigCommand.RegisterFlagCompletionFunc("no-project-mount", configCompletionFunc([]string{"true", "false"}))
-	ConfigCommand.Flags().StringVar(&additionalHostnamesArg, "additional-hostnames", "", `Comma-delimited list of project hostnames or --additional-hostnames="" to remove any configured additional hostnames`)
-	ConfigCommand.Flags().StringVar(&additionalFQDNsArg, "additional-fqdns", "", `Comma-delimited list of project FQDNs or --additional-fqdns="" to remove any configured FQDNs`)
+	ConfigCommand.Flags().StringVar(&additionalHostnamesArg, "additional-hostnames", "", `Comma-delimited list of project hostnames, like --additional-hostnames='somename,admin.${DDEV_SITENAME}', or --additional-hostnames="" to remove any configured additional hostnames`)
+	ConfigCommand.Flags().StringVar(&additionalFQDNsArg, "additional-fqdns", "", `Comma-delimited list of project FQDNs, like --additional-fqdns='example.com,${DDEV_SITENAME}.example.com', or --additional-fqdns="" to remove any configured FQDNs`)
 	ConfigCommand.Flags().StringVar(&omitContainersArg, "omit-containers", "", "Comma-delimited list of container types that should not be started when the project is started")
 	_ = ConfigCommand.RegisterFlagCompletionFunc("omit-containers", configCompletionFuncWithCommas(nodeps.GetValidOmitContainers()))
 	ConfigCommand.Flags().StringVar(&webEnvironmentLocal, "web-environment", "", `Set the environment variables in the web container: --web-environment="TYPO3_CONTEXT=Development,SOMEENV=someval" or --web-environment="" to remove any previously configured values`)
 	ConfigCommand.Flags().StringVar(&webEnvironmentLocal, "web-environment-add", "", `Append environment variables to the web container: --web-environment-add="TYPO3_CONTEXT=Development,SOMEENV=someval"`)
+	ConfigCommand.Flags().StringArrayVar(&webExtraExposedPortsArg, "web-extra-exposed-ports", nil, `Replace all web_extra_exposed_ports entries, use the flag multiple times for several entries: --web-extra-exposed-ports='name=vite,container_port=5173,http_port=5172,https_port=5173' or --web-extra-exposed-ports="" to remove any previously configured values`)
+	ConfigCommand.Flags().StringArrayVar(&webExtraExposedPortsAddArg, "web-extra-exposed-ports-add", nil, `Add a web_extra_exposed_ports entry, or change the given keys of the entry with the same name, use the flag multiple times for several entries: --web-extra-exposed-ports-add='name=storybook,container_port=6006,additional_hostnames=storybook.${DDEV_SITENAME}'`)
 	ConfigCommand.Flags().BoolVar(&showConfigLocation, "show-config-location", false, "Output the location of the .ddev/config.yaml file if it exists, or error that it doesn't exist")
 	ConfigCommand.Flags().StringSlice("upload-dirs", []string{}, `Set the project's upload directories, the destination directories of the 'ddev import-files' command, or --upload-dirs="" to remove previously configured values`)
 	ConfigCommand.Flags().StringVar(&webserverTypeArg, "webserver-type", nodeps.WebserverDefault, fmt.Sprintf("Set the project's desired webserver type: %s", strings.Join(nodeps.GetValidWebserverTypes(), "/")))
@@ -592,6 +600,18 @@ func handleMainConfigArgs(cmd *cobra.Command, _ []string, app *ddevapp.DdevApp, 
 
 	if cmd.Flag("web-environment-add").Changed {
 		app.WebEnvironment = addWebEnvironment(app.WebEnvironment, webEnvironmentLocal)
+	}
+
+	if cmd.Flag("web-extra-exposed-ports").Changed {
+		if app.WebExtraExposedPorts, err = addWebExtraExposedPorts(nil, webExtraExposedPortsArg); err != nil {
+			return err
+		}
+	}
+
+	if cmd.Flag("web-extra-exposed-ports-add").Changed {
+		if app.WebExtraExposedPorts, err = addWebExtraExposedPorts(app.WebExtraExposedPorts, webExtraExposedPortsAddArg); err != nil {
+			return err
+		}
 	}
 
 	if cmd.Flag("webimage-extra-packages").Changed {

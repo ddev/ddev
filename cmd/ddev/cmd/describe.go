@@ -230,8 +230,15 @@ func renderAppDescribe(app *ddevapp.DdevApp, desc map[string]any) (string, error
 
 		//WebExtraExposedPorts stanza
 		extraURLs, _ := desc["extra_urls"].([]ddevapp.WebExtraExposedURL)
-		for _, extra := range extraURLs {
-			t.AppendRow(extra.Name, "", fmt.Sprintf("%s\n%s web:%d", link(extra.URL), styles.Hint().Render("InDocker:"), extra.ContainerPort))
+		var links []string
+		for i, extra := range extraURLs {
+			links = append(links, link(extra.URL))
+			// URLs of one entry follow each other and share a row
+			if i+1 < len(extraURLs) && extraURLs[i+1].Name == extra.Name {
+				continue
+			}
+			t.AppendRow(extra.Name, "", fmt.Sprintf("%s\n%s web:%d", strings.Join(links, "\n"), styles.Hint().Render("InDocker:"), extra.ContainerPort))
+			links = nil
 		}
 
 		// All URLs stanza, one per line so each stays an intact clickable link

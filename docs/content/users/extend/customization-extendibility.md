@@ -182,8 +182,33 @@ web_extra_exposed_ports:
     http_port: 3999
 ```
 
-!!!warning "Fill in all three fields even if you don’t intend to use the `https_port`!"
-    If you don’t add `https_port`, then it defaults to `0` and `ddev-router` will fail to start.
+Always set `http_port` and `https_port` together, even if you use only one of them. An entry with its own hostname can leave out both.
+
+### Using a Hostname Instead of a Port
+
+In DDEV v1.26.0+, an entry can have its own hostnames. This configuration exposes Storybook, running in the `web` container on port 6006, as `https://storybook.<project>.ddev.site`:
+
+```yaml
+web_extra_exposed_ports:
+  - name: storybook
+    container_port: 6006
+    additional_hostnames:
+      - storybook.${DDEV_SITENAME}
+```
+
+The same from the command line, with single quotes so that your shell doesn't replace the variable:
+
+```bash
+ddev config --web-extra-exposed-ports-add='name=storybook,container_port=6006,additional_hostnames=storybook.${DDEV_SITENAME}'
+```
+
+- Add `http_port` and `https_port` to keep the URL with a port as well.
+- `additional_hostnames` and `additional_fqdns` work like the project's own [additional hostnames](additional-hostnames.md), with the same variables and wildcards.
+- A hostname can be used only once in a project. When an exact hostname and a wildcard both match, the exact hostname wins.
+- With `webserver_type: generic`, the main URL of the project needs an entry with ports, usually `80` and `443`.
+- Add-ons that use this need `ddev_version_constraint: '>= v1.26.0'` in `install.yaml`. Earlier versions fail with `same 'http_port: 0' and 'https_port: 0'`.
+
+For a service in another container, see [Using a Hostname Without a Port](custom-compose-files.md#using-a-hostname-without-a-port).
 
 ## Exposing Extra Non-HTTP Ports
 
