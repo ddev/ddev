@@ -382,6 +382,7 @@ func TestAutocompletionConfigGlobalCmd(t *testing.T) {
 
 // TestAutocompletionForCustomCmds checks custom autocompletion for custom host and container commands
 func TestAutocompletionForCustomCmds(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	if nodeps.IsWindows() {
 		t.Skip("Skipping because untested on Windows")
 	}
@@ -451,6 +452,7 @@ func TestAutocompletionForCustomCmds(t *testing.T) {
 
 // TestAutocompleteServiceForServiceFlag checks service autocompletion for service flag
 func TestAutocompleteServiceForServiceFlag(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 
 	origDir, _ := os.Getwd()

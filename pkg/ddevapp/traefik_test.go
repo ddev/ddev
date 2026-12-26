@@ -194,6 +194,7 @@ func TestTraefikUnmatchedHostnameFallback(t *testing.T) {
 // exact SAN over a wildcard-only match) served one "winner" cert for the whole
 // TLD. See https://github.com/ddev/ddev/issues/8562
 func TestTraefikSharedTLDCerts(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	if globalconfig.GetCAROOT() == "" {
 		t.Skip("Skipping because mkcert/HTTPS is not available (no CAROOT)")
 	}

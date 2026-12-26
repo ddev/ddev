@@ -50,6 +50,9 @@ func TestCmdAuthSSH(t *testing.T) {
 		assert.NoError(err)
 	})
 
+	err = app.Start()
+	require.NoError(t, err)
+
 	// Delete any existing identities from ddev-ssh-agent
 	_, err = exec.RunCommand("docker", []string{"exec", "ddev-ssh-agent", "ssh-add", "-D"})
 	assert.NoError(err)

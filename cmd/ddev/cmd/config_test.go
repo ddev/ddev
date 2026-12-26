@@ -848,6 +848,7 @@ func TestConfigGitignore(t *testing.T) {
 // * "drupal" in config.yaml type should be interpreted as latets stable drupal by ddev list and describe
 // * `ddev config --auto` should respect `drupal` as project type but convert it to latest stable
 func TestDrupalAppTypeUsage(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	origDir, _ := os.Getwd()
 
 	// Create a temporary directory and switch to it.

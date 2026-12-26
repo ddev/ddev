@@ -149,6 +149,7 @@ func TestNodeJSRoot(t *testing.T) {
 // TestCorepackEnable tests behavior of corepack_enable, both where Node.js
 // bundles corepack (<=24) and where DDEV must install it from npm (>=25)
 func TestCorepackEnable(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	site := TestSites[0]
 	origDir, _ := os.Getwd()
 	_ = os.Chdir(site.Dir)

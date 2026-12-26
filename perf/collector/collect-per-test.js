@@ -132,10 +132,7 @@ function ghApiPages(urlPath, params) {
   return JSON.parse(out);
 }
 
-// Multiple artifacts can share this prefix -- podman-rootless and
-// podman-rootless-mutagen invoke the reusable workflow twice per run, once
-// per make_target, each uploading its own artifact (see
-// collect-test-runtime.js's stage_analysis comment for why).
+// Multiple artifacts can share this prefix, one per shard.
 // Returns every event, subtests and skips included; main() applies
 // qualifies() for per-test-history.ndjson and keeps the rest for the index.
 function githubTestEvents(row) {

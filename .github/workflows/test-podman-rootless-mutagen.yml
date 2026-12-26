@@ -60,26 +60,16 @@ jobs:
     name: Determine test eligibility
     uses: ./.github/workflows/test-skip-check.yml
 
-  podman-rootless-mutagen-testpkg:
+  podman-rootless-mutagen:
     needs: determine-test-eligibility
     if: github.event_name != 'workflow_dispatch' && needs.determine-test-eligibility.outputs.should_skip != 'true'
     uses: ./.github/workflows/test-reusable.yml
     secrets: inherit
     with:
-      make_target: "testpkg"
+      shards: "[1, 2]"
       ddev_test_podman_rootless: "true"
       ddev_test_use_mutagen: "true"
-      debug_enabled: ${{ inputs.debug_enabled || false }}
-
-  podman-rootless-mutagen-testcmd:
-    needs: determine-test-eligibility
-    if: github.event_name != 'workflow_dispatch' && needs.determine-test-eligibility.outputs.should_skip != 'true'
-    uses: ./.github/workflows/test-reusable.yml
-    secrets: inherit
-    with:
-      make_target: "testcmd"
-      ddev_test_podman_rootless: "true"
-      ddev_test_use_mutagen: "true"
+      ddev_test_skip_repeated: "true"
       debug_enabled: ${{ inputs.debug_enabled || false }}
 
   podman-rootless-mutagen-custom:

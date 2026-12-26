@@ -478,6 +478,14 @@ func SkipUnlessDefaultEnvironment(t *testing.T) {
 	}
 }
 
+// SkipIfRepeated skips t in automatic GitHub jobs that repeat nginx-fpm.
+func SkipIfRepeated(t *testing.T) {
+	t.Helper()
+	if nodeps.IsEnvTrue("DDEV_TEST_SKIP_REPEATED") {
+		t.Skip("Skip because DDEV_TEST_SKIP_REPEATED is set and the nginx-fpm job runs this test")
+	}
+}
+
 // SkipIfNoBindMountsTest skips t in the no-bind-mounts CI job, where Docker
 // can't see the host, for a feature that still needs a bind mount.
 func SkipIfNoBindMountsTest(t *testing.T, why string) {

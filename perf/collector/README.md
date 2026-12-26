@@ -23,7 +23,7 @@ should have finished.
   instrumentation required for this dataset. It appends one row per run/build
   to `test-runtime-history.ndjson`, with `wall_clock_s` (queue-excluded
   duration) and `compute_s` (summed job duration, so a run split into more
-  than one job -- podman-rootless's testpkg/testcmd, WSL2 NAT -- reports real
+  than one job -- the shards of nginx-fpm or WSL2 NAT -- reports real
   CPU-minutes, not just the longest job) plus a `jobs[]` breakdown with each
   job's runner labels (GitHub Actions labels or Buildkite agent `meta_data`
   tags, e.g. `os=macos`, `lima=true`). Incremental by default (derives

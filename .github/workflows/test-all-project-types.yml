@@ -60,45 +60,31 @@ jobs:
     name: Determine test eligibility
     uses: ./.github/workflows/test-skip-check.yml
 
-  prepare-testargs:
-    needs: determine-test-eligibility
-    if: github.event_name != 'workflow_dispatch' && needs.determine-test-eligibility.outputs.should_skip != 'true'
-    runs-on: ubuntu-26.04
-    outputs:
-      testargs_pkg: ${{ steps.compute-testargs.outputs.testargs_pkg }}
-      testargs_cmd: ${{ steps.compute-testargs.outputs.testargs_cmd }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Compute TESTARGS
-        id: compute-testargs
-        run: |
-          for half in pkg cmd; do
-            TESTARGS="-run '$(.github/workflows/all-project-types-tests.sh ${half})'"
-            echo "testargs_${half}=${TESTARGS}"
-            echo "testargs_${half}=${TESTARGS}" >> $GITHUB_OUTPUT
-          done
-
   all-project-types-pkg:
     if: github.event_name != 'workflow_dispatch' && needs.determine-test-eligibility.outputs.should_skip != 'true'
-    needs: [determine-test-eligibility, prepare-testargs]
+    needs: determine-test-eligibility
     uses: ./.github/workflows/test-reusable.yml
     secrets: inherit
     with:
       make_target: "testpkg"
+      shards: "[1, 2]"
+      shard_total: 3
+      shard_script: "all-project-types-tests.sh"
       gotest_short: "" # run tests for all project types
-      testargs: ${{ needs.prepare-testargs.outputs.testargs_pkg }}
       debug_enabled: ${{ inputs.debug_enabled || false }}
 
-  # `test` rather than `testcmd`, since this half also runs pkg/ddevapp tests.
+  # `test` rather than `testcmd`, since this job also runs pkg/ddevapp tests.
   all-project-types-cmd:
     if: github.event_name != 'workflow_dispatch' && needs.determine-test-eligibility.outputs.should_skip != 'true'
-    needs: [determine-test-eligibility, prepare-testargs]
+    needs: determine-test-eligibility
     uses: ./.github/workflows/test-reusable.yml
     secrets: inherit
     with:
       make_target: "test"
+      shards: "[3]"
+      shard_total: 3
+      shard_script: "all-project-types-tests.sh"
       gotest_short: "" # run tests for all project types
-      testargs: ${{ needs.prepare-testargs.outputs.testargs_cmd }}
       debug_enabled: ${{ inputs.debug_enabled || false }}
 
   all-project-types-custom:

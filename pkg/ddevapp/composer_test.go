@@ -94,6 +94,7 @@ func TestComposer(t *testing.T) {
 // TestComposerVersion tests to make sure that composer_version setting
 // works correctly
 func TestComposerVersion(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 
 	testDir := testcommon.CreateTmpDir(t.Name())

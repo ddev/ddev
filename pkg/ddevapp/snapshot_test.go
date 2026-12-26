@@ -21,6 +21,7 @@ import (
 
 // TestDdevSnapshotCleanup tests creating a snapshot and deleting it.
 func TestDdevSnapshotCleanup(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := assert2.New(t)
 	app := &ddevapp.DdevApp{}
 	site := TestSites[0]
@@ -68,6 +69,7 @@ func TestDdevSnapshotCleanup(t *testing.T) {
 
 // TestGetLatestSnapshot tests if the latest snapshot of a project is returned correctly.
 func TestGetLatestSnapshot(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := assert2.New(t)
 	app := &ddevapp.DdevApp{}
 	site := TestSites[0]
