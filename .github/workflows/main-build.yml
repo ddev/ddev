@@ -24,6 +24,11 @@ on:
       notes_comment:
         description: 'Comment ID if more than one contains release notes'
         type: string
+      macos_runner:
+        description: 'Runner for macOS signing. "default" follows the MACOS_SIGNER_RUNNER variable.'
+        type: choice
+        options: [ default, github-hosted, self-hosted ]
+        default: default
       debug_enabled:
         description: 'Run the build with upterm set "debug_enabled"'
         type: boolean
@@ -386,9 +391,14 @@ jobs:
   # installers. macOS and Linux need CGO, so they build natively, and the
   # artifacts job releases them: DDEV.app as a zip and a Homebrew cask, the
   # Linux app in the Linux archives and a ddev-gui deb and rpm.
+  #
+  # GitHub sometimes has no hosted macOS arm64 runner for it, and then cancels
+  # the job after about 15 minutes without starting it. macos-runner-hint explains
+  # how to move it to our self-hosted Mac with the MACOS_SIGNER_RUNNER
+  # variable or the macos_runner input. See docs/content/developers/release-management.md.
   sign-macos:
     name: Sign and notarize ddev and DDEV.app on macOS
-    runs-on: macos-latest
+    runs-on: ${{ (inputs.macos_runner == 'self-hosted' || (inputs.macos_runner != 'github-hosted' && vars.MACOS_SIGNER_RUNNER == 'self-hosted')) && fromJSON('["self-hosted","macos-signer"]') || 'macos-latest' }}
     needs: build
     env:
       # `make -C gui app` also writes per-arch ddev-gui binaries into
@@ -396,6 +406,25 @@ jobs:
       # out of the notarized ddev binaries.
       GUI_GOTMP: ${{ github.workspace }}/.gotmp-gui
     steps:
+      # The self-hosted signer has its tools installed by hand, see
+      # docs/content/developers/github-selfhosted-setup.md. Check them first,
+      # because load-secrets-action installs a missing op.
+      - name: Check self-hosted tools
+        if: runner.environment == 'self-hosted'
+        run: |
+          set -eu -o pipefail
+          missing=""
+          for cmd in op jq xcrun; do
+            command -v "${cmd}" >/dev/null || missing="${missing} ${cmd}"
+          done
+          [ -x "$(brew --prefix)/opt/gnu-getopt/bin/getopt" ] || missing="${missing} gnu-getopt"
+          xcrun --find notarytool >/dev/null 2>&1 || missing="${missing} notarytool(Xcode)"
+          xcrun --find stapler >/dev/null 2>&1 || missing="${missing} stapler(Xcode)"
+          if [ -n "${missing}" ]; then
+            echo "::error title=macOS signer is missing tools::Install on $(hostname -s):${missing}. See docs/content/developers/github-selfhosted-setup.md."
+            exit 1
+          fi
+
       - name: Load 1password secret(s)
         uses: 1password/load-secrets-action@v5
         with:
@@ -405,6 +434,7 @@ jobs:
           DDEV_MACOS_APP_PASSWORD: "op://push-secrets/DDEV_MACOS_APP_PASSWORD/credential"
 
       - name: Install 1Password CLI
+        if: runner.environment == 'github-hosted'
         uses: 1password/install-cli-action@v4
 
       - name: Load signing-certificate password
@@ -416,6 +446,7 @@ jobs:
           DDEV_MACOS_SIGNING_PASSWORD: "op://ddev-signing/2prggopnzml4kqotzzs3dgcsr4/certificate_password"
 
       - name: "setup macOS"
+        if: runner.environment == 'github-hosted'
         run: |
           # The macos-latest runner image pre-taps aws/tap, which Homebrew 6.0+
           # flags as untrusted on every invocation. We don't use it, so remove it.
@@ -503,6 +534,50 @@ jobs:
           path: ${{ env.GUI_GOTMP }}/bin/darwin_universal/DDEV.app.zip
           retention-days: 1
           if-no-files-found: error
+
+  # When GitHub has no hosted Mac for sign-macos, it cancels the job and
+  # annotates it "The job was not acquired by Runner". Say how to move it to
+  # the self-hosted Mac. The annotation tells that apart from a real failure,
+  # and from someone cancelling the run, so those get no hint.
+  macos-runner-hint:
+    name: Explain how to sign on the self-hosted Mac
+    runs-on: ubuntu-26.04
+    needs: sign-macos
+    if: always() && (needs.sign-macos.result == 'failure' || needs.sign-macos.result == 'cancelled')
+    permissions:
+      actions: read
+      checks: read
+    steps:
+      - name: Check whether GitHub had no runner for sign-macos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          set -eu -o pipefail
+          job_id=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name | startswith("Sign and notarize ddev"))][0].id')
+          annotations=$(gh api "repos/${REPO}/check-runs/${job_id}/annotations" --jq '.[].message')
+          if ! grep -q 'was not acquired by Runner of type hosted' <<<"${annotations}"; then
+            echo "sign-macos didn't end for lack of a GitHub-hosted runner."
+            exit 0
+          fi
+          vars_url="${SERVER_URL}/${REPO}/settings/variables/actions"
+          echo "::error title=No macOS runner for signing::GitHub never started the macOS signing job. Check that the macos-signer runner is online (docs/content/developers/github-selfhosted-setup.md), set the repository variable MACOS_SIGNER_RUNNER=self-hosted (${vars_url}) and use 'Re-run failed jobs' within a day."
+          cat >>"${GITHUB_STEP_SUMMARY}" <<EOF
+          ### No macOS runner for signing
+
+          GitHub cancelled **Sign and notarize ddev and DDEV.app on macOS** without starting it, because it had no hosted Mac for it. To sign on the self-hosted Mac:
+
+          1. Check that the \`macos-signer\` runner is online, see docs/content/developers/github-selfhosted-setup.md. It accepts only runs from \`main\`; others wait in the queue.
+          2. Set the repository variable \`MACOS_SIGNER_RUNNER\` to \`self-hosted\` at ${vars_url}.
+          3. Use **Re-run failed jobs** on this run within a day, while the build artifacts exist.
+
+          Delete the variable, or set it to \`github-hosted\`, when hosted runners are available again.
+          EOF
+
   # Wails needs CGO on Linux, so each architecture builds on its own runner.
   gui-linux:
     name: Build the GUI app for Linux ${{ matrix.arch }}

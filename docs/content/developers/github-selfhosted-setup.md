@@ -25,3 +25,36 @@ We are using GitHub Self-Hosted Agents for Windows and macOS testing. The build 
 13. Install the GitHub self-hosted runner software using the “Add New” instructions on <https://github.com/organizations/ddev/settings/actions>. When it asks if you want it as a service: yes, you do.
 14. Run `.buildkite/sanetestbot.sh` to check your work.
 15. Reboot the machine and do a test run. (On Windows, the machine name only takes effect on reboot.)
+
+## macOS Signing Runner Setup
+
+The `sign-macos` job in `main-build.yml` normally runs on a GitHub-hosted `macos-latest` runner. When GitHub has no hosted Mac for it, a release can move the job to a self-hosted runner labeled `macos-signer`, as [Release Management](release-management.md#environment-variables-required) describes.
+
+That runner stays online between releases, and it receives the Developer ID certificate and the push secrets. Anything that other code leaves on it could read those secrets later, so two things protect it:
+
+* **Its runner group accepts only `main-build.yml` from `main`.** Releases run from `main` too, so they need no other entry. A workflow changed in a forked pull request runs from the pull request's ref, so it can't use the runner.
+* **It runs nothing else.** Use a dedicated Mac that never runs code from pull requests. Don't use a Buildkite testbot, not even with a virtual machine on it: code from forked pull requests runs there as `testbot`, which owns `/opt/homebrew` and could replace the tools that the signer uses.
+
+Create the runner group before you register the runner, at <https://github.com/organizations/ddev/settings/actions/runner-groups>:
+
+1. Click **New runner group** and name it `macos-signer`. Leave the `Default` group as it is.
+2. For **Repository access**, choose "Selected repositories", with only `ddev/ddev`. Also check "Allow public repositories", because a runner group serves only private repositories by default.
+3. For **Workflow access**, choose "Selected workflows", with `ddev/ddev/.github/workflows/main-build.yml@refs/heads/main`. If you can't restrict the workflows, stop here and don't register the runner.
+
+Then set up the Mac:
+
+1. Create a macOS user for the runner. Turn FileVault off, because automatic login doesn't work with it, and turn on automatic login for that user. The runner's service starts only when the user logs in.
+2. Stop the Mac from sleeping, and make it start again after a power failure: `sudo pmset -a sleep 0 autorestart 1`.
+3. Install the tools by hand, because the job doesn't install anything on a self-hosted runner: `brew install 1password-cli gnu-getopt jq`, and Xcode or its command-line tools, which provide `codesign`, `notarytool`, and `stapler`. Do this before you register the runner, which saves the current `PATH` for its jobs.
+4. Download and unpack the GitHub self-hosted runner software, using the “Add New” instructions on <https://github.com/organizations/ddev/settings/actions>.
+5. Register it in the group with the token from that page, and install it as a service:
+
+    ```bash
+    ./config.sh --url https://github.com/ddev --token <token> --runnergroup macos-signer --labels macos-signer
+    ./svc.sh install
+    ./svc.sh start
+    ```
+
+6. Check that the runner is "Idle" in the `macos-signer` group.
+7. Reboot, and check that it comes back online.
+8. Test it with `gh workflow run main-build.yml -R ddev/ddev --ref main -f macos_runner=self-hosted`.

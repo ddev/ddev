@@ -43,6 +43,7 @@ These are normally configured in the repository environment variables.
 * `FURY_ACCOUNT`: [Gemfury](https://gemfury.com) account that receives package pushes. `drud` on `ddev/ddev` for historical reasons, and `rfay` on `ddev-test/ddev` because that's a spare account there.
 * `HOMEBREW_EDGE_REPOSITORY`: Like `ddev/homebrew-ddev-edge` but might be another repository like be `ddev-test/homebrew-ddev-edge`.
 * `HOMEBREW_STABLE_REPOSITORY`: Like `ddev/homebrew-ddev` but might be another repository like `ddev-test/homebrew-ddev`.
+* `MACOS_SIGNER_RUNNER`: Set it to `self-hosted` to run macOS signing and notarization on the self-hosted `macos-signer` runner, see [GitHub Self-Hosted Agent Setup](github-selfhosted-setup.md#macos-signing-runner-setup). Leave it unset to use a GitHub-hosted `macos-latest` runner. When GitHub has no hosted Mac for a run, it cancels the signing job without starting it, and the `macos-runner-hint` job says so in an annotation. Then set this variable and use **Re-run failed jobs** within a day, while the build artifacts exist. When you start a run by hand, its `macos_runner` input can choose the runner instead. Delete the variable afterwards: while it is set, every `main` build signs on the self-hosted runner, and builds from other branches wait in the queue, because the runner accepts only `main`.
 
 ### GitHub Actions Secrets Required
 
