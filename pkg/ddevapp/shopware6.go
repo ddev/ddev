@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/ddev/ddev/pkg/archive"
+	"github.com/ddev/ddev/pkg/dotenv"
 	"github.com/ddev/ddev/pkg/fileutil"
 	"github.com/ddev/ddev/pkg/util"
 	copy2 "github.com/otiai10/copy"
@@ -139,7 +140,7 @@ func shopware6PostStartAction(app *DdevApp) error {
 		return nil
 	}
 	envFilePath := filepath.Join(app.AppRoot, app.ComposerRoot, ".env.local")
-	_, envText, err := ReadProjectEnvFile(envFilePath)
+	envText, err := fileutil.ReadFileIntoString(envFilePath)
 	var envMap = map[string]string{
 		"DATABASE_URL": `mysql://db:db@db:3306/db`,
 		"APP_ENV":      "dev",
@@ -149,7 +150,9 @@ func shopware6PostStartAction(app *DdevApp) error {
 	// If the .env.local doesn't exist, create it.
 	switch {
 	case err == nil:
-		util.Warning("Updating %s with %v", envFilePath, envMap)
+		if dotenv.Update(envText, envMap) != envText {
+			util.Warning("Updating %s with %v", envFilePath, envMap)
+		}
 		fallthrough
 	case errors.Is(err, os.ErrNotExist):
 		err := WriteProjectEnvFile(envFilePath, envMap, envText)

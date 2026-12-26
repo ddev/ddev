@@ -279,8 +279,7 @@ func TestCmdAddonGetWithDotEnv(t *testing.T) {
 	require.Contains(t, out, "PRE_INSTALL_VARIABLE2=pre2")
 	require.Contains(t, out, "POST_INSTALL_VARIABLE=post")
 	require.Contains(t, out, "DOLLAR_SIGN=$dollar_variable")
-	// Today the backslash isn't escaped in the file, so \n is read as a newline
-	require.Contains(t, out, "SHELL_SPECIAL=)it's \"x\" C:\new")
+	require.Contains(t, out, `SHELL_SPECIAL=)it's "x" C:\new`)
 
 	// .env.busybox file should exist and contain the expected environment variable
 	busyboxEnvFile = filepath.Join(site.Dir, ".ddev/.env.busybox")
@@ -291,7 +290,7 @@ func TestCmdAddonGetWithDotEnv(t *testing.T) {
 	require.Contains(t, string(busyboxEnvFileContents), `PRE_INSTALL_VARIABLE="pre"`)
 	require.Contains(t, string(busyboxEnvFileContents), `POST_INSTALL_VARIABLE="post"`)
 	require.Contains(t, string(busyboxEnvFileContents), `DOLLAR_SIGN="\$dollar_variable"`)
-	require.Contains(t, string(busyboxEnvFileContents), `SHELL_SPECIAL=")it's \"x\" C:\new"`)
+	require.Contains(t, string(busyboxEnvFileContents), `SHELL_SPECIAL=")it's \"x\" C:\\new"`)
 	// --force-run is converted to empty string
 	require.Contains(t, string(busyboxEnvFileContents), `FORCE_RUN=""`)
 

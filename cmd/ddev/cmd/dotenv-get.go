@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
@@ -88,9 +87,7 @@ func dotEnvGet(cmd *cobra.Command, arg string, app *ddevapp.DdevApp) {
 	// Extract the environment variable name
 	envName := strings.ToUpper(strings.ReplaceAll(strings.TrimPrefix(flag, "--"), "-", "_"))
 	if val, exists := envMap[envName]; exists {
-		// Show a raw, unescaped value without double quotes.
-		// See https://stackoverflow.com/questions/50054666/golang-not-escape-a-string-variable
-		output.UserOut.Print(strings.Trim(fmt.Sprintf("%#v", val), `"`))
+		output.UserOut.Print(val)
 	} else {
 		util.Failed("The environment variable '%s' not found in %s", envName, envFile)
 	}
