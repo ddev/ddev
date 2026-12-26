@@ -69,6 +69,25 @@ function report_startup_exit {
 }
 trap 'report_startup_exit $?' EXIT
 
+# post_test_maintenance cleans up after the tests. A failure there doesn't fail
+# this job, but it can break the next one on this testbot, so annotate the build.
+function post_test_maintenance {
+  local rc=0 problem=""
+  echo "--- running testbot_maintenance.sh (post-test)"
+  ${TIMEOUT} 10m bash "$(dirname "$0")/testbot_maintenance.sh" || rc=$?
+  if [ "${rc}" != 0 ]; then
+    problem="post-test testbot_maintenance.sh $(describe_rc "${rc}" 10m)"
+  elif ! ${TIMEOUT} 20s docker buildx version; then
+    problem="docker buildx doesn't work after post-test maintenance"
+  fi
+  [ -n "${problem}" ] || return 0
+  echo "+++ WARNING: ${problem}"
+  if command -v buildkite-agent >/dev/null 2>&1; then
+    printf '**%s: %s**\n\nLater jobs on this testbot may fail. See the end of the job log.\n' "$(hostname -s)" "${problem}" |
+      buildkite-agent annotate --style warning --context "post-test-maintenance-${BUILDKITE_JOB_ID:-}" || true
+  fi
+}
+
 # On macOS, we can have several different docker providers, allow testing all.
 # They stay running between jobs; provider_bringup picks this job's provider
 # with DOCKER_CONTEXT (see lib-provider.sh).
@@ -77,8 +96,7 @@ if [ "${os:-}" = "darwin" ]; then
     report_startup_exit $?
     # Post-test maintenance, while the provider is still up.
     if [ "${RAN_TESTS:-false}" = "true" ]; then
-      echo "--- running testbot_maintenance.sh (post-test)"
-      ${TIMEOUT} 10m bash "$(dirname "$0")/testbot_maintenance.sh" || true
+      post_test_maintenance
     fi
     if [ "${PROVIDER_EXCLUSIVE}" = "true" ]; then
       provider_shutdown
