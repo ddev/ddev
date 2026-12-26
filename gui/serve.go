@@ -181,7 +181,9 @@ func startServe(t target) (*serveClient, error) {
 	}
 	out := &tail{}
 	found := make(chan string, 1)
+	drained := make(chan struct{})
 	go func() {
+		defer close(drained)
 		scanner := bufio.NewScanner(pr)
 		for scanner.Scan() {
 			line := scanner.Text()
@@ -201,6 +203,7 @@ func startServe(t target) (*serveClient, error) {
 	go func() {
 		_ = cmd.Wait()
 		_ = pw.Close()
+		<-drained
 		close(exited)
 	}()
 	select {
