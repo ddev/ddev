@@ -2935,6 +2935,8 @@ type ExecOpts struct {
 	RawCmd []string
 	// Nocapture if true causes use of ComposeNoCapture, so the stdout and stderr go right to stdout/stderr
 	NoCapture bool
+	// NoStdin leaves stdin unattached, so the command can't consume ddev's input
+	NoStdin bool
 	// Tty if true causes a tty to be allocated
 	Tty bool
 	// Stdout can be overridden with a Writer; a caller that also wants a
@@ -3082,7 +3084,7 @@ func (app *DdevApp) Exec(opts *ExecOpts) (string, string, error) {
 		Service:     opts.Service,
 		Command:     command,
 		Tty:         tty,
-		Interactive: true,
+		Interactive: !opts.NoStdin,
 		Detach:      opts.Detach,
 		WorkingDir:  opts.Dir,
 		User:        opts.User,
@@ -3127,7 +3129,7 @@ func (app *DdevApp) Exec(opts *ExecOpts) (string, string, error) {
 // failure the same way errorWithOutput does elsewhere. Shared by
 // ExecOnHostOrService's host branch and the exec-host hook task, which need
 // identical behavior on the host.
-func runHostCommandWithCapturedOutput(app *DdevApp, cmd string) error {
+func runHostCommandWithCapturedOutput(app *DdevApp, cmd string, options ...exec.CmdOption) error {
 	cwd, _ := os.Getwd()
 	appRoot := app.GetAppRoot()
 	if err := os.Chdir(appRoot); err != nil {
@@ -3147,7 +3149,7 @@ func runHostCommandWithCapturedOutput(app *DdevApp, cmd string) error {
 	_ = app.DockerEnv()
 	// Interactive: these commands prompt for ssh passphrases and print
 	// transfer progress, so they keep stdin and a live terminal.
-	out, err := exec.RunInteractiveCommandWithCapture(bashPath, []string{"-c", cmd})
+	out, err := exec.RunInteractiveCommandWithCapture(bashPath, []string{"-c", cmd}, options...)
 	if err != nil {
 		return errorWithOutput(err, out)
 	}

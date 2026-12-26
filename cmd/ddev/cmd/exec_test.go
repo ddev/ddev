@@ -260,6 +260,25 @@ func TestCmdExec(t *testing.T) {
 	assert.NoError(err)
 	assert.Equal("This file was piped into ddev exec", string(content))
 
+	// Piped stdin must reach a raw command too
+	out, err = exec.RunHostCommand(bashPath, "-c", fmt.Sprintf(`printf "This was piped into ddev exec --raw" | %s exec --raw cat`, DdevBin))
+	require.NoError(t, err, "output: %s", out)
+	require.Equal(t, "This was piped into ddev exec --raw", out)
+
+	// Hooks run once and must not consume piped stdin
+	hooksFile := app.GetConfigPath("config.exec-stdin.yaml")
+	t.Cleanup(func() { _ = os.Remove(hooksFile) })
+	for _, task := range []string{"exec", "exec-host"} {
+		err = os.WriteFile(hooksFile, []byte("hooks:\n  pre-exec:\n    - "+task+": echo hook && cat\n"), 0644)
+		require.NoError(t, err)
+		for _, flag := range []string{"", "--raw"} {
+			out, err = exec.RunHostCommand(bashPath, "-c", fmt.Sprintf(`printf piped | %s exec %s cat`, DdevBin, flag))
+			require.NoError(t, err, "task=%s flag=%s output: %s", task, flag, out)
+			require.Equal(t, "hook\npiped", out, "task=%s flag=%s", task, flag)
+		}
+	}
+	require.NoError(t, os.Remove(hooksFile))
+
 	// Regression check for \r injection when stdin is a TTY but stdout is piped.
 	// script(1) supplies the TTY stdin that `go test` doesn't.
 	if !nodeps.IsLinux() {
