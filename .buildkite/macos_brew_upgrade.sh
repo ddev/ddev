@@ -155,6 +155,10 @@ if brew list --formula buildkite-agent@4 >/dev/null 2>&1; then
   brew pin buildkite-agent@4
 fi
 
+# Nobody can answer a password prompt here, and Homebrew repeats it until the
+# job times out. With this, a cask that needs sudo fails at once.
+export SUDO_ASKPASS=/usr/bin/false
+
 upgrade_rc=0
 if [ -n "${BREW_UPGRADE_SKIP_CASKS:-}" ]; then
   brew upgrade --formula -y || upgrade_rc=$?

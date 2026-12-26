@@ -32,8 +32,8 @@ fi
 
 function provider_stop {
   case "$1" in
-    colima_vz) colima stop -f vz ;;
-    lima) limactl stop -f lima-vz ;;
+    colima_vz) stop_colima ;;
+    lima) stop_lima ;;
     rancher-desktop) ~/.rd/bin/rdctl shutdown ;;
     podman-rootless) podman machine stop ;;
     orbstack) stop_orbstack ;;

@@ -60,13 +60,29 @@ function stop_orbstack {
   ${TIMEOUT} 60s orb stop || true
 }
 
-# Helper: start orbstack synchronously, bounded by TIMEOUT. orb start is run in the
-# foreground (not backgrounded) so the caller knows it has actually run to completion
-# or timed out before moving on; a backgrounded orb start can be killed by CI
-# job-cleanup before the VM finishes coming up.
+# Helper: start orbstack, bounded by TIMEOUT. As of OrbStack 2.3.0, orb start returns
+# once docker is ready, and right away when it already is.
+# See https://github.com/orbstack/orbstack/issues/1629
 function start_orbstack {
   echo "Starting orbstack"
   ${TIMEOUT} 60s orb start || true
+}
+
+# Helpers: stop Colima or Lima by shutting its VM down. `stop -f` cuts the VM's
+# power, which loses files the guest hasn't written to disk yet, such as a guest
+# agent Lima has just upgraded. Then the next start fails, so force only a hang.
+function stop_colima {
+  command -v colima >/dev/null 2>&1 || return 0
+  remove_containers_before_stop colima-vz
+  echo "Stopping colima_vz"
+  ${TIMEOUT} 120s colima stop vz || ${TIMEOUT} 60s colima stop -f vz || true
+}
+
+function stop_lima {
+  command -v limactl >/dev/null 2>&1 || return 0
+  remove_containers_before_stop lima-lima-vz
+  echo "Stopping lima"
+  ${TIMEOUT} 120s limactl stop lima-vz || ${TIMEOUT} 60s limactl stop -f lima-vz || true
 }
 
 # Helper: stop Kiri. Kiri has no stop command; the Homebrew app runs its
@@ -111,12 +127,10 @@ function stop_provider {
       echo "Not stopping Docker Desktop"
       ;;
     "colima_vz")
-      remove_containers_before_stop colima-vz
-      command -v colima >/dev/null 2>&1 && echo "Stopping colima_vz" && (${TIMEOUT} 120s colima stop -f vz || true)
+      stop_colima
       ;;
     "lima")
-      remove_containers_before_stop lima-lima-vz
-      command -v limactl >/dev/null 2>&1 && echo "Stopping lima" && (${TIMEOUT} 120s limactl stop -f lima-vz || true)
+      stop_lima
       ;;
     "rancher-desktop")
       remove_containers_before_stop rancher-desktop
@@ -422,7 +436,7 @@ function provider_bringup {
 
       "orbstack")
         export DOCKER_CONTEXT=orbstack
-        context_is_up "${DOCKER_CONTEXT}" || start_orbstack
+        start_orbstack
         ;;
 
       "rancher-desktop")
@@ -583,7 +597,7 @@ function provider_shutdown {
 
 function restore_resting_provider {
   if command -v orb >/dev/null 2>&1 ; then
-    context_is_up orbstack || start_orbstack
+    start_orbstack
     docker context use orbstack >/dev/null || true
   else
     docker context use desktop-linux >/dev/null || true
