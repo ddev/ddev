@@ -73,7 +73,7 @@ Two flags are available for every command:
 
 Environment variables:
 
-* `DDEV_GITHUB_TOKEN`: [GitHub token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) for `ddev add-on` requests to avoid rate limiting. No privileges required for public repositories, scopes are only needed for [private repositories](../extend/using-add-ons.md#private-add-ons).
+* `DDEV_GITHUB_TOKEN`: [GitHub token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) for `ddev add-on` requests, and other downloads from GitHub, to avoid rate limiting. No privileges required for public repositories, scopes are only needed for [private repositories](../extend/using-add-ons.md#private-add-ons).
 
     ```bash
     export DDEV_GITHUB_TOKEN=<your-github-token>

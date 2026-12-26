@@ -21,7 +21,7 @@ RUN case "${TARGETARCH}" in \
       arm64) sw_arch=arm64 ;; \
       *) echo "shopware-cli: unsupported TARGETARCH=${TARGETARCH}" >&2; exit 1 ;; \
     esac && \
-    curl --fail -sSL "https://github.com/shopware/shopware-cli/releases/latest/download/shopware-cli_Linux_${sw_arch}.tar.gz" -o /tmp/shopware-cli.tar.gz && \
+    curl --fail -sSL --retry 3 "https://github.com/shopware/shopware-cli/releases/latest/download/shopware-cli_Linux_${sw_arch}.tar.gz" -o /tmp/shopware-cli.tar.gz && \
     tar --no-same-owner -xzf /tmp/shopware-cli.tar.gz -C /usr/local/bin shopware-cli && \
     chmod 0755 /usr/local/bin/shopware-cli && \
     rm -f /tmp/shopware-cli.tar.gz && \

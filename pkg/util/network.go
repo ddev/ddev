@@ -21,6 +21,69 @@ import (
 	"golang.org/x/term"
 )
 
+// NewRetryClient returns an HTTP client that retries failed requests, 429 and
+// 5xx responses, with the given timeout for each request.
+func NewRetryClient(retries int, timeout time.Duration) *retryablehttp.Client {
+	client := retryablehttp.NewClient()
+	client.RetryMax = retries
+	client.RetryWaitMin = 500 * time.Millisecond
+	client.RetryWaitMax = 5 * time.Second
+	client.CheckRetry = checkRetry
+	// GitHub can send a Retry-After of zero, which would use up all retries at once
+	client.Backoff = func(waitMin, waitMax time.Duration, attempt int, resp *http.Response) time.Duration {
+		return max(waitMin, retryablehttp.DefaultBackoff(waitMin, waitMax, attempt, resp))
+	}
+	client.Logger = nil
+	client.HTTPClient.Timeout = timeout
+	client.RequestLogHook = func(_ retryablehttp.Logger, req *http.Request, attempt int) {
+		if attempt > 0 {
+			// attempt==1 is the first retry, 2 the second, etc
+			Debug("Retrying download of %s try #%d", req.URL.String(), attempt)
+		}
+	}
+	return client
+}
+
+// checkRetry is retryablehttp.DefaultRetryPolicy, but it also reports the
+// status of a 429 response, which the default policy leaves out of the error.
+func checkRetry(ctx context.Context, resp *http.Response, err error) (bool, error) {
+	retry, checkErr := retryablehttp.DefaultRetryPolicy(ctx, resp, err)
+	if checkErr == nil && err == nil && resp != nil && resp.StatusCode == http.StatusTooManyRequests {
+		checkErr = fmt.Errorf("unexpected HTTP status %s%s", resp.Status, github.TooManyRequestsDetail(resp))
+	}
+	return retry, checkErr
+}
+
+// GetWithRetry sends a GET request with client. For GitHub URLs, it uses the
+// GitHub token from the environment, and tries without it if GitHub rejects it.
+// The caller must close the response body and check the status code.
+func GetWithRetry(ctx context.Context, client *retryablehttp.Client, requestURL string) (*http.Response, error) {
+	req, err := retryablehttp.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	gitHubHeaders := github.GetGitHubHeaders(requestURL)
+	for key, value := range gitHubHeaders {
+		req.Header.Set(key, value)
+	}
+	resp, err := client.Do(req)
+	tokenErr := github.HasInvalidGitHubToken(resp)
+	if err != nil || tokenErr == nil {
+		return resp, err
+	}
+	WarningOnce("Warning: %v, retrying without token", tokenErr)
+	for key := range gitHubHeaders {
+		req.Header.Del(key)
+	}
+	respNoAuth, err := client.Do(req)
+	if err != nil {
+		// The first response still says what went wrong
+		return resp, nil
+	}
+	CheckClose(resp.Body)
+	return respNoAuth, nil
+}
+
 // DownloadFile retrieves a file with retry logic, optional progress bar, and SHA256 verification.
 func DownloadFile(destPath string, fileURL string, progressBar bool, shaSumURL string) (err error) {
 	return DownloadFileExtended(destPath, fileURL, progressBar, shaSumURL, 2, 20*time.Minute)
@@ -35,32 +98,16 @@ func DownloadFileExtended(destPath string, fileURL string, progressBar bool, sha
 		progressBar = false
 	}
 
-	// Configure retryablehttp client with backoff, retry policy, and global timeout.
 	createClient := func(clientTimeout time.Duration, attempt int) (*retryablehttp.Client, time.Duration) {
-		client := retryablehttp.NewClient()
-		client.RetryMax = retries
-		client.RetryWaitMin = 500 * time.Millisecond
-		client.RetryWaitMax = 5 * time.Second
-		// "context deadline exceeded" error during file copying cannot be retried with retryablehttp
-		// See https://github.com/hashicorp/go-retryablehttp/issues/167
-		// We use manual retry logic (for loop) around the entire Get+Copy operation instead
-		client.CheckRetry = retryablehttp.DefaultRetryPolicy
-		client.Backoff = retryablehttp.DefaultBackoff
-		client.Logger = nil
 		// Double the timeout for each retry attempt, up to timeoutMax
 		// 1st attempt = clientTimeout * 2^0
 		// 2nd attempt = clientTimeout * 2^1
 		// 3rd attempt = clientTimeout * 2^2
 		clientTimeout = min(clientTimeout*time.Duration(1<<attempt), timeoutMax)
-		// Timeout for the entire request
-		client.HTTPClient.Timeout = clientTimeout
-		client.RequestLogHook = func(_ retryablehttp.Logger, req *http.Request, attempt int) {
-			if attempt > 0 {
-				// attempt==1 is the first retry, 2 the second, etc
-				Debug("Retrying download of %s try #%d", req.URL.String(), attempt)
-			}
-		}
-		return client, clientTimeout
+		// "context deadline exceeded" error during file copying cannot be retried with retryablehttp
+		// See https://github.com/hashicorp/go-retryablehttp/issues/167
+		// We use manual retry logic (for loop) around the entire Get+Copy operation instead
+		return NewRetryClient(retries, clientTimeout), clientTimeout
 	}
 
 	// Ensure partial files are removed on any error.
@@ -78,30 +125,7 @@ func DownloadFileExtended(destPath string, fileURL string, progressBar bool, sha
 		for attempt := 0; attempt <= retries; attempt++ {
 			client, currentTimeout := createClient(shaSumTimeout, attempt)
 			Debug("Attempting to download SHASUM URL=%s (attempt %d/%d) with timeout %v", shaSumURL, attempt+1, retries+1, currentTimeout)
-			req, reqErr := retryablehttp.NewRequest("GET", shaSumURL, nil)
-			if reqErr != nil {
-				err = fmt.Errorf("creating request for shaSum URL %s: %w", shaSumURL, reqErr)
-				return
-			}
-			gitHubHeaders := github.GetGitHubHeaders(shaSumURL)
-			for key, value := range gitHubHeaders {
-				req.Header.Set(key, value)
-			}
-			resp, getErr := client.Do(req)
-			if tokenErr := github.HasInvalidGitHubToken(resp); tokenErr != nil {
-				WarningOnce("Warning: %v, retrying without token", tokenErr)
-				for key := range gitHubHeaders {
-					req.Header.Del(key)
-				}
-				respNoAuth, err := client.Do(req)
-				if err == nil {
-					if resp != nil {
-						CheckClose(resp.Body)
-					}
-					resp = respNoAuth
-					getErr = err
-				}
-			}
+			resp, getErr := GetWithRetry(context.Background(), client, shaSumURL)
 			if getErr != nil {
 				err = fmt.Errorf("downloading shaSum URL %s: %w", shaSumURL, getErr)
 				return
@@ -138,31 +162,7 @@ func DownloadFileExtended(destPath string, fileURL string, progressBar bool, sha
 		client, currentTimeout := createClient(timeout, attempt)
 		// Download the main fileURL.
 		Debug("Downloading %s to '%s' (attempt %d/%d) with timeout %v", fileURL, destPath, attempt+1, retries+1, currentTimeout)
-		req, reqErr := retryablehttp.NewRequest("GET", fileURL, nil)
-		if reqErr != nil {
-			_ = outFile.Close()
-			err = fmt.Errorf("creating request for file URL %s: %w", fileURL, reqErr)
-			return
-		}
-		gitHubHeaders := github.GetGitHubHeaders(fileURL)
-		for key, value := range gitHubHeaders {
-			req.Header.Set(key, value)
-		}
-		resp, getErr := client.Do(req)
-		if tokenErr := github.HasInvalidGitHubToken(resp); tokenErr != nil {
-			WarningOnce("Warning: %v, retrying without token", tokenErr)
-			for key := range gitHubHeaders {
-				req.Header.Del(key)
-			}
-			respNoAuth, err := client.Do(req)
-			if err == nil {
-				if resp != nil {
-					CheckClose(resp.Body)
-				}
-				resp = respNoAuth
-				getErr = err
-			}
-		}
+		resp, getErr := GetWithRetry(context.Background(), client, fileURL)
 		if getErr != nil {
 			_ = outFile.Close()
 			err = fmt.Errorf("downloading file %s: %w", fileURL, getErr)
@@ -171,7 +171,7 @@ func DownloadFileExtended(destPath string, fileURL string, progressBar bool, sha
 		if resp.StatusCode != http.StatusOK {
 			CheckClose(resp.Body)
 			_ = outFile.Close()
-			err = fmt.Errorf("download link %s returned wrong status code: got %d want %d", fileURL, resp.StatusCode, http.StatusOK)
+			err = fmt.Errorf("unexpected HTTP status downloading %s: %s", fileURL, resp.Status)
 			return
 		}
 

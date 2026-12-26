@@ -159,7 +159,29 @@ func GetGitHubRelease(owner, repo, requestedVersion string) (tarballURL, downloa
 	return release.GetTarballURL(), release.GetTagName(), nil
 }
 
-// GetGitHubHeaders returns headers to be used in GitHub REST API requests if the URL is for GitHub.
+// TooManyRequestsDetail returns a suffix for the error message of a 429 response:
+// its Retry-After header, and for GitHub, whether the request used a token.
+func TooManyRequestsDetail(resp *http.Response) string {
+	var detail string
+	if retryAfter := resp.Header.Get("Retry-After"); retryAfter != "" {
+		detail = fmt.Sprintf(" (Retry-After: %s)", retryAfter)
+	}
+	if resp.Request == nil || !isGitHubURL(resp.Request.URL.String()) {
+		return detail
+	}
+	_, tokenVariable := GetGitHubToken()
+	switch {
+	case tokenVariable == "":
+		detail += ", set DDEV_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN to raise the rate limit"
+	case resp.Request.Header.Get("Authorization") == "":
+		detail += ", without a token because GitHub rejected " + tokenVariable
+	default:
+		detail += ", using " + tokenVariable
+	}
+	return detail
+}
+
+// GetGitHubHeaders returns headers to be used in GitHub requests if the URL is for GitHub.
 // See https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api
 func GetGitHubHeaders(requestURL string) map[string]string {
 	headers := map[string]string{}
@@ -174,7 +196,9 @@ func GetGitHubHeaders(requestURL string) map[string]string {
 	return headers
 }
 
-// isGitHubURL checks if the given URL is for GitHub or any subdomain of GitHub
+// isGitHubURL checks if the given URL is for GitHub, any subdomain of GitHub, or
+// raw.githubusercontent.com. Other githubusercontent.com hosts are left out,
+// because they serve signed URLs that need no token.
 func isGitHubURL(requestURL string) bool {
 	if requestURL == "" {
 		return false
@@ -184,7 +208,7 @@ func isGitHubURL(requestURL string) bool {
 		return false
 	}
 	host := strings.ToLower(u.Host)
-	return host == "github.com" || strings.HasSuffix(host, ".github.com")
+	return host == "github.com" || strings.HasSuffix(host, ".github.com") || host == "raw.githubusercontent.com"
 }
 
 // GetGitHubToken returns the GitHub token from the environment and the name of the variable it was found in.

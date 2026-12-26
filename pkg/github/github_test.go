@@ -1,6 +1,7 @@
 package github_test
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/ddev/ddev/pkg/github"
@@ -99,6 +100,9 @@ func TestGetGitHubHeaders(t *testing.T) {
 		headers = github.GetGitHubHeaders("https://api.github.com/repos/owner/repo")
 		require.Equal(t, "Bearer test_token", headers["Authorization"], "Should include auth header for https://api.github.com")
 		require.Equal(t, "2022-11-28", headers["X-Github-Api-Version"], "Should include API version header")
+
+		headers = github.GetGitHubHeaders("https://raw.githubusercontent.com/owner/repo/main/file")
+		require.Equal(t, "Bearer test_token", headers["Authorization"], "Should include auth header for https://raw.githubusercontent.com")
 	})
 
 	t.Run("NonGitHubURLs", func(t *testing.T) {
@@ -110,6 +114,8 @@ func TestGetGitHubHeaders(t *testing.T) {
 			"https://bitbucket.org/owner/repo",
 			"https://example.com/file.tar.gz",
 			"https://notgithub.com/owner/repo",
+			"https://release-assets.githubusercontent.com/file.tar.gz",
+			"https://raw.githubusercontent.com.example.com/file",
 		}
 
 		for _, testURL := range testURLs {
@@ -126,4 +132,27 @@ func TestGetGitHubHeaders(t *testing.T) {
 		headers := github.GetGitHubHeaders("https://github.com/owner/repo")
 		require.Empty(t, headers, "Should return empty headers when no token is set")
 	})
+}
+
+// TestTooManyRequestsDetail checks what the error of a 429 response says.
+func TestTooManyRequestsDetail(t *testing.T) {
+	newResponse := func(requestURL, authorization string) *http.Response {
+		req, err := http.NewRequest(http.MethodGet, requestURL, nil)
+		require.NoError(t, err)
+		if authorization != "" {
+			req.Header.Set("Authorization", authorization)
+		}
+		return &http.Response{Request: req, Header: http.Header{"Retry-After": {"0"}}}
+	}
+	rawURL := "https://raw.githubusercontent.com/owner/repo/main/file"
+	t.Setenv("DDEV_GITHUB_TOKEN", "")
+	t.Setenv("GH_TOKEN", "")
+	t.Setenv("GITHUB_TOKEN", "")
+
+	require.Equal(t, " (Retry-After: 0)", github.TooManyRequestsDetail(newResponse("https://example.com/file", "")))
+	require.Contains(t, github.TooManyRequestsDetail(newResponse(rawURL, "")), "set DDEV_GITHUB_TOKEN")
+
+	t.Setenv("GH_TOKEN", "test_token")
+	require.Equal(t, " (Retry-After: 0), using GH_TOKEN", github.TooManyRequestsDetail(newResponse(rawURL, "Bearer test_token")))
+	require.Contains(t, github.TooManyRequestsDetail(newResponse(rawURL, "")), "GitHub rejected GH_TOKEN")
 }
