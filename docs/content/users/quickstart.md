@@ -632,7 +632,8 @@ mkdir -p my-django-site && cd my-django-site
 ddev config --project-type=generic --webserver-type=generic \
     --webimage-extra-packages=python3-venv \
     --web-environment-add=DJANGO_SETTINGS_MODULE=mysite.settings \
-    --omit-containers=db
+    --omit-containers=db \
+    --disable-upload-dirs-warning
 ```
 
 Add a `requirements.txt` that installs Django, and the DDEV configuration:
