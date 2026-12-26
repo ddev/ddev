@@ -393,9 +393,6 @@ func (app *DdevApp) ReadConfig(includeOverrides bool) ([]string, error) {
 		fileContents[file] = source
 	}
 
-	// Sort WebExtraExposedPorts so the entry matching configured router ports comes first
-	SortWebExtraExposedPorts(app)
-
 	// Determine overrides and their contents in correct order
 	var overrides []settings.OverrideConfig
 	var overrideKeys []string
@@ -413,6 +410,9 @@ func (app *DdevApp) ReadConfig(includeOverrides bool) ([]string, error) {
 	if err != nil {
 		return []string{}, fmt.Errorf("failed to load project config: %v", err)
 	}
+
+	// Sort WebExtraExposedPorts so the entry matching configured router ports comes first
+	SortWebExtraExposedPorts(app)
 
 	app.ConfigPostLoadCleanup()
 
