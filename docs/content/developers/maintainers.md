@@ -201,6 +201,12 @@ This limits only the GitHub workflows whose filenames start with `test-`. Others
 * A pull request's title doesn't count, though it works for `[skip ci]`.
 * Builds started by hand, from the Buildkite UI or with `bk build create`, ignore the tag, so you can still run a skipped pipeline.
 * Any push to a pull request cancels the Buildkite builds still running for it, even a push with `[skip ci]` or `[only ...]`. Wait for a build you care about to finish before pushing again.
+* A name that no pipeline answers to fails the `Only Tag` check on the pull request: it reads the
+  title (which becomes the subject on `main` after a squash merge) and the head commit subject.
+  The names it accepts are the ones that read the tag - the GitHub workflows that call
+  `test-skip-check.yml`, and the Buildkite pipelines that source `.buildkite/lib-only.sh`. The
+  `perf-*` pipelines read neither, so naming one of them is reported instead of silently running
+  nothing.
 
 ### Skipping Specific Tests via `public-variables` Branch
 

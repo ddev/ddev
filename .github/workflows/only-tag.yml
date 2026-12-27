@@ -1,0 +1,36 @@
+name: Only Tag
+
+# `[only <name> ...]` in a commit subject makes every test pipeline it does not
+# name exit 0 without running anything, so a mistyped name runs no tests and CI
+# still shows green. This job fails when a name is one that no pipeline answers
+# to, in the pull request title (the subject after a squash merge, so a tag in
+# it would land on main) or in the head commit subject (what a branch build
+# reads).
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  check_only_tag:
+    name: Check [only ...] names
+    runs-on: ubuntu-26.04
+    steps:
+      # The head commit, not the merge commit: on pull_request the default
+      # checkout is `Merge <sha> into <sha>`, whose subject carries no tag.
+      # This is a commit SHA from the event, not a branch name a pusher can
+      # forge, so it cannot be used to check out a different ref.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Check names
+        env:
+          # Untrusted text, so it goes through the environment and is quoted
+          # in the step rather than interpolated into the shell source.
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: scripts/check-only-tag.sh "${PR_TITLE}" "$(git log -1 --pretty=%s)"
