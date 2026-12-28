@@ -203,4 +203,4 @@ EXPOSE 3306
 # The following line overrides any cmd entry
 CMD []
 HEALTHCHECK --interval=1s --retries=30 --timeout=120s CMD ["/healthcheck.sh"]
-# ddev-release-marker: v1.25.6
+# ddev-release-marker: v1.26.0-alpha1
