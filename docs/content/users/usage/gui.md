@@ -15,12 +15,18 @@ The app contains no DDEV code. It runs `ddev gui --desktop` from the `ddev` you 
 
     ```bash
     brew trust ddev/ddev
-    brew install ddev/ddev/ddev ddev/ddev/ddev-gui
+    brew install ddev/ddev/ddev
     ```
 
-    This installs the `ddev` formula and the app, `/Applications/DDEV.app`. `brew trust` lets Homebrew load their dependencies from the `ddev/ddev` tap. You can instead download `ddev-gui_macos-universal.v<version>.zip` from a [DDEV release](https://github.com/ddev/ddev/releases).
+    The app comes with `ddev`, and `ddev gui` opens it. `brew trust` lets Homebrew load `ddev`'s dependencies from the `ddev/ddev` tap. Homebrew doesn't list the app in Applications. To add it there, run:
 
-    The [install script](../install/ddev-installation.md#install-script) also installs `/Applications/DDEV.app`, unless the Homebrew cask manages it.
+    ```bash
+    ln -s "$(brew --prefix)/opt/ddev/bin/DDEV.app" /Applications/
+    ```
+
+    Use `ddev-edge` in place of `ddev` in that path if you installed `ddev-edge`. You can instead download `ddev-gui_macos-universal.v<version>.zip` from a [DDEV release](https://github.com/ddev/ddev/releases).
+
+    The [install script](../install/ddev-installation.md#install-script) also installs `/Applications/DDEV.app`.
 
 === "Windows"
 

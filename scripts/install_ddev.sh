@@ -184,20 +184,17 @@ done
 # The experimental GUI app. `ddev gui` looks for DDEV.app in /Applications,
 # and for ddev-gui next to ddev.
 if [ -n "${GUI_ZIP}" ]; then
-  if command -v brew >/dev/null && brew list --cask ddev-gui >/dev/null 2>&1; then
-    printf "${YELLOW}DDEV.app is installed by the Homebrew cask ddev-gui, so it was not replaced. Use 'brew trust ddev/ddev && brew upgrade --cask ddev-gui' to update it.${RESET}\n"
-  else
-    APPS_SUDO=""
-    if [ ! -w /Applications ]; then
-      APPS_SUDO=sudo
-      printf "${YELLOW}Running \"sudo ditto\" to install DDEV.app in /Applications. Please enter your password if prompted.${RESET}\n"
-    fi
-    ${APPS_SUDO} rm -rf /Applications/DDEV.app
-    # ditto keeps the app's code signature, which unzip can break.
-    ${APPS_SUDO} ditto -x -k "${GUI_ZIP}" /Applications
-    printf "${GREEN}Installed the experimental DDEV GUI app in /Applications/DDEV.app. Run \"ddev gui\" to open it.${RESET}\n"
+  APPS_SUDO=""
+  if [ ! -w /Applications ]; then
+    APPS_SUDO=sudo
+    printf "${YELLOW}Running \"sudo ditto\" to install DDEV.app in /Applications. Please enter your password if prompted.${RESET}\n"
   fi
-  rm -f "${GUI_ZIP}"
+  ${APPS_SUDO} rm -rf /Applications/DDEV.app
+  # ditto keeps the app's code signature, which unzip can break.
+  ${APPS_SUDO} ditto -x -k "${GUI_ZIP}" /Applications
+  printf "${GREEN}Installed the experimental DDEV GUI app in /Applications/DDEV.app. Run \"ddev gui\" to open it.${RESET}\n"
+  # The macOS tarball holds the same app as DDEV.app.zip, for Homebrew.
+  rm -f "${GUI_ZIP}" DDEV.app.zip
 elif [[ "$WSL2" == "false" ]] && [ -f /usr/local/bin/ddev-gui ] && [ -f com.ddev.gui.desktop ]; then
   # The menu entry and icon go in /usr/local/share, next to the binary, so
   # every user who can run the app also sees it in the app menu.

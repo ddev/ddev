@@ -83,7 +83,7 @@ Windows app cross-builds anywhere.
 
 | OS | How | Where |
 | --- | --- | --- |
-| macOS | `brew trust ddev/ddev && brew install ddev/ddev/ddev ddev/ddev/ddev-gui`. Or download `ddev-gui_macos-universal.v<version>.zip` from a release. | `/Applications/DDEV.app`, one universal app for Apple silicon and Intel |
+| macOS | `brew trust ddev/ddev && brew install ddev/ddev/ddev`, which includes the app. Or download `ddev-gui_macos-universal.v<version>.zip` from a release. | Next to `ddev` with Homebrew, `/Applications/DDEV.app` with the install script. One universal app for Apple silicon and Intel |
 | Windows | The DDEV installer, for every install type. Start it from the Start Menu: DDEV, then DDEV GUI (experimental). | `%LOCALAPPDATA%\Programs\DDEV\ddev-gui.exe` |
 | Linux | `sudo apt install ddev-gui` or `sudo dnf install ddev-gui` from DDEV's package repository, which depends on `ddev`. On Arch Linux, `yay -S ddev-gui-bin` from AUR, which depends on `ddev-bin` or `ddev-edge-bin`. The Linux release archives also hold `ddev-gui`. | `/usr/bin/ddev-gui`, with a launcher entry |
 
@@ -235,7 +235,7 @@ automated test.
 | --- | --- | --- | --- |
 | `pr-build.yml` | `DDEV.app.zip`, unsigned, added to the `ddev-macos-arm64` and `ddev-macos-amd64` artifacts | `ddev-gui` added to the `ddev-linux-*` artifacts | `ddev-gui.exe` in the `ddev-windows-*` artifacts and the installers |
 | `main-build.yml` | Signed with DDEV's Developer ID, notarized, and stapled, by `make -C gui app sign notarize` | Built on native amd64 and arm64 runners | Signed by `signtool` with the other Windows binaries, before NSIS packs it |
-| Release, by goreleaser | `ddev-gui_macos-universal.v<version>.zip` on the release, and the `ddev-gui` cask in `ddev/homebrew-ddev`, from `packaging/ddev-gui.rb.tmpl` by `.ci-scripts/update-gui-cask.sh` | In the Linux archives, and the `ddev-gui` deb and rpm | In the Windows zips and the installers |
+| Release, by goreleaser | `ddev-gui_macos-universal.v<version>.zip` on the release, and `DDEV.app.zip` in the macOS archives, which the `ddev` and `ddev-edge` formulas unpack next to `ddev` | In the Linux archives, and the `ddev-gui` deb and rpm | In the Windows zips and the installers |
 
 The PR jobs run the Go tests and the self-test on each OS. They may fail
 without failing the workflow, so the download comment still appears. In
