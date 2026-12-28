@@ -47,7 +47,7 @@ func findDdev() (string, error) {
 		return b, nil
 	}
 	if b := siblingDdev(); b != "" {
-		return b, nil
+		return installedLink(b), nil
 	}
 	name := ddevName()
 	if b, err := exec.LookPath(name); err == nil {
@@ -59,6 +59,29 @@ func findDdev() (string, error) {
 		}
 	}
 	return "", errors.New("ddev was not found next to this app or on PATH (" + strings.ReplaceAll(os.Getenv("PATH"), string(os.PathListSeparator), ", ") + "). Install DDEV, or set DDEV_BINARY.")
+}
+
+// installedLink returns the link to b on PATH or where installers put ddev,
+// or b when there is none. Homebrew's link outlives an upgrade, which
+// deletes the versioned directory that b is in.
+func installedLink(b string) string {
+	fi, err := os.Stat(b)
+	if err != nil {
+		return b
+	}
+	var links []string
+	if p, err := exec.LookPath(ddevName()); err == nil {
+		links = append(links, p)
+	}
+	for _, dir := range wellKnownDirs() {
+		links = append(links, filepath.Join(dir, ddevName()))
+	}
+	for _, l := range links {
+		if lfi, err := os.Stat(l); err == nil && os.SameFile(fi, lfi) {
+			return l
+		}
+	}
+	return b
 }
 
 // siblingDdev returns the ddev next to this app's executable, or next to

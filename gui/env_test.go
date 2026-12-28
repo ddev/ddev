@@ -58,6 +58,34 @@ func TestDdevBeside(t *testing.T) {
 	require.Equal(t, inside, ddevBeside(macos))
 }
 
+func TestInstalledLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Homebrew's links are only on macOS and Linux")
+	}
+	orig := wellKnownDirs
+	t.Cleanup(func() { wellKnownDirs = orig })
+	bin := t.TempDir()
+	wellKnownDirs = func() []string { return []string{bin} }
+	t.Setenv("PATH", t.TempDir())
+
+	keg := filepath.Join(t.TempDir(), "ddev")
+	require.NoError(t, os.WriteFile(keg, []byte("#!/bin/sh\n"), 0o755))
+	require.Equal(t, keg, installedLink(keg), "no link")
+
+	link := filepath.Join(bin, "ddev")
+	require.NoError(t, os.Symlink(keg, link))
+	require.Equal(t, link, installedLink(keg), "a link outside PATH")
+
+	onPath := t.TempDir()
+	t.Setenv("PATH", onPath)
+	require.NoError(t, os.Symlink(keg, filepath.Join(onPath, "ddev")))
+	require.Equal(t, filepath.Join(onPath, "ddev"), installedLink(keg), "a link on PATH")
+
+	other := filepath.Join(t.TempDir(), "ddev")
+	require.NoError(t, os.WriteFile(other, []byte("#!/bin/sh\n"), 0o755))
+	require.Equal(t, other, installedLink(other), "links to another ddev")
+}
+
 func TestBundleOf(t *testing.T) {
 	app := filepath.Join("Applications", "DDEV.app")
 	require.Equal(t, app, bundleOf(filepath.Join(app, "Contents", "MacOS", "ddev-gui")))

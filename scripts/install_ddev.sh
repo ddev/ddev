@@ -138,19 +138,11 @@ fi
 curl -fsSL "$RELEASE_BASE_URL/$TARBALL" -o "${TMPDIR}/${TARBALL}" || (printf "${RED}Failed downloading $RELEASE_BASE_URL/$TARBALL${RESET}\n" && exit 108)
 curl -fsSL "$RELEASE_BASE_URL/$SHAFILE" -o "${TMPDIR}/${SHAFILE}" || (printf "${RED}Failed downloading $RELEASE_BASE_URL/$SHAFILE${RESET}\n" && exit 109)
 
-# On macOS the GUI app, DDEV.app, is a separate zip. Releases before the GUI
-# have none, and checksums.txt lists it only when the release has it.
-GUI_ZIP=""
-if [[ "$OS" == "Darwin" ]] && grep -q " ddev-gui_macos-universal.${VERSION}.zip\$" "${TMPDIR}/${SHAFILE}"; then
-  GUI_ZIP="ddev-gui_macos-universal.${VERSION}.zip"
-  curl -fsSL "$RELEASE_BASE_URL/$GUI_ZIP" -o "${TMPDIR}/${GUI_ZIP}" || (printf "${RED}Failed downloading $RELEASE_BASE_URL/$GUI_ZIP${RESET}\n" && exit 110)
-fi
-
 cd $TMPDIR
-rm -f ddev-gui com.ddev.gui.desktop com.ddev.gui.svg
+rm -f ddev-gui com.ddev.gui.desktop com.ddev.gui.svg DDEV.app.zip
 $SHACMD -c "$SHAFILE"
 tar -xzf $TARBALL
-# Older releases, like v1.25.6, have no ddev-gui in the tarball.
+# Older releases, like v1.25.6, have no ddev-gui or DDEV.app.zip in the tarball.
 if [[ "$WSL2" == "false" ]] && [ -f ddev-gui ]; then
   ARTIFACTS="${ARTIFACTS} ddev-gui"
 fi
@@ -183,7 +175,7 @@ done
 
 # The experimental GUI app. `ddev gui` looks for DDEV.app in /Applications,
 # and for ddev-gui next to ddev.
-if [ -n "${GUI_ZIP}" ]; then
+if [[ "$OS" == "Darwin" ]] && [ -f DDEV.app.zip ]; then
   APPS_SUDO=""
   if [ ! -w /Applications ]; then
     APPS_SUDO=sudo
@@ -191,10 +183,9 @@ if [ -n "${GUI_ZIP}" ]; then
   fi
   ${APPS_SUDO} rm -rf /Applications/DDEV.app
   # ditto keeps the app's code signature, which unzip can break.
-  ${APPS_SUDO} ditto -x -k "${GUI_ZIP}" /Applications
+  ${APPS_SUDO} ditto -x -k DDEV.app.zip /Applications
   printf "${GREEN}Installed the experimental DDEV GUI app in /Applications/DDEV.app. Run \"ddev gui\" to open it.${RESET}\n"
-  # The macOS tarball holds the same app as DDEV.app.zip, for Homebrew.
-  rm -f "${GUI_ZIP}" DDEV.app.zip
+  rm -f DDEV.app.zip
 elif [[ "$WSL2" == "false" ]] && [ -f /usr/local/bin/ddev-gui ] && [ -f com.ddev.gui.desktop ]; then
   # The menu entry and icon go in /usr/local/share, next to the binary, so
   # every user who can run the app also sees it in the app menu.

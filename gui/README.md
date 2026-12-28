@@ -43,7 +43,9 @@ The app runs, in this order:
    choices put it. The installer's Start Menu shortcut passes
    `--wsl-distro <distro>` for the distro it installed DDEV in.
 3. The `ddev` next to the app's executable, or next to `DDEV.app` on macOS.
-   Packages install the app next to `ddev`.
+   Packages install the app next to `ddev`. The app runs it through its link
+   on the `PATH` when there is one, since Homebrew deletes the versioned
+   directory on an upgrade.
 4. The first `ddev` on the `PATH` of your login shell. An app started from
    the Finder or a launcher gets a minimal `PATH`, so the app reads `PATH`
    from the login shell.
