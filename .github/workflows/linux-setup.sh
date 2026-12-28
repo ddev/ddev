@@ -7,6 +7,7 @@ set -o errexit
 set -x
 
 DDEV_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "${DDEV_REPO_ROOT}/.github/workflows/setup-retry.sh"
 
 # We install nothing from the runner image's Microsoft repo, and an outage
 # there fails `apt-get update`.
@@ -16,7 +17,8 @@ sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
 # the latest docker-ce the way we tell users to, so CI sees new Docker
 # releases (and their breakage) as soon as users do.
 sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+curl_retry https://download.docker.com/linux/ubuntu/gpg -o /tmp/docker.asc
+sudo cp /tmp/docker.asc /etc/apt/keyrings/docker.asc
 sudo chmod a+r /etc/apt/keyrings/docker.asc
 sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOF
 Types: deb
@@ -27,9 +29,8 @@ Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/docker.asc
 EOF
 
-sudo apt-get update -qq >/dev/null
-sudo apt-get install -y -qq build-essential expect libnss3-tools libcurl4-gnutls-dev postgresql-client >/dev/null
-sudo apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
+apt_retry install build-essential expect libnss3-tools libcurl4-gnutls-dev postgresql-client \
+  docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 # The upgrade restarts dockerd
 timeout 120 bash -c 'until docker info >/dev/null 2>&1; do sleep 2; done'
 
@@ -52,21 +53,19 @@ if [[ "${DDEV_TEST_NO_BIND_MOUNTS:-}" == "true" ]]; then
   fi
 fi
 
-curl -sSL https://ngrok-agent.s3.amazonaws.com/ngrok.asc \
+curl_retry https://ngrok-agent.s3.amazonaws.com/ngrok.asc \
   | sudo tee /etc/apt/trusted.gpg.d/ngrok.asc >/dev/null \
   && echo "deb https://ngrok-agent.s3.amazonaws.com bookworm main" \
   | sudo tee /etc/apt/sources.list.d/ngrok.list \
-  && sudo apt-get update -qq >/dev/null \
-  && sudo apt-get install -y -qq ngrok
+  && apt_retry install ngrok
 
 # Install cloudflared
 sudo mkdir -p --mode=0755 /usr/share/keyrings
-curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg \
+curl_retry https://pkg.cloudflare.com/cloudflare-main.gpg \
   | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null \
   && echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' \
   | sudo tee /etc/apt/sources.list.d/cloudflared.list \
-  && sudo apt-get update -qq >/dev/null \
-  && sudo apt-get install -y -qq cloudflared
+  && apt_retry install cloudflared
 
 if [[ "${DDEV_TEST_PODMAN_ROOTLESS:-}" == "true" || "${DDEV_TEST_DOCKER_ROOTLESS:-}" == "true" ]]; then
   # The runner image preinstalls mysql-server, whose usr.sbin.mysqld AppArmor
@@ -143,7 +142,7 @@ Environment="DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=false"
 EOF
   # Install rootless docker
   # Download the rootless installer script
-  curl -fsSL https://get.docker.com/rootless -o /tmp/docker-rootless-install.sh
+  curl_retry https://get.docker.com/rootless -o /tmp/docker-rootless-install.sh
 
   # Get Docker rootful version from docker --version (format: "Docker version 29.1.3, build f52814d454")
   DOCKER_VERSION=$(docker --version | sed -E 's/Docker version ([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
