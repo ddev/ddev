@@ -117,7 +117,7 @@
   },
   "properties": {
     "additional_fqdns": {
-      "description": "List of FQDNs for the project.",
+      "description": "List of FQDNs for the project. ${DDEV_SITENAME}, ${DDEV_PROJECT} and ${DDEV_TLD} are replaced by the project's values.",
       "type": "array",
       "items": {
         "type": "string"
@@ -125,7 +125,7 @@
       "uniqueItems": true
     },
     "additional_hostnames": {
-      "description": "List of hostnames for the project.",
+      "description": "List of hostnames for the project. ${DDEV_SITENAME}, ${DDEV_PROJECT} and ${DDEV_TLD} are replaced by the project's values.",
       "type": "array",
       "items": {
         "type": "string"
@@ -749,6 +749,20 @@
           },
           "https_port": {
             "type": "integer"
+          },
+          "additional_hostnames": {
+            "description": "Hostnames that serve this container port on the project's normal router ports. Can use ${DDEV_SITENAME}, ${DDEV_PROJECT} and ${DDEV_TLD}.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "additional_fqdns": {
+            "description": "Fully-qualified domain names that serve this container port on the project's normal router ports. Can use ${DDEV_SITENAME}, ${DDEV_PROJECT} and ${DDEV_TLD}.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }

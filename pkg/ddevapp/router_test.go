@@ -965,6 +965,52 @@ func TestSortWebExtraExposedPorts(t *testing.T) {
 	}
 }
 
+// TestSortWebExtraExposedPortsOnLoad verifies that loading a project config
+// puts the entry matching the router ports first, from any config file.
+func TestSortWebExtraExposedPortsOnLoad(t *testing.T) {
+	origHTTPPort := globalconfig.DdevGlobalConfig.RouterHTTPPort
+	origHTTPSPort := globalconfig.DdevGlobalConfig.RouterHTTPSPort
+	t.Cleanup(func() {
+		globalconfig.DdevGlobalConfig.RouterHTTPPort = origHTTPPort
+		globalconfig.DdevGlobalConfig.RouterHTTPSPort = origHTTPSPort
+	})
+	globalconfig.DdevGlobalConfig.RouterHTTPPort = "80"
+	globalconfig.DdevGlobalConfig.RouterHTTPSPort = "443"
+
+	const (
+		header = "type: generic\nwebserver_type: generic\n"
+		key    = "web_extra_exposed_ports:\n"
+		vite   = "  - {name: vite, container_port: 5173, http_port: 5172, https_port: 5173}\n"
+		node   = "  - {name: node, container_port: 3000, http_port: 80, https_port: 443}\n"
+	)
+
+	for name, files := range map[string]map[string]string{
+		"same file": {"config.yaml": header + key + vite + node},
+		"override":  {"config.yaml": header + key + vite, "config.node.yaml": key + node},
+	} {
+		t.Run(name, func(t *testing.T) {
+			projDir := testcommon.CreateTmpDir("TestSortWebExtraExposedPortsOnLoad")
+			t.Cleanup(func() {
+				_ = os.RemoveAll(projDir)
+			})
+			ddevDir := filepath.Join(projDir, ".ddev")
+			require.NoError(t, os.MkdirAll(ddevDir, 0755))
+			for file, content := range files {
+				require.NoError(t, os.WriteFile(filepath.Join(ddevDir, file), []byte(content), 0644))
+			}
+
+			app, err := ddevapp.NewApp(projDir, true)
+			require.NoError(t, err)
+			require.Len(t, app.WebExtraExposedPorts, 2)
+			require.Equal(t, "node", app.WebExtraExposedPorts[0].Name)
+
+			ddevapp.AssignRouterPortsToGenericWebserverPorts(app)
+			require.Equal(t, "80", app.RouterHTTPPort)
+			require.Equal(t, "443", app.RouterHTTPSPort)
+		})
+	}
+}
+
 // TestPortsMatch tests the PortsMatch function
 func TestPortsMatch(t *testing.T) {
 	tests := []struct {

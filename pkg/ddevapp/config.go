@@ -393,9 +393,6 @@ func (app *DdevApp) ReadConfig(includeOverrides bool) ([]string, error) {
 		fileContents[file] = source
 	}
 
-	// Sort WebExtraExposedPorts so the entry matching configured router ports comes first
-	SortWebExtraExposedPorts(app)
-
 	// Determine overrides and their contents in correct order
 	var overrides []settings.OverrideConfig
 	var overrideKeys []string
@@ -413,6 +410,9 @@ func (app *DdevApp) ReadConfig(includeOverrides bool) ([]string, error) {
 	if err != nil {
 		return []string{}, fmt.Errorf("failed to load project config: %v", err)
 	}
+
+	// Sort WebExtraExposedPorts so the entry matching configured router ports comes first
+	SortWebExtraExposedPorts(app)
 
 	app.ConfigPostLoadCleanup()
 
@@ -517,7 +517,10 @@ func (app *DdevApp) ValidateConfig() error {
 	}
 
 	// Validate hostnames
-	for _, hn := range app.GetHostnames() {
+	for _, hn := range app.routedHostnames() {
+		if strings.Contains(hn, "$") {
+			return fmt.Errorf("the %s project has an unsupported variable in hostname '%s', use only ${DDEV_SITENAME}, ${DDEV_PROJECT} or ${DDEV_TLD}", app.Name, hn).(invalidHostname)
+		}
 		// If they have provided "*.<hostname>" then ignore the *. part.
 		hn = strings.TrimPrefix(hn, "*.")
 		if hn == nodeps.DdevDefaultTLD {
@@ -582,26 +585,48 @@ func (app *DdevApp) ValidateConfig() error {
 	usedNames := make(map[string]bool)
 	usedWebContainerPorts := make(map[int]bool)
 	usedHTTPAndHTTPSPorts := make(map[int]bool)
+	usedHostnames := make(map[string]bool)
+	for _, hn := range app.GetHostnames() {
+		usedHostnames[hn] = true
+	}
 	for _, extraPort := range app.WebExtraExposedPorts {
 		if usedNames[extraPort.Name] {
 			return fmt.Errorf("the %s project has a duplicate 'name: %s' in web_extra_exposed_ports", app.Name, extraPort.Name)
 		}
 		usedNames[extraPort.Name] = true
 
-		if extraPort.HTTPPort == extraPort.HTTPSPort {
-			return fmt.Errorf("the %s project has the same 'http_port: %d' and 'https_port: %d' for 'name: %s' in web_extra_exposed_ports", app.Name, extraPort.HTTPPort, extraPort.HTTPSPort, extraPort.Name)
-		}
-
-		for name, port := range map[string]int{"container_port": extraPort.WebContainerPort, "http_port": extraPort.HTTPPort, "https_port": extraPort.HTTPSPort} {
-			if err := dockerutil.ValidatePort(port); err != nil {
-				return fmt.Errorf("the %s project has an invalid '%s: %d' for 'name: %s' in web_extra_exposed_ports", app.Name, name, port, extraPort.Name)
-			}
+		if err := dockerutil.ValidatePort(extraPort.WebContainerPort); err != nil {
+			return fmt.Errorf("the %s project has an invalid 'container_port: %d' for 'name: %s' in web_extra_exposed_ports", app.Name, extraPort.WebContainerPort, extraPort.Name)
 		}
 
 		if usedWebContainerPorts[extraPort.WebContainerPort] {
 			return fmt.Errorf("the %s project has a duplicate 'container_port: %d' for 'name: %s' in web_extra_exposed_ports", app.Name, extraPort.WebContainerPort, extraPort.Name)
 		}
 		usedWebContainerPorts[extraPort.WebContainerPort] = true
+
+		for _, hn := range app.exposedPortHostnames(extraPort) {
+			if usedHostnames[hn] {
+				return fmt.Errorf("the %s project has a duplicate hostname '%s' for 'name: %s' in web_extra_exposed_ports", app.Name, hn, extraPort.Name)
+			}
+			usedHostnames[hn] = true
+		}
+
+		if !extraPort.HasRouterPorts() {
+			if len(extraPort.AdditionalHostnames)+len(extraPort.AdditionalFQDNs) == 0 {
+				return fmt.Errorf("the %s project needs 'http_port' and 'https_port', or 'additional_hostnames' or 'additional_fqdns', for 'name: %s' in web_extra_exposed_ports", app.Name, extraPort.Name)
+			}
+			continue
+		}
+
+		if extraPort.HTTPPort == extraPort.HTTPSPort {
+			return fmt.Errorf("the %s project has the same 'http_port: %d' and 'https_port: %d' for 'name: %s' in web_extra_exposed_ports", app.Name, extraPort.HTTPPort, extraPort.HTTPSPort, extraPort.Name)
+		}
+
+		for name, port := range map[string]int{"http_port": extraPort.HTTPPort, "https_port": extraPort.HTTPSPort} {
+			if err := dockerutil.ValidatePort(port); err != nil {
+				return fmt.Errorf("the %s project has an invalid '%s: %d' for 'name: %s' in web_extra_exposed_ports", app.Name, name, port, extraPort.Name)
+			}
+		}
 
 		if usedHTTPAndHTTPSPorts[extraPort.HTTPPort] {
 			return fmt.Errorf("the %s project has a duplicate 'http_port: %d' for 'name: %s' in web_extra_exposed_ports", app.Name, extraPort.HTTPPort, extraPort.Name)
@@ -699,6 +724,54 @@ func (app *DdevApp) GetHostname() string {
 	return strings.ToLower(app.Name) + "." + app.ProjectTLD
 }
 
+// hostnameVariableRegex matches a variable, like "${NAME}" or "$NAME"
+var hostnameVariableRegex = regexp.MustCompile(`\$(\w+|\{\w+\})`)
+
+// expandHostname replaces the variables allowed in additional_hostnames and
+// additional_fqdns. Any other "$" stays, and ValidateConfig rejects it.
+func (app *DdevApp) expandHostname(name string) string {
+	return hostnameVariableRegex.ReplaceAllStringFunc(name, func(v string) string {
+		switch v {
+		case "${DDEV_SITENAME}", "$DDEV_SITENAME", "${DDEV_PROJECT}", "$DDEV_PROJECT":
+			return app.Name
+		case "${DDEV_TLD}", "$DDEV_TLD":
+			return app.ProjectTLD
+		}
+		return v
+	})
+}
+
+// fullHostnames returns the full names of additional_hostnames and
+// additional_fqdns values.
+func (app *DdevApp) fullHostnames(hostnames []string, fqdns []string) []string {
+	names := make([]string, 0, len(hostnames)+len(fqdns))
+	for _, name := range hostnames {
+		names = append(names, strings.ToLower(app.expandHostname(name))+"."+app.ProjectTLD)
+	}
+	for _, name := range fqdns {
+		names = append(names, strings.ToLower(app.expandHostname(name)))
+	}
+	return names
+}
+
+// exposedPortHostnames returns the hostnames of a web_extra_exposed_ports entry.
+func (app *DdevApp) exposedPortHostnames(p WebExposedPort) []string {
+	if IsRouterDisabled(app) {
+		return nil
+	}
+	names := app.fullHostnames(p.AdditionalHostnames, p.AdditionalFQDNs)
+	return util.SliceToUniqueSlice(&names)
+}
+
+// routedHostnames returns GetHostnames plus the hostnames of web_extra_exposed_ports.
+func (app *DdevApp) routedHostnames() []string {
+	names := app.GetHostnames()
+	for _, p := range app.WebExtraExposedPorts {
+		names = append(names, app.exposedPortHostnames(p)...)
+	}
+	return names
+}
+
 // GetHostnames returns a slice of all the configured hostnames.
 func (app *DdevApp) GetHostnames() []string {
 	// Use a map to make sure that we have unique hostnames
@@ -707,13 +780,7 @@ func (app *DdevApp) GetHostnames() []string {
 	nameListArray := []string{}
 
 	if !IsRouterDisabled(app) {
-		for _, name := range app.AdditionalHostnames {
-			name = strings.ToLower(name)
-			nameListMap[name+"."+app.ProjectTLD] = 1
-		}
-
-		for _, name := range app.AdditionalFQDNs {
-			name = strings.ToLower(name)
+		for _, name := range app.fullHostnames(app.AdditionalHostnames, app.AdditionalFQDNs) {
 			nameListMap[name] = 1
 		}
 
@@ -1029,15 +1096,18 @@ func (app *DdevApp) RenderComposeYAML() (string, error) {
 	webimageExtraHTTPSPorts := []string{}
 	webExtraContainerPorts := []int{}
 	for _, a := range app.WebExtraExposedPorts {
-		webimageExtraHTTPPorts = append(webimageExtraHTTPPorts, fmt.Sprintf("%d:%d", a.HTTPPort, a.WebContainerPort))
-		webimageExtraHTTPSPorts = append(webimageExtraHTTPSPorts, fmt.Sprintf("%d:%d", a.HTTPSPort, a.WebContainerPort))
+		if a.HasRouterPorts() {
+			webimageExtraHTTPPorts = append(webimageExtraHTTPPorts, fmt.Sprintf("%d:%d", a.HTTPPort, a.WebContainerPort))
+			webimageExtraHTTPSPorts = append(webimageExtraHTTPSPorts, fmt.Sprintf("%d:%d", a.HTTPSPort, a.WebContainerPort))
+		}
 		webExtraContainerPorts = append(webExtraContainerPorts, a.WebContainerPort)
 	}
 	templateVars.WebExtraContainerPorts = webExtraContainerPorts
-	if len(webExtraContainerPorts) != 0 {
+	if len(webimageExtraHTTPPorts) != 0 {
 		templateVars.WebExtraHTTPPorts = "," + strings.Join(webimageExtraHTTPPorts, ",")
 		templateVars.WebExtraHTTPSPorts = "," + strings.Join(webimageExtraHTTPSPorts, ",")
-
+	}
+	if len(webExtraContainerPorts) != 0 {
 		templateVars.WebExtraExposedPorts = "expose:\n    - "
 		// Odd way to join ints into a string from https://stackoverflow.com/a/37533144/215713
 		templateVars.WebExtraExposedPorts = templateVars.WebExtraExposedPorts + strings.Trim(strings.Join(strings.Fields(fmt.Sprint(webExtraContainerPorts)), "\n    - "), "[]")

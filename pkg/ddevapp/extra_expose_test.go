@@ -48,13 +48,20 @@ func TestExtraPortExpose(t *testing.T) {
 	err = os.WriteFile(filepath.Join(app.AppRoot, "sub", "testfile.html"), []byte(`this is test2 in root/sub`), 0755)
 	require.NoError(t, err)
 
+	err = os.MkdirAll(filepath.Join(app.AppRoot, "sub", "third"), 0777)
+	require.NoError(t, err)
+	err = os.WriteFile(filepath.Join(app.AppRoot, "sub", "third", "testfile.html"), []byte(`this is test3 in root/sub/third`), 0755)
+	require.NoError(t, err)
+
 	app.WebExtraExposedPorts = []ddevapp.WebExposedPort{
 		{Name: "first", WebContainerPort: 3000, HTTPPort: 2999, HTTPSPort: 3000},
-		{Name: "second", WebContainerPort: 4000, HTTPPort: 3999, HTTPSPort: 4000},
+		{Name: "second", WebContainerPort: 4000, HTTPPort: 3999, HTTPSPort: 4000, AdditionalHostnames: []string{"second.${DDEV_SITENAME}"}},
+		{Name: "third", WebContainerPort: 5000, AdditionalHostnames: []string{"third.${DDEV_SITENAME}"}},
 	}
 	app.WebExtraDaemons = []ddevapp.WebExtraDaemon{
 		{Name: "FirstDaemon", Command: "php -S 0.0.0.0:3000", Directory: "/var/www/html"},
 		{Name: "SecondDaemon", Command: "php -S 0.0.0.0:4000", Directory: "/var/www/html/sub"},
+		{Name: "ThirdDaemon", Command: "php -S 0.0.0.0:5000", Directory: "/var/www/html/sub/third"},
 	}
 	// The daemons must not depend on whether an AI agent ran `ddev start`.
 	t.Setenv("AI_AGENT", "test-agent")
@@ -83,5 +90,16 @@ func TestExtraPortExpose(t *testing.T) {
 		url := fmt.Sprintf("%s:%s/testfile.html", baseURL, p)
 		testcommon.RequireLocalHTTPContent(t, url, fmt.Sprintf("this is test%d", i+1),
 			testcommon.WithMessagef("exposed port %s should serve testfile.html", p))
+	}
+
+	var urls []string
+	for _, u := range app.GetWebExtraExposedURLs() {
+		urls = append(urls, u.URL)
+	}
+	for hostname, expected := range map[string]string{"second": "this is test2", "third": "this is test3"} {
+		url := strings.Replace(app.GetPrimaryURL(), "://", "://"+hostname+".", 1)
+		require.Contains(t, urls, url)
+		testcommon.RequireLocalHTTPContent(t, url+"/testfile.html", expected,
+			testcommon.WithMessagef("hostname %s should serve testfile.html", hostname))
 	}
 }
