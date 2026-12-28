@@ -32,11 +32,11 @@ func Quote(value string) string {
 
 // assignment is where one NAME=value sits in the text.
 type assignment struct {
-	name       string
-	export     bool
-	commented  bool
-	lineStart  int
-	valueStart int
+	name      string
+	export    bool
+	commented bool
+	lineStart int
+	nameEnd   int
 	// valueEnd excludes a trailing comment and the line ending
 	valueEnd int
 }
@@ -44,8 +44,9 @@ type assignment struct {
 // Update returns text with each name in values set to its quoted value.
 //
 // An existing assignment keeps its place, `export` prefix and trailing
-// comment. Without one, the first commented-out assignment is uncommented,
-// and otherwise the variable is appended, sorted by name.
+// comment, but not spaces around =, which Symfony and bash can't read.
+// Without one, the first commented-out assignment is uncommented, and
+// otherwise the variable is appended, sorted by name.
 func Update(text string, values map[string]string) string {
 	type edit struct {
 		start, end  int
@@ -64,7 +65,7 @@ func Update(text string, values map[string]string) string {
 		found := false
 		for _, a := range assignments {
 			if a.name == name && !a.commented {
-				edits = append(edits, edit{a.valueStart, a.valueEnd, quoted})
+				edits = append(edits, edit{a.nameEnd, a.valueEnd, "=" + quoted})
 				found = true
 			}
 		}
@@ -113,8 +114,8 @@ func findAssignments(text string) []assignment {
 		end := lineEnd(text, pos)
 		line := strings.TrimSuffix(text[pos:end], "\r")
 		if m := assignmentRegex.FindStringSubmatchIndex(line); m != nil {
-			a := assignment{name: line[m[4]:m[5]], export: m[2] >= 0, lineStart: pos, valueStart: pos + m[1]}
-			a.valueEnd = valueEnd(text, a.valueStart)
+			a := assignment{name: line[m[4]:m[5]], export: m[2] >= 0, lineStart: pos, nameEnd: pos + m[5]}
+			a.valueEnd = valueEnd(text, pos+m[1])
 			end = lineEnd(text, a.valueEnd)
 			found = append(found, a)
 		} else if m := commentedRegex.FindStringSubmatchIndex(line); m != nil {
@@ -138,11 +139,12 @@ func valueEnd(text string, start int) int {
 			from = closing + 1
 		}
 	}
-	value := text[start:lineEnd(text, from)]
-	if i := strings.Index(value[from-start:], " #"); i >= 0 {
-		value = value[:from-start+i]
+	end := lineEnd(text, from)
+	// The space can be right before start, as in NAME= # comment
+	if i := strings.Index(text[from-1:end], " #"); i >= 0 {
+		end = from - 1 + i
 	}
-	return start + len(strings.TrimRight(value, " \t\r"))
+	return len(strings.TrimRight(text[:end], " \t\r"))
 }
 
 // closingQuote returns the index of the quote closing the one at start, or -1.
