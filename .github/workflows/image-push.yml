@@ -11,9 +11,8 @@ defaults:
 # metadata) and pushes it, after re-validating the tag and checking that
 # nothing is already published under it.
 #
-# By the time an artifact exists to push, image-build-push.yml's `approve`
-# job has already required maintainer sign-off (or PR-author authorization)
-# before its `build` job ran.
+# The approval is asked for by image-build-push.yml's `approve` job, but a fork
+# runs its own copy of that file, so check-artifacts confirms it here.
 on:
   workflow_run:
     workflows: ["Image build"]
@@ -36,6 +35,7 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       actions: read
+      contents: read
     outputs:
       has_artifacts: ${{ steps.check.outputs.has_artifacts }}
       images: ${{ steps.check.outputs.images }}
@@ -57,6 +57,20 @@ jobs:
             console.log(`Found ${images.length} image-* artifact(s) for ${keys.length} image(s): ${keys.join(", ")}`);
             core.setOutput("has_artifacts", keys.length > 0 ? "true" : "false");
             core.setOutput("images", JSON.stringify(keys));
+
+      - uses: actions/checkout@v7
+        if: steps.check.outputs.has_artifacts == 'true'
+
+      - name: Confirm the run was approved
+        if: steps.check.outputs.has_artifacts == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ACTOR: ${{ github.event.workflow_run.actor.login }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+        run: containers/check-fork-approval.sh
 
   push:
     name: Push ${{ matrix.image }}
