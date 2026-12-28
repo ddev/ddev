@@ -3,6 +3,7 @@ package cmd
 import (
 	"testing"
 
+	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -77,4 +78,61 @@ func TestAddWebEnvironment(t *testing.T) {
 	require.Equal(t, []string{"A=1", "METHODS=GET", "POST"}, got)
 	require.Equal(t, []string{"B=2", "A=1"}, addWebEnvironment([]string{"B=2", "A=1"}, " "))
 	require.Nil(t, addWebEnvironment(nil, ""))
+}
+
+// TestAddWebExtraExposedPorts tests the entries --web-extra-exposed-ports-add
+// adds to the existing ones.
+func TestAddWebExtraExposedPorts(t *testing.T) {
+	vite := ddevapp.WebExposedPort{Name: "vite", WebContainerPort: 5173, HTTPPort: 5172, HTTPSPort: 5173}
+	storybook := ddevapp.WebExposedPort{Name: "storybook", WebContainerPort: 6006, AdditionalHostnames: []string{"storybook.${DDEV_SITENAME}"}}
+	existing := []ddevapp.WebExposedPort{vite, storybook}
+
+	for name, tc := range map[string]struct {
+		values []string
+		want   []ddevapp.WebExposedPort
+	}{
+		"new entries": {
+			[]string{"name=a,container_port=1,http_port=2,https_port=3", "name=b, container_port = 4, additional_fqdns=b.example.com, c.example.com"},
+			[]ddevapp.WebExposedPort{vite, storybook,
+				{Name: "a", WebContainerPort: 1, HTTPPort: 2, HTTPSPort: 3},
+				{Name: "b", WebContainerPort: 4, AdditionalFQDNs: []string{"b.example.com", "c.example.com"}}},
+		},
+		"known name changes only the given keys": {
+			[]string{"additional_hostnames=v1,v2,name=vite", "name=storybook,http_port=6007,https_port=6006"},
+			[]ddevapp.WebExposedPort{
+				{Name: "vite", WebContainerPort: 5173, HTTPPort: 5172, HTTPSPort: 5173, AdditionalHostnames: []string{"v1", "v2"}},
+				{Name: "storybook", WebContainerPort: 6006, HTTPPort: 6007, HTTPSPort: 6006, AdditionalHostnames: storybook.AdditionalHostnames}},
+		},
+		"empty value unsets a key": {
+			[]string{"name=vite,http_port=,https_port=", "name=storybook,additional_hostnames="},
+			[]ddevapp.WebExposedPort{{Name: "vite", WebContainerPort: 5173}, {Name: "storybook", WebContainerPort: 6006, AdditionalHostnames: []string{}}},
+		},
+		"empty flag": {[]string{"", `""`}, existing},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := addWebExtraExposedPorts(existing, tc.values)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+	require.Equal(t, "vite", existing[0].Name)
+	require.Nil(t, existing[0].AdditionalHostnames, "the existing entries must not change")
+
+	got, err := addWebExtraExposedPorts(nil, []string{""})
+	require.NoError(t, err)
+	require.Empty(t, got)
+
+	for value, expected := range map[string]string{
+		"container_port=1":                      "needs a name",
+		"name=,container_port=1":                "needs a name",
+		"name=a,port=1":                         "unknown key 'port'",
+		"name=a,container_port=x":               "container_port 'x' is not a number",
+		"name=a,container_port=1,2":             "'2' is not key=value",
+		"storybook":                             "'storybook' is not key=value",
+		"name=a,additional_hostnames=b,=c":      "unknown key ''",
+		"name=a,additional_hostnames=b,,http=1": "unknown key 'http'",
+	} {
+		_, err := addWebExtraExposedPorts(existing, []string{value})
+		require.ErrorContains(t, err, expected, "value=%q", value)
+	}
 }

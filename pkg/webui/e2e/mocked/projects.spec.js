@@ -86,6 +86,20 @@ test('shows the URLs of web_extra_exposed_ports', async ({ page, backend }) => {
   await expect(row).toContainText('web:4321');
 });
 
+test('tells apart several URLs of one web_extra_exposed_ports entry', async ({ page, backend }) => {
+  backend.details.d11.describe.extra_urls = [
+    { name: 'vite', url: 'https://d11.ddev.site:5173', container_port: 5173 },
+    { name: 'vite', url: 'https://vite.d11.ddev.site', container_port: 5173 },
+  ];
+  await reload(page);
+  const toolbar = page.locator('.toolbar');
+  await toolbar.getByRole('button', { name: 'Open another URL' }).click();
+  await expect(page.locator('.menu').getByRole('menuitem', { name: 'vite (vite.d11.ddev.site)' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await toolbar.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.locator('.menu').getByRole('menuitem', { name: 'Copy vite (d11.ddev.site:5173) URL' })).toBeVisible();
+});
+
 test('shows a stopped project', async ({ page }) => {
   await page.locator('#project-list li', { hasText: 'wp' }).click();
   await expect(page.locator('.detail-head h1')).toContainText('wp');

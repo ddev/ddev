@@ -96,14 +96,15 @@ const ConfigInstructions = `
 
 # additional_hostnames:
 #  - somename
-#  - someothername
+#  - admin.${DDEV_SITENAME}
 # would provide http and https URLs for "somename.ddev.site"
-# and "someothername.ddev.site".
+# and "admin.<projectname>.ddev.site".
 
 # additional_fqdns:
 #  - example.com
-#  - sub1.example.com
-# would provide http and https URLs for "example.com" and "sub1.example.com"
+#  - ${DDEV_SITENAME}.example.com
+# would provide http and https URLs for "example.com"
+# and "<projectname>.example.com".
 # Please take care with this because it can cause great confusion.
 
 # upload_dirs: "custom/upload/dir"
@@ -249,8 +250,7 @@ const ConfigInstructions = `
 #  https_port: 4000
 #  http_port: 3999
 # Allows a set of extra ports to be exposed via ddev-router
-# Fill in all three fields even if you don’t intend to use the https_port!
-# If you don’t add https_port, then it defaults to 0 and ddev-router will fail to start.
+# Set both http_port and https_port, or leave out both and use hostnames, see below.
 #
 # The port behavior on the ddev-webserver must be arranged separately, for example
 # using web_extra_daemons.
@@ -261,6 +261,20 @@ const ConfigInstructions = `
 #    container_port: 3000
 #    http_port: 9998
 #    https_port: 9999
+#
+# additional_hostnames and additional_fqdns give the web app its own hostname without
+# a port. This config would expose it on https://myapp.<project>.ddev.site
+# web_extra_exposed_ports:
+#  - name: myapp
+#    container_port: 3000
+#    additional_hostnames:
+#      - myapp.${DDEV_SITENAME}
+#
+# With webserver_type: generic, an entry with neither ports nor hostnames is the main
+# app. This config would expose it on https://<project>.ddev.site
+# web_extra_exposed_ports:
+#  - name: myapp
+#    container_port: 3000
 
 #web_extra_daemons:
 #- name: "http-1"

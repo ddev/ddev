@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"text/template"
 
@@ -26,7 +27,18 @@ type TraefikRouting struct {
 		InternalServicePort string
 	}
 	HTTPS bool
+	// RouterNameSuffix tells apart several routes to one container port
+	RouterNameSuffix string
+	// Priority replaces Traefik's default, the length of the rule, when it isn't 0
+	Priority int
 }
+
+// Exact hostnames of web_extra_exposed_ports win over every other route.
+// Their wildcards win only over the router's fallback, which has priority 1.
+const (
+	exposedHostnamePriority = 1000000
+	exposedWildcardPriority = 2
+)
 
 // detectAppRouting reviews the configured services and uses their
 // VIRTUAL_HOST and HTTP(S)_EXPOSE environment variables to set up routing
@@ -67,6 +79,8 @@ func detectAppRouting(app *DdevApp) ([]TraefikRouting, []string, error) {
 		}
 	}
 
+	table = append(table, exposedHostnameRoutes(app)...)
+
 	hostnames := app.GetHostnames()
 	// There can possibly be VIRTUAL_HOST entries which are not configured hostnames.
 	for _, r := range table {
@@ -77,6 +91,36 @@ func detectAppRouting(app *DdevApp) ([]TraefikRouting, []string, error) {
 	hostnames = util.SliceToUniqueSlice(&hostnames)
 
 	return table, hostnames, nil
+}
+
+// exposedHostnameRoutes returns the HTTP and HTTPS routes for the hostnames of
+// web_extra_exposed_ports, on the primary router ports.
+func exposedHostnameRoutes(app *DdevApp) []TraefikRouting {
+	var routes []TraefikRouting
+	for _, p := range app.WebExtraExposedPorts {
+		for i, name := range app.exposedPortHostnames(p) {
+			for _, port := range []struct {
+				number string
+				https  bool
+			}{{app.GetPrimaryRouterHTTPPort(), false}, {app.GetPrimaryRouterHTTPSPort(), true}} {
+				route := TraefikRouting{
+					ExternalHostnames: []string{name},
+					ExternalPort:      port.number,
+					HTTPS:             port.https,
+					RouterNameSuffix:  fmt.Sprintf("-hostname-%d", i+1),
+					Priority:          exposedHostnamePriority,
+				}
+				route.Service.InternalServiceName = "web"
+				route.Service.InternalServicePort = strconv.Itoa(p.WebContainerPort)
+				route.Service.ServiceName = "web-" + route.Service.InternalServicePort
+				if strings.HasPrefix(name, "*.") {
+					route.Priority = exposedWildcardPriority
+				}
+				routes = append(routes, route)
+			}
+		}
+	}
+	return routes
 }
 
 // mailpitRouteDisabled reports whether the router should omit the Mailpit route.

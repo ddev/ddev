@@ -53,6 +53,8 @@ An array of [extra fully-qualified domain names](../extend/additional-hostnames.
 
 Example: `additional_fqdns: ["example.com", "sub1.example.com"]` would provide HTTP and HTTPS URLs for `example.com` and `sub1.example.com`.
 
+You can use [variables with the project name](../extend/additional-hostnames.md#using-the-project-name-in-hostnames), such as `${DDEV_SITENAME}.example.com`.
+
 See [Hostnames and Wildcards and DDEV, Oh My!](https://ddev.com/blog/ddev-name-resolution-wildcards/) for more information on DDEV hostname resolution.
 
 !!!warning
@@ -67,6 +69,8 @@ An array of [extra hostnames](../extend/additional-hostnames.md) to be used for 
 | :octicons-file-directory-16: project | `[]` | &zwnj;
 
 Example: `additional_hostnames: ["somename", "someothername", "*.thirdname"]` would provide HTTP and HTTPS URLs for `somename.ddev.site`, `someothername.ddev.site`, and `one.thirdname.ddev.site` + `two.thirdname.ddev.site`.
+
+You can use [variables with the project name](../extend/additional-hostnames.md#using-the-project-name-in-hostnames), such as `admin.${DDEV_SITENAME}`.
 
 The wildcard (`*.<whatever>`) setting only works if you’re [using DNS to resolve hostnames (default)](#use_dns_when_possible) and connected to the internet and using `ddev.site` as your [`project_tld`](#project_tld).
 
@@ -841,7 +845,14 @@ Additional named sets of ports to [expose via `ddev-router`](../extend/customiza
 
 | Type | Default | Usage
 | -- | -- | --
-| :octicons-file-directory-16: project | `[]` | &zwnj;
+| :octicons-file-directory-16: project | `[]` | List of entries with these keys.
+
+| Key | Value
+| -- | --
+| `name` | Any name, different for each entry.
+| `container_port` | Port of the HTTP server inside the `web` container.
+| `http_port`, `https_port` | Router ports for the project's hostnames. Set both, or neither if you use hostnames or if the entry is the [main app of a `generic` project](../extend/customization-extendibility.md#main-app-of-a-generic-project).
+| `additional_hostnames`, `additional_fqdns` | In DDEV v1.26.0+, hostnames that serve only this container port, with [no port in the URL](../extend/customization-extendibility.md#using-a-hostname-instead-of-a-port). They can use [variables](../extend/additional-hostnames.md#using-the-project-name-in-hostnames).
 
 For common front-end development tools like Vite, see the [Vite Integration](../usage/vite.md) documentation for complete configuration examples.
 
@@ -884,7 +895,7 @@ This is the same as `ddev config --webserver-type=apache-fpm`.
 
 Then run [`ddev restart`](../usage/commands.md#restart) to have the change take effect.
 
-The `generic` type is special: It tells DDEV not to run any web server daemons, and the user can configure their own with the [`web_extra_daemons`](#web_extra_daemons) option.
+The `generic` type is special: It tells DDEV not to run any web server daemons, and the user can configure their own with the [`web_extra_daemons`](#web_extra_daemons) option, and choose which one serves the project's main URL with [`web_extra_exposed_ports`](../extend/customization-extendibility.md#main-app-of-a-generic-project).
 
 !!!tip
     For generic web server configuration examples, see the [quickstart guide](../quickstart.md#generic).
