@@ -33,6 +33,9 @@ func TestCmdAuthSSH(t *testing.T) {
 	if !util.IsCommandAvailable("expect") {
 		t.Skip("Skipping TestCmdAuthSSH because expect scripting tool is not available")
 	}
+	// A global config without ssh_agent_upstream, because this test changes the keys in the agent
+	tmpXdgConfigHomeDir := testcommon.CopyGlobalDdevDir(t)
+	t.Cleanup(func() { testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir) })
 
 	origDir, _ := os.Getwd()
 	err := os.Chdir(cmd.TestSites[0].Dir)

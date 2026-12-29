@@ -227,6 +227,10 @@ func CreateTmpDir(prefix string) string {
 	return fullPath
 }
 
+// origXdgConfigHome is the $DDEV_XDG_CONFIG_HOME that each directory from
+// CopyGlobalDdevDir replaced.
+var origXdgConfigHome = map[string]string{}
+
 // CopyGlobalDdevDir creates a temporary global config directory for DDEV
 // using a temporary directory which is set to $DDEV_XDG_CONFIG_HOME/ddev
 // Don't forget to run ResetGlobalDdevDir(t, tmpXdgConfigHomeDir)
@@ -248,6 +252,7 @@ func CopyGlobalDdevDir(t *testing.T) string {
 	require.DirExists(t, originalGlobalDdevDir)
 	originalGlobalConfig := globalconfig.DdevGlobalConfig
 	// Set $DDEV_XDG_CONFIG_HOME for tests (works on all platforms)
+	origXdgConfigHome[tmpXdgConfigHomeDir] = os.Getenv("DDEV_XDG_CONFIG_HOME")
 	t.Setenv("DDEV_XDG_CONFIG_HOME", tmpXdgConfigHomeDir)
 	// Make sure that the global config directory is set to $DDEV_XDG_CONFIG_HOME/ddev
 	require.Equal(t, tmpGlobalDdevDir, globalconfig.GetGlobalDdevDir())
@@ -296,17 +301,16 @@ func ResetGlobalDdevDir(t *testing.T, tmpXdgConfigHomeDir string) {
 	dataDir := globalconfig.GetMutagenDataDirectory()
 	t.Logf("stopped mutagen daemon '%s' with MUTAGEN_DATA_DIRECTORY=%s", globalconfig.GetMutagenPath(), dataDir)
 	// After the $DDEV_XDG_CONFIG_HOME directory is removed,
-	// globalconfig.GetGlobalDdevDir() should point to ~/.ddev
-	t.Setenv("DDEV_XDG_CONFIG_HOME", "")
+	// globalconfig.GetGlobalDdevDir() should point to the directory used before
+	t.Setenv("DDEV_XDG_CONFIG_HOME", origXdgConfigHome[tmpXdgConfigHomeDir])
 	_ = os.RemoveAll(tmpXdgConfigHomeDir)
 	// A deep global directory keeps it in the user cache directory
 	_ = os.RemoveAll(dataDir)
-	// Make sure that the global config directory is set to ~/.ddev
 	originalGlobalDdevDir := globalconfig.GetGlobalDdevDirLocation()
 	require.Equal(t, originalGlobalDdevDir, globalconfig.GetGlobalDdevDir())
 	// Make sure that the original global config directory exists
 	require.DirExists(t, originalGlobalDdevDir)
-	// refresh the global config from ~/.ddev
+	// refresh the global config from it
 	globalconfig.EnsureGlobalConfig()
 	// Set $MUTAGEN_DATA_DIRECTORY
 	_ = globalconfig.GetMutagenDataDirectory()
