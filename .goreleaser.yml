@@ -289,7 +289,15 @@ brews:
       end
     end
     def caveats
-      return if !OS.mac? || build.head?
+      return unless OS.mac?
+
+      if build.head?
+        return <<~EOS
+          This --HEAD build doesn't include the experimental DDEV GUI app.
+          To download the latest main build with the app, run:
+            ddev utility download-ddev --head
+        EOS
+      end
 
       <<~EOS
         To open the experimental DDEV GUI app, run:
@@ -361,7 +369,15 @@ brews:
       end
     end
     def caveats
-      return if !OS.mac? || build.head?
+      return unless OS.mac?
+
+      if build.head?
+        return <<~EOS
+          This --HEAD build doesn't include the experimental DDEV GUI app.
+          To download the latest main build with the app, run:
+            ddev utility download-ddev --head
+        EOS
+      end
 
       <<~EOS
         To open the experimental DDEV GUI app, run:
