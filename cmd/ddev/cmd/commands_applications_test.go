@@ -85,6 +85,16 @@ func writeFakeHostCommand(t *testing.T, dir, name, body string) string {
 	return scriptPath
 }
 
+// writeFakeHostApp writes a fake app that records its arguments in $ARGS_LOG.
+// Host commands launch apps in the background, and bash flushes the log one
+// argument at a time, so the finished log is renamed into place to keep
+// readLoggedArgs from seeing part of it.
+func writeFakeHostApp(t *testing.T, dir, name string) string {
+	t.Helper()
+
+	return writeFakeHostCommand(t, dir, name, `printf '%s\0' "$@" > "$ARGS_LOG.tmp" && mv "$ARGS_LOG.tmp" "$ARGS_LOG"`)
+}
+
 func runBundledHostCommand(t *testing.T, command, ostype string, env map[string]string) string {
 	t.Helper()
 
@@ -99,16 +109,17 @@ func runBundledHostCommand(t *testing.T, command, ostype string, env map[string]
 	return string(output)
 }
 
-func readEventually(t *testing.T, path string) string {
+// readLoggedArgs waits for the log of a writeFakeHostApp app and returns its arguments.
+func readLoggedArgs(t *testing.T, path string) []string {
 	t.Helper()
 
 	var content []byte
 	require.Eventually(t, func() bool {
 		var err error
 		content, err = os.ReadFile(path)
-		return err == nil && len(content) > 0
+		return err == nil
 	}, 5*time.Second, 50*time.Millisecond)
-	return string(content)
+	return strings.Split(strings.TrimSuffix(string(content), "\x00"), "\x00")
 }
 
 // skipLinuxExecutableBitOnWindows skips tests that resolve with goos "linux",
@@ -439,12 +450,12 @@ func TestBundledMacOSLaunchUsesHostApp(t *testing.T) {
 		t.Run(testCase.command, func(t *testing.T) {
 			binDir := t.TempDir()
 			logPath := filepath.Join(t.TempDir(), "open.log")
-			writeFakeHostCommand(t, binDir, "open", `printf '%s\n' "$@" > "$OPEN_LOG"`)
+			writeFakeHostApp(t, binDir, "open")
 
 			env := map[string]string{
 				"DDEV_PROJECT_STATUS": "running",
 				"DDEV_HOST_APP":       testCase.app,
-				"OPEN_LOG":            logPath,
+				"ARGS_LOG":            logPath,
 				"PATH":                binDir + string(os.PathListSeparator) + os.Getenv("PATH"),
 			}
 			maps.Copy(env, testCase.env)
@@ -454,7 +465,7 @@ func TestBundledMacOSLaunchUsesHostApp(t *testing.T) {
 				testCase.query,
 				"-a",
 				testCase.app,
-			}, strings.Split(strings.TrimSpace(readEventually(t, logPath)), "\n"))
+			}, readLoggedArgs(t, logPath))
 		})
 	}
 }
@@ -462,7 +473,7 @@ func TestBundledMacOSLaunchUsesHostApp(t *testing.T) {
 func TestBundledHeidiSQLLinuxOmitsEmptyArguments(t *testing.T) {
 	binDir := t.TempDir()
 	logPath := filepath.Join(t.TempDir(), "heidisql.log")
-	fakePath := writeFakeHostCommand(t, binDir, "heidisql", `for arg in "$@"; do printf '%s\0' "$arg"; done > "$HEIDISQL_LOG"`)
+	fakePath := writeFakeHostApp(t, binDir, "heidisql")
 
 	output := runBundledHostCommand(t, "heidisql", "linux", map[string]string{
 		"DDEV_PROJECT_STATUS": "running",
@@ -470,7 +481,7 @@ func TestBundledHeidiSQLLinuxOmitsEmptyArguments(t *testing.T) {
 		"DDEV_DATABASE":       "mysql:8.0",
 		"DDEV_HOST_DB_PORT":   "3306",
 		"DDEV_HOST_APP":       fakePath,
-		"HEIDISQL_LOG":        logPath,
+		"ARGS_LOG":            logPath,
 	})
 	require.Empty(t, output)
 	require.Equal(t, []string{
@@ -480,7 +491,7 @@ func TestBundledHeidiSQLLinuxOmitsEmptyArguments(t *testing.T) {
 		"--user=root",
 		"--password=root",
 		"--description=ddev-test",
-	}, strings.Split(strings.TrimSuffix(readEventually(t, logPath), "\x00"), "\x00"))
+	}, readLoggedArgs(t, logPath))
 }
 
 func TestBundledDBeaverMacOSLaunchesBundleExecutable(t *testing.T) {
@@ -488,7 +499,7 @@ func TestBundledDBeaverMacOSLaunchesBundleExecutable(t *testing.T) {
 	executablePath := filepath.Join(appPath, "Contents", "MacOS", "dbeaver")
 	logPath := filepath.Join(t.TempDir(), "dbeaver.log")
 	require.NoError(t, os.MkdirAll(filepath.Dir(executablePath), 0755))
-	writeFakeHostCommand(t, filepath.Dir(executablePath), filepath.Base(executablePath), `printf '%s\n' "$@" > "$DBEAVER_LOG"`)
+	writeFakeHostApp(t, filepath.Dir(executablePath), filepath.Base(executablePath))
 
 	runBundledHostCommand(t, "dbeaver", "darwin", map[string]string{
 		"DDEV_PROJECT_STATUS": "running",
@@ -496,10 +507,10 @@ func TestBundledDBeaverMacOSLaunchesBundleExecutable(t *testing.T) {
 		"DDEV_DATABASE":       "mysql:8.0",
 		"DDEV_HOST_DB_PORT":   "3306",
 		"DDEV_HOST_APP":       appPath,
-		"DBEAVER_LOG":         logPath,
+		"ARGS_LOG":            logPath,
 	})
 	require.Equal(t, []string{
 		"-con",
 		"name=ddev-test|driver=mysql|database=db|user=root|password=root|savePassword=true|showSystemObjects=true|showUtilityObjects=true|prop.allowPublicKeyRetrieval=true|prop.useSSL=false|host=127.0.0.1|port=3306|openConsole=true|folder=DDEV",
-	}, strings.Split(strings.TrimSpace(readEventually(t, logPath)), "\n"))
+	}, readLoggedArgs(t, logPath))
 }
