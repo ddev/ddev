@@ -52,6 +52,8 @@ func TestCmdLogs(t *testing.T) {
 		_ = os.Chdir(pwd)
 		_ = os.Remove(logtestFilePath)
 	})
+	err = app.Start()
+	require.NoError(t, err)
 	// We have to sync or our logtest.php may not yet be available inside container
 	err = app.MutagenSyncFlush()
 	require.NoError(t, err)

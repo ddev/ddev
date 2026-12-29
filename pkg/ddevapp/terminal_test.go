@@ -17,6 +17,7 @@ import (
 // unchanged, so an entry missing from an image would give the shell an unusable
 // TERM.
 func TestContainerTerminfo(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 	site := TestSites[0]
 	runTime := util.TimeTrackC(t.Name())

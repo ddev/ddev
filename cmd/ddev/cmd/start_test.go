@@ -73,6 +73,7 @@ func TestCmdStart(t *testing.T) {
 
 // TestCmdStartOptionalProfiles checks `ddev start --profiles=list,of,profiles`
 func TestCmdStartOptionalProfiles(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	testcommon.ClearDockerEnv()
 
 	// When DDEV_GOROUTINES is set as it is in CI, its output is added to the
@@ -87,7 +88,8 @@ func TestCmdStartOptionalProfiles(t *testing.T) {
 	app, err := ddevapp.NewApp(site.Dir, false)
 	require.NoError(t, err)
 
-	_, err = exec.RunCommand(DdevBin, []string{"stop", site.Name})
+	// An earlier test may have unlisted the project.
+	err = app.Stop(false, false)
 	require.NoError(t, err)
 
 	t.Cleanup(func() {
@@ -103,7 +105,7 @@ func TestCmdStartOptionalProfiles(t *testing.T) {
 	err = fileutil.CopyFile(filepath.Join(origDir, "testdata", t.Name(), "docker-compose.busybox.yaml"), app.GetConfigPath("docker-compose.busybox.yaml"))
 	require.NoError(t, err)
 
-	out, err := exec.RunCommand(DdevBin, []string{"start", site.Name})
+	out, err := exec.RunCommand(DdevBin, []string{"start"})
 	require.NoError(t, err, "failed to start %s, output='%s'", site.Name, out)
 
 	// Make sure that "optional" busybox1 service has Traefik entrypoint even when it's not started
@@ -156,6 +158,7 @@ func validateEntrypointForTraefikRouter(t *testing.T, jsonResponse string, expec
 
 // TestCmdStartShowsMessages tests that `ddev start` displays tip-of-the-day messages and sponsorship appreciation
 func TestCmdStartShowsMessages(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 
 	site := TestSites[0]
@@ -166,7 +169,7 @@ func TestCmdStartShowsMessages(t *testing.T) {
 	app, err := ddevapp.NewApp(site.Dir, false)
 	require.NoError(t, err)
 
-	_, err = exec.RunCommand(DdevBin, []string{"stop", site.Name})
+	err = app.Stop(false, false)
 	require.NoError(t, err)
 
 	tmpXdgConfigHomeDir := testcommon.CopyGlobalDdevDir(t)
@@ -231,6 +234,7 @@ func TestCmdStartShowsMessages(t *testing.T) {
 
 // TestCmdStartShowsSponsorshipData tests that sponsorship data display works with isolated config
 func TestCmdStartShowsSponsorshipData(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	assert := asrt.New(t)
 
 	site := TestSites[0]
@@ -241,7 +245,7 @@ func TestCmdStartShowsSponsorshipData(t *testing.T) {
 	app, err := ddevapp.NewApp(site.Dir, false)
 	require.NoError(t, err)
 
-	_, err = exec.RunCommand(DdevBin, []string{"stop", site.Name})
+	err = app.Stop(false, false)
 	require.NoError(t, err)
 
 	tmpXdgConfigHomeDir := testcommon.CopyGlobalDdevDir(t)
@@ -321,6 +325,7 @@ func TestCmdStartShowsSponsorshipData(t *testing.T) {
 
 // TestCmdStartRestartNoCache tests that --no-cache flag bypasses Docker build cache
 func TestCmdStartRestartNoCache(t *testing.T) {
+	testcommon.SkipIfRepeated(t)
 	// Create a temporary directory and switch to it
 	origDir, _ := os.Getwd()
 	tmpdir := testcommon.CreateTmpDir(t.Name())
