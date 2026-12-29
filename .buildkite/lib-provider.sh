@@ -357,6 +357,16 @@ function try_cleanup_containers_native {
   return 0
 }
 
+# Helper: build with the builder buildx provides for DOCKER_CONTEXT. A builder
+# selected with `docker buildx use --global`, as `kiri build-with kiri` does,
+# overrides DOCKER_CONTEXT, so images would be built on another provider.
+function use_context_builder {
+  ${TIMEOUT} 20s docker buildx use "${DOCKER_CONTEXT}" ||
+    echo "WARNING: unable to select the buildx builder for ${DOCKER_CONTEXT}" >&2
+  echo "Using buildx builder:"
+  ${TIMEOUT} 20s docker buildx inspect 2>&1 | grep -E '^(Name|Driver|Endpoint|Error):' || true
+}
+
 # provider_bringup brings up whatever Docker provider DOCKER_TYPE names, doing
 # whatever provider-specific cleanup is needed first, and blocks until `docker
 # ps` succeeds. Call this once per job, after DOCKER_TYPE is set.
@@ -579,6 +589,9 @@ function provider_bringup {
     exit 1
   fi
   echo "Docker provider is up: $(date)"
+  if [ "${os:-}" = "darwin" ]; then
+    use_context_builder
+  fi
 }
 
 # provider_shutdown stops whatever Docker provider is running, leaving either
