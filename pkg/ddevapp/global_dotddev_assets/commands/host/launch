@@ -38,7 +38,7 @@ get_port_scheme() {
 
 # Print the external URL of a port, or nothing if there is none
 get_external_url() {
-  ddev describe -j | ddev exec --skip-hooks jq .raw.external_urls | grep "\"$1\":" | cut -d '"' -f 4
+  ddev describe -j --skip-hooks | ddev exec --skip-hooks jq .raw.external_urls | grep "\"$1\":" | cut -d '"' -f 4
 }
 
 # A browser outside the workspace needs the external URL, see external_url_template
