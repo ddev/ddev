@@ -12,7 +12,8 @@ Maintainer notes on the machinery; guidance for agents lives in `AGENTS.md`.
 | `skills/*/SKILL.md` | When invoked or judged relevant | Procedures used occasionally |
 
 `AGENTS.md` costs context in every session, so prefer a rule or a skill unless
-the guidance applies to everything.
+the guidance applies to everything, and keep it
+[under 200 lines](https://code.claude.com/docs/en/memory#write-effective-instructions).
 
 ## Hooks
 
@@ -72,6 +73,14 @@ destination, the commits, and whether the push rewrites the branch. A guarded
 one-liner such as `git remote get-url rfay || git remote add …; git push …`
 hides what is about to happen, and so does a retry loop or a `bash -c`
 wrapper.
+
+The deny rules also refuse `docker push`, and `make push` and `make PUSH=true`
+in `containers/`, because they publish images. A maintainer runs those in their
+own terminal.
+
+They also refuse commands that print a token, such as `gh auth token`, anywhere
+in the command text. That covers a command quoted inside `bash -c "..."`, which
+once put a token into a pushed commit, but also blocks a `grep` for its name.
 
 ## Scope across repositories
 
