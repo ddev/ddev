@@ -45,8 +45,8 @@ builds:
 
 # The experimental GUI app (gui/README.md). main-build.yml builds it
 # for Linux on native runners, since it needs CGO there, and signs the
-# Windows build with ddev.exe. DDEV.app for macOS is released separately,
-# below in release.extra_files.
+# Windows build with ddev.exe. DDEV.app for macOS isn't a build: archives.files
+# adds it to the macOS archives, and release.extra_files releases it as a zip.
 - id: ddev-gui
   builder: prebuilt
   goos:

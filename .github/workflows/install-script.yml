@@ -60,8 +60,9 @@ jobs:
             exit 0
           fi
           if [ "$(uname)" = "Darwin" ]; then
-            # v1.26.0-alpha1 and older test releases have the app only as a separate zip.
-            if ! gh release download "${version}" -R "${DDEV_GITHUB_OWNER}/ddev" -p "ddev_macos-arm64.${version}.tar.gz" -O - | tar -tzf - | grep -x DDEV.app.zip; then
+            # This ddev-test release has the app only as a separate zip, which the
+            # script doesn't install. Remove this after the next ddev-test release.
+            if [ "${version}" = "v1.110.4" ]; then
               echo "${version} has no GUI app in its macOS archive"
               exit 0
             fi

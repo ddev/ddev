@@ -24,7 +24,7 @@ The app contains no DDEV code. It runs `ddev gui --desktop` from the `ddev` you 
     ln -s "$(brew --prefix)/opt/ddev/bin/DDEV.app" /Applications/
     ```
 
-    Use `ddev-edge` in place of `ddev` in that path if you installed `ddev-edge`. You can instead download `ddev-gui_macos-universal.v<version>.zip` from a [DDEV release](https://github.com/ddev/ddev/releases).
+    Use `ddev-edge` in place of `ddev` in that path if you installed `ddev-edge`. A Homebrew install with `--HEAD` doesn't include the app, so `ddev gui` opens the interface in your browser unless the app is in Applications. You can instead download `ddev-gui_macos-universal.v<version>.zip` from a [DDEV release](https://github.com/ddev/ddev/releases).
 
     The [install script](../install/ddev-installation.md#install-script) also installs `/Applications/DDEV.app`.
 
