@@ -1,8 +1,6 @@
 package ddevapp
 
 import (
-	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,7 +8,6 @@ import (
 
 	"github.com/ddev/ddev/pkg/dotenv"
 	"github.com/ddev/ddev/pkg/fileutil"
-	"github.com/joho/godotenv"
 )
 
 // envFileTarget reports whether baseName is a DDEV env file and which service it
@@ -103,31 +100,7 @@ func (app *DdevApp) ReadEnvFilesForTarget(target string) (map[string]string, err
 	if err != nil {
 		return nil, err
 	}
-	envMap := map[string]string{}
-	for _, envFile := range filterEnvFilesForTarget(envFiles, target) {
-		fileMap, _, err := ReadProjectEnvFile(envFile)
-		if err != nil && !os.IsNotExist(err) {
-			return nil, fmt.Errorf("unable to read %s file: %v", envFile, err)
-		}
-		maps.Copy(envMap, fileMap)
-	}
-	return envMap, nil
-}
-
-// ReadProjectEnvFile reads the .env in the project root into a envText and envMap
-// The map has the envFile content, but without comments
-// returns
-// - envMap (map of items found)
-// - envText (plain text unaltered of existing env file
-// - error/nil
-func ReadProjectEnvFile(envFilePath string) (envMap map[string]string, envText string, err error) {
-	// envFilePath := filepath.Join(app.AppRoot, ".env")
-	envText, _ = fileutil.ReadFileIntoString(envFilePath)
-	// godotenv is not perfect, there can be some edge cases with escaping
-	// such as https://github.com/joho/godotenv/issues/225
-	envMap, err = godotenv.Read(envFilePath)
-
-	return envMap, envText, err
+	return dotenv.Read(filterEnvFilesForTarget(envFiles, target)...)
 }
 
 // WriteProjectEnvFile writes envText to envFilePath with each item in envMap

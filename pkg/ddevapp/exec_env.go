@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ddev/ddev/pkg/dotenv"
 	"github.com/ddev/ddev/pkg/util"
 )
 
@@ -82,13 +83,14 @@ func (app *DdevApp) webEnvironmentHostEnv() []string {
 	if len(names) == 0 {
 		return nil
 	}
-	envFileVars, err := app.ReadEnvFilesForTarget("web")
+	var envFileNames map[string]bool
+	envFiles, err := app.EnvFiles()
+	if err == nil {
+		envFileNames, err = dotenv.ReadNames(filterEnvFilesForTarget(envFiles, "web")...)
+	}
 	if err != nil {
 		util.Debug("Not checking env files for web_environment names on exec: %v", err)
 	}
-	names = slices.DeleteFunc(names, func(name string) bool {
-		_, inEnvFile := envFileVars[name]
-		return inEnvFile
-	})
+	names = slices.DeleteFunc(names, func(name string) bool { return envFileNames[name] })
 	return util.HostEnv(names...)
 }

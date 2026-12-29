@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ddev/ddev/pkg/dotenv"
 	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/stretchr/testify/require"
 )
@@ -149,8 +150,7 @@ func baseNames(paths []string) []string {
 }
 
 // TestReadEnvFileValues tests the value each .ddev/.env line gives containers
-// and add-on actions. Several results differ from what compose interpolation
-// reads for ${VAR} from the same line.
+// and add-on actions, which is what compose reads for ${VAR} from the same line
 func TestReadEnvFileValues(t *testing.T) {
 	t.Setenv("DDEV_XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("DDEV_TEST_HOST_VALUE", "from-host")
@@ -179,16 +179,18 @@ func TestReadEnvFileValues(t *testing.T) {
 		{"database.default.hostname=db", "database.default.hostname", "db"},
 		{"SQ_DOLLAR='$HOME ${HOME}'", "SQ_DOLLAR", "$HOME ${HOME}"},
 		{`ESCAPED_DOLLAR="\$dollar"`, "ESCAPED_DOLLAR", "$dollar"},
-		// Today these differ from what compose reads from the same line, for
-		// backslash escapes, ${VAR:-default}, $$, and values from the host
-		{`DQ_BACKSLASH="C:\new\table"`, "DQ_BACKSLASH", "C:\newtable"},
-		{`DQ_USERS="C:\Users"`, "DQ_USERS", "C:Users"},
-		{`SQ_ESC="a\'b"`, "SQ_ESC", "a'b"},
-		{`DEFAULT="${DDEV_TEST_UNSET:-def}"`, "DEFAULT", ":-def}"},
-		{`DQ_DOLLAR="a$b"`, "DQ_DOLLAR", "a$b"},
-		{"DOUBLE_DOLLAR=pa$$word", "DOUBLE_DOLLAR", "pa$$word"},
-		{`DQ_DOUBLE_DOLLAR="pa$$word"`, "DQ_DOUBLE_DOLLAR", "pa$$word"},
-		{"HOST_REF=$DDEV_TEST_HOST_VALUE", "HOST_REF", ""},
+		{`DQ_BACKSLASH="C:\new\table"`, "DQ_BACKSLASH", "C:\new\table"},
+		{`DQ_USERS="C:\Users"`, "DQ_USERS", `C:\Users`},
+		{`SQ_ESC="a\'b"`, "SQ_ESC", `a\'b`},
+		{`DEFAULT="${DDEV_TEST_UNSET:-def}"`, "DEFAULT", "def"},
+		{`DQ_DOLLAR="a$b"`, "DQ_DOLLAR", "a"},
+		{"DOUBLE_DOLLAR=pa$$word", "DOUBLE_DOLLAR", "pa$word"},
+		{`DQ_DOUBLE_DOLLAR="pa$$word"`, "DQ_DOUBLE_DOLLAR", "pa$word"},
+		{"SQ_DOUBLE_DOLLAR='pa$$word'", "SQ_DOUBLE_DOLLAR", "pa$$word"},
+		{"HOST_REF=$DDEV_TEST_HOST_VALUE", "HOST_REF", "from-host"},
+		{"DDEV_TEST_HOST_VALUE", "DDEV_TEST_HOST_VALUE", "from-host"},
+		{"my-var=x", "my-var", "x"},
+		{`ESCAPES='\n\t\\'`, "ESCAPES", `\n\t\\`},
 	}
 	for _, tc := range testCases {
 		require.NoError(t, os.WriteFile(filepath.Join(app.AppConfDir(), ".env"), []byte(tc.line+"\n"), 0644))
@@ -197,41 +199,37 @@ func TestReadEnvFileValues(t *testing.T) {
 		require.Equal(t, map[string]string{tc.name: tc.value}, envMap, "line=%q", tc.line)
 	}
 
-	// Today these lines stop the start; compose reads all but the second
-	for _, line := range []string{`ESCAPES='\n\t\\'`, `TRAILING="ends with \"`, "my-var=x", "BARE_NAME"} {
-		require.NoError(t, os.WriteFile(filepath.Join(app.AppConfDir(), ".env"), []byte(line+"\n"), 0644))
-		_, err := app.ReadEnvFilesForTarget("web")
-		require.Error(t, err, "line=%q", line)
-	}
+	require.NoError(t, os.WriteFile(filepath.Join(app.AppConfDir(), ".env"), []byte(`TRAILING="ends with \"`+"\n"), 0644))
+	_, err := app.ReadEnvFilesForTarget("web")
+	require.ErrorContains(t, err, "unterminated quoted value")
 }
 
 // TestWriteProjectEnvFileValues tests how ddev dotenv set and the project
 // types write a value to a .env file and read it back
 func TestWriteProjectEnvFileValues(t *testing.T) {
 	testCases := []struct {
-		value string
-		// written is the line in the file, read is the value read back
-		written, read string
+		// written is the line in the file
+		value, written string
 	}{
-		{value: "db", written: `V="db"`, read: "db"},
-		{value: "", written: `V=""`, read: ""},
-		{value: "  two  spaces  ", written: `V="  two  spaces  "`, read: "  two  spaces  "},
-		{value: "it's", written: `V="it's"`, read: "it's"},
-		{value: `"t'h"i's`, written: `V="\"t'h\"i's"`, read: `"t'h"i's`},
-		{value: "a;b&c|d<e>f", written: `V="a;b&c|d<e>f"`, read: "a;b&c|d<e>f"},
-		{value: "a)b;c`id`", written: "V=\"a)b;c`id`\"", read: "a)b;c`id`"},
-		{value: "$HOME ${HOME}", written: `V="\$HOME \${HOME}"`, read: "$HOME ${HOME}"},
-		{value: "value #not a comment", written: `V="value #not a comment"`, read: "value #not a comment"},
-		{value: "a=b=c", written: `V="a=b=c"`, read: "a=b=c"},
-		{value: "héllo ✓", written: `V="héllo ✓"`, read: "héllo ✓"},
-		{value: `say "hi"`, written: `V='say "hi"'`, read: `say "hi"`},
-		{value: `C:\new\table`, written: `V='C:\new\table'`, read: `C:\new\table`},
-		{value: `it's C:\new`, written: `V="it's C:\\new"`, read: `it's C:\new`},
-		{value: "{{ .Name }}", written: `V="{{ .Name }}"`, read: "{{ .Name }}"},
-		{value: "line1\nline2", written: "V=\"line1\nline2\"", read: "line1\nline2"},
-		{value: "line1\r\nline2", written: "V=\"line1\\r\nline2\"", read: "line1\r\nline2"},
-		// Today godotenv reads a backslash in place of the last quote
-		{value: `it's "hi"`, written: `V="it's \"hi\""`, read: `it's "hi\`},
+		{value: "db", written: `V="db"`},
+		{value: "", written: `V=""`},
+		{value: "  two  spaces  ", written: `V="  two  spaces  "`},
+		{value: "it's", written: `V="it's"`},
+		{value: `"t'h"i's`, written: `V="\"t'h\"i's"`},
+		{value: "a;b&c|d<e>f", written: `V="a;b&c|d<e>f"`},
+		{value: "a)b;c`id`", written: "V=\"a)b;c`id`\""},
+		{value: "$HOME ${HOME}", written: `V="\$HOME \${HOME}"`},
+		{value: "value #not a comment", written: `V="value #not a comment"`},
+		{value: "a=b=c", written: `V="a=b=c"`},
+		{value: "héllo ✓", written: `V="héllo ✓"`},
+		{value: `say "hi"`, written: `V="say \"hi\""`},
+		{value: `C:\new\table`, written: `V='C:\new\table'`},
+		{value: `it's C:\new`, written: `V="it's C:\\new"`},
+		{value: "{{ .Name }}", written: `V="{{ .Name }}"`},
+		{value: "line1\nline2", written: "V=\"line1\nline2\""},
+		{value: "line1\r\nline2", written: "V=\"line1\\r\nline2\""},
+		{value: `it's "hi"`, written: `V="it's \"hi\""`},
+		{value: `ends with \`, written: `V="ends with \\"`},
 	}
 	for _, tc := range testCases {
 		envFile := filepath.Join(t.TempDir(), ".env")
@@ -239,21 +237,15 @@ func TestWriteProjectEnvFileValues(t *testing.T) {
 		contents, err := os.ReadFile(envFile)
 		require.NoError(t, err)
 		require.Equal(t, tc.written+"\n", string(contents), "value=%q", tc.value)
-		envMap, envText, err := ReadProjectEnvFile(envFile)
+		envMap, err := dotenv.Read(envFile)
 		require.NoError(t, err, "value=%q", tc.value)
-		require.Equal(t, tc.read, envMap["V"], "value=%q", tc.value)
+		require.Equal(t, tc.value, envMap["V"], "value=%q", tc.value)
 
-		require.NoError(t, WriteProjectEnvFile(envFile, map[string]string{"V": tc.value}, envText))
+		require.NoError(t, WriteProjectEnvFile(envFile, map[string]string{"V": tc.value}, string(contents)))
 		contents, err = os.ReadFile(envFile)
 		require.NoError(t, err)
 		require.Equal(t, tc.written+"\n", string(contents), "value=%q written twice", tc.value)
 	}
-
-	// Today godotenv can't read back a value that ends in a backslash
-	envFile := filepath.Join(t.TempDir(), ".env")
-	require.NoError(t, WriteProjectEnvFile(envFile, map[string]string{"V": `ends with \`}, ""))
-	_, _, err := ReadProjectEnvFile(envFile)
-	require.ErrorContains(t, err, "unterminated quoted value")
 }
 
 // TestWriteProjectEnvFileExistingLines tests how a value is written into a
@@ -302,9 +294,9 @@ func TestWriteProjectEnvFileExistingLines(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			envFile := filepath.Join(t.TempDir(), ".env")
 			require.NoError(t, os.WriteFile(envFile, []byte(tc.seed), 0644))
-			_, envText, err := ReadProjectEnvFile(envFile)
+			envText, err := os.ReadFile(envFile)
 			require.NoError(t, err)
-			require.NoError(t, WriteProjectEnvFile(envFile, map[string]string{"DB_HOST": "db"}, envText))
+			require.NoError(t, WriteProjectEnvFile(envFile, map[string]string{"DB_HOST": "db"}, string(envText)))
 			contents, err := os.ReadFile(envFile)
 			require.NoError(t, err)
 			require.Equal(t, tc.want, string(contents))

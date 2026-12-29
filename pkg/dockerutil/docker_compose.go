@@ -384,6 +384,9 @@ var suppressedLogrusMessages = []string{
 	"No services to build",
 }
 
+// onceLogrusMessage repeats for every read of an env file with an unset ${VAR}.
+const onceLogrusMessage = "variable is not set. Defaulting to a blank string."
+
 // suppressLogrusFormatter wraps an underlying logrus.Formatter and returns
 // (nil, nil) for entries whose Message matches a suppressedLogrusMessages
 // substring. Returning empty bytes makes logrus's downstream Out.Write a
@@ -397,11 +400,17 @@ var suppressedLogrusMessages = []string{
 type suppressLogrusFormatter struct {
 	underlying logrus.Formatter
 	suppress   []string
+	printed    sync.Map
 }
 
 func (f *suppressLogrusFormatter) Format(entry *logrus.Entry) ([]byte, error) {
 	for _, s := range f.suppress {
 		if strings.Contains(entry.Message, s) {
+			return nil, nil
+		}
+	}
+	if strings.Contains(entry.Message, onceLogrusMessage) {
+		if _, printed := f.printed.LoadOrStore(entry.Message, true); printed {
 			return nil, nil
 		}
 	}

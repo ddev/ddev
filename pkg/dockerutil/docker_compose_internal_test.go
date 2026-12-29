@@ -203,6 +203,23 @@ func TestSuppressLogrusFormatterDirect(t *testing.T) {
 	require.Contains(t, string(out), "real warning")
 }
 
+// TestOnceLogrusMessage tests that a warning prints once for each unset variable
+func TestOnceLogrusMessage(t *testing.T) {
+	logger := logrus.New()
+	setupLogrusSuppression(logger)
+	printed := func(name string) string {
+		out, err := logger.Formatter.Format(&logrus.Entry{
+			Message: `The "` + name + `" variable is not set. Defaulting to a blank string.`,
+			Level:   logrus.WarnLevel,
+		})
+		require.NoError(t, err)
+		return string(out)
+	}
+	require.Contains(t, printed("ONCE_A"), "ONCE_A")
+	require.Empty(t, printed("ONCE_A"))
+	require.Contains(t, printed("ONCE_B"), "ONCE_B")
+}
+
 // TestSetupLogrusSuppressionIdempotent verifies that calling setupLogrusSuppression
 // twice does not stack wrappers — a real concern if init runs more than once
 // (e.g. via test reordering) or if a future caller invokes it explicitly.

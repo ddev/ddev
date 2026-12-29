@@ -61,6 +61,25 @@ A trailing `.local` only marks the file as gitignored, and a label after the ser
 
 Every one of these files is also passed to `docker-compose config`, whatever it is named, so `${SOME_VARIABLE}` in a `.ddev/docker-compose.*.yaml` file is expanded from all of them together. That is the point of the `.ddev/.env.redis-build` row above: when a variable is only meant to be substituted into a compose file, give the file a name that is not a service name and it will never appear inside a container.
 
+### How Values Are Read
+
+With DDEV v1.26.0+, values for containers follow the rules that `docker-compose` uses for `${SOME_VARIABLE}` in a compose file:
+
+| Line | Value |
+| -- | -- |
+| `PASSWORD='pa$word'` | `pa$word`; single quotes keep a value as written |
+| `PASSWORD="pa\$word"` or `PASSWORD=pa$$word` | `pa$word` |
+| `API_URL=${BASE_URL}/api` | `BASE_URL` from the host if it is set there, otherwise from an earlier line, or an earlier file for the same service |
+| `SITE=${DDEV_SITENAME}` | The project name; DDEV’s own variables count as set on the host |
+| `LOG_LEVEL=${LOG_LEVEL_OVERRIDE:-info}` | `info` unless `LOG_LEVEL_OVERRIDE` is set |
+| `PORT=8080 # comment` | `8080`; without quotes, a space has to come before the `#`, not a tab |
+| `MY_VAR` | `MY_VAR` from the host; not set if the host doesn’t have it |
+
+!!!warning "Check values with `$` when upgrading to DDEV v1.26.0"
+    Earlier versions passed `$$` and an unset `$name` to containers as written, so `PASSWORD=pa$$word` now gives `pa$word`, and `PASSWORD=abc$def` gives `abc`. Put single quotes around a value that contains `$`, which every DDEV version reads the same way. [`ddev dotenv set`](../usage/commands.md#dotenv-set) already escapes it for you.
+
+    To compare, run [`ddev dotenv get`](../usage/commands.md#dotenv-get) or `ddev exec printenv PASSWORD` after a restart.
+
 ## Override Order
 
 Later wins. Everything in the [global DDEV directory](../usage/architecture.md#global-files) is applied before anything belonging to the project, and within each directory DDEV sorts the files by their name with a trailing `.local` removed, which puts a `.local` file directly after the file it overrides.

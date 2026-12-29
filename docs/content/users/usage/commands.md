@@ -631,6 +631,8 @@ See [Environment Variables](../configuration/environment-variables.md) for which
 
 Get the value of an environment variable from a `.env` file. Provide the path relative to the project root when specifying the file.
 
+A value from `.ddev/.env*` is read [by the same rules as for containers](../configuration/environment-variables.md#how-values-are-read), but from this file alone. With DDEV v1.26.0+, in any other file, such as the application’s `.env`, only `${NAME}` is expanded, and only if an earlier line sets it.
+
 Example:
 
 ```shell
