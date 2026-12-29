@@ -22,19 +22,15 @@ func TestCmdExportDB(t *testing.T) {
 
 	origDir, _ := os.Getwd()
 	site := TestSites[0]
+	app := ensureTestSiteRunning(t, site)
 	err := os.Chdir(site.Dir)
 	require.NoError(t, err)
-
-	app, err := ddevapp.NewApp(site.Dir, false)
-	assert.NoError(err)
 
 	t.Cleanup(func() {
 		err = os.Chdir(origDir)
 		assert.NoError(err)
 		// Make sure all databases are back to default empty
 		err = app.Stop(true, false)
-		assert.NoError(err)
-		err = app.Start()
 		assert.NoError(err)
 	})
 

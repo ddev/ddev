@@ -30,11 +30,12 @@ func TestCmdImportDB(t *testing.T) {
 		// Make sure all databases are back to default empty
 		err = app.Stop(true, false)
 		assert.NoError(err)
-		err = app.Start()
-		assert.NoError(err)
 	})
 
-	err = app.Restart()
+	// Start with a fresh empty database regardless of earlier tests.
+	err = app.Stop(true, false)
+	require.NoError(t, err)
+	err = app.Start()
 	require.NoError(t, err)
 
 	if app.IsMutagenEnabled() {

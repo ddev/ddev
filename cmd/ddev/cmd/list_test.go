@@ -28,8 +28,15 @@ func TestCmdList(t *testing.T) {
 	tmpXdgConfigHomeDir := testcommon.CopyGlobalDdevDir(t)
 
 	t.Cleanup(func() {
+		args := []string{"delete", "-Oy"}
+		for _, v := range TestSites {
+			args = append(args, v.Name)
+		}
+		// Stop containers started under the temporary global dir before removing it.
+		out, err := exec.RunHostCommand(DdevBin, args...)
 		_ = os.Chdir(origDir)
 		testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir)
+		require.NoError(t, err, "output='%s'", out)
 	})
 
 	// Set SimpleFormatting in the isolated config
@@ -128,10 +135,6 @@ func TestCmdList(t *testing.T) {
 	require.NoError(t, err, "error running ddev list: %v output=%s", err, out)
 	siteList = getTestingSitesFromList(t, jsonOut)
 	require.Equal(t, len(TestSites), len(siteList))
-
-	// Leave firstApp running for other tests
-	out, err = exec.RunHostCommand(DdevBin, "start", "-y", TestSites[0].Name)
-	require.NoError(t, err, "error running ddev start: %v output=%s", err, out)
 }
 
 // getSitesFromList takes the json output of ddev list -j
@@ -176,14 +179,20 @@ func TestCmdListContinuous(t *testing.T) {
 
 	assert := asrt.New(t)
 
+	ensureTestSiteListed(t, TestSites[0])
+
 	t.Setenv("DDEV_DEBUG", "")
 	// Execute "ddev list --continuous"
 	cmd := oexec.Command(DdevBin, "list", "-j", "--continuous")
 	stdout, err := cmd.StdoutPipe()
-	assert.NoError(err)
+	require.NoError(t, err)
 
 	err = cmd.Start()
-	assert.NoError(err)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
 
 	reader := bufio.NewReader(stdout)
 
@@ -219,8 +228,4 @@ func TestCmdListContinuous(t *testing.T) {
 	time2 := f[0]["time"]
 	assert.NotEqual(time1, time2)
 	assert.True(time2.(string) > time1.(string))
-
-	// Kill the process we started.
-	err = cmd.Process.Kill()
-	assert.NoError(err)
 }

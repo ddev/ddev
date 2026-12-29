@@ -169,9 +169,8 @@ func TestComposerAutocomplete(t *testing.T) {
 		_ = os.Chdir(origDir)
 	})
 
-	// Make sure the sites exist and are running
-	err = addSites()
-	require.NoError(t, err)
+	// Make sure the site exists and is running
+	ensureTestSiteRunning(t, TestSites[0])
 
 	// Pressing tab after `composer completion` should result in the completion "bash"
 	out, err := exec.RunHostCommand(DdevBin, "__complete", "composer", "completion", "")

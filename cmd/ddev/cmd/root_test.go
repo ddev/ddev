@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	osexec "os/exec"
@@ -20,6 +21,7 @@ import (
 	"github.com/ddev/ddev/pkg/testcommon"
 	"github.com/ddev/ddev/pkg/testsetup"
 	"github.com/ddev/ddev/pkg/util"
+	"github.com/ddev/ddev/pkg/versionconstants"
 	asrt "github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -74,9 +76,20 @@ func TestMain(m *testing.M) {
 	testcommon.ClearDockerEnv()
 	DdevBin = testsetup.MustResolveDdevBinary()
 
-	bash := util.FindBashPath()
-	ver, _ := exec.RunCommand(bash, []string{"-c", fmt.Sprintf("%s --version -j | jq -r .raw.version", DdevBin)})
-	ver = strings.TrimSpace(ver)
+	var ver string
+	if out, err := osexec.Command(DdevBin, "--version", "-j").Output(); err == nil {
+		for line := range strings.SplitSeq(string(out), "\n") {
+			var msg struct {
+				Raw struct {
+					Version string `json:"version"`
+				} `json:"raw"`
+			}
+			if json.Unmarshal([]byte(line), &msg) == nil && msg.Raw.Version != "" {
+				ver = msg.Raw.Version
+				break
+			}
+		}
+	}
 	output.UserOut.Printf("Running DDEV with ddev=%s (%s)\n", DdevBin, ver)
 
 	err := os.Setenv("DDEV_NONINTERACTIVE", "true")
@@ -102,12 +115,10 @@ func TestMain(m *testing.M) {
 
 	output.UserOut.Debugln("Preparing TestSites")
 	for i := range TestSites {
-		oldProject := globalconfig.GetProject(TestSites[i].Name)
-		if oldProject != nil {
-			out, err := osexec.Command(DdevBin, "stop", "-RO", TestSites[i].Name).CombinedOutput()
-			if err != nil {
-				output.UserErr.Fatalf("ddev stop -RO on %s failed: %v, output=%s", TestSites[i].Name, err, out)
-			}
+		// Remove any leftover containers/volumes from an interrupted run.
+		out, err := osexec.Command(DdevBin, "delete", "-Oy", TestSites[i].Name).CombinedOutput()
+		if err != nil {
+			output.UserErr.Fatalf("ddev delete -Oy on %s failed: %v, output=%s", TestSites[i].Name, err, out)
 		}
 		if err = globalconfig.ReadGlobalConfig(); err != nil {
 			output.UserErr.Fatalf("Failed to read global config: %v", err)
@@ -119,11 +130,21 @@ func TestMain(m *testing.M) {
 			output.UserErr.Fatalf("Prepare() failed in TestMain site=%s, err=%v\n", TestSites[i].Name, err)
 		}
 	}
-	output.UserOut.Debugln("Adding TestSites")
-	err = addSites()
-	if err != nil {
-		removeSites()
-		util.Failed("addSites() failed: %v", err)
+
+	// Keep in-process app.Start() from running a surprise poweroff, and record
+	// DdevBin's version so subprocesses like `ddev restart` don't either.
+	ddevapp.UpgradeCheck = func() {}
+	binVersion := ver
+	if binVersion == "" {
+		binVersion = versionconstants.DdevVersion
+	}
+	if globalconfig.DdevGlobalConfig.LastStartedVersion != binVersion {
+		err = globalconfig.UpdateGlobalConfig(func(cfg *globalconfig.GlobalConfig) {
+			cfg.LastStartedVersion = binVersion
+		})
+		if err != nil {
+			output.UserErr.Fatalf("Failed to update last_started_version: %v", err)
+		}
 	}
 
 	output.UserOut.Debugln("Running tests.")
@@ -166,7 +187,9 @@ func TestGetActiveAppRoot(t *testing.T) {
 	_, err = ddevapp.GetActiveAppRoot("potato")
 	assert.Error(err)
 
-	// However, TestSites[0] is running, so we should find it.
+	ensureTestSiteRunning(t, TestSites[0])
+
+	// TestSites[0] is running, so we should find it.
 	appRoot, err := ddevapp.GetActiveAppRoot(TestSites[0].Name)
 	assert.NoError(err)
 	assert.Equal(TestSites[0].Dir, appRoot)
@@ -188,16 +211,8 @@ func TestGetActiveAppRoot(t *testing.T) {
 	// And we should be able to stop it and find it as well
 	app, err := ddevapp.GetActiveApp("")
 	require.NoError(t, err)
-	err = app.Stop(false, true)
+	err = app.Stop(false, false)
 	require.NoError(t, err)
-
-	t.Cleanup(func() {
-		err = os.Chdir(origDir)
-		assert.NoError(err)
-		// Leave it running in case anybody cares
-		err = app.Start()
-		assert.NoError(err)
-	})
 
 	appRoot, err = ddevapp.GetActiveAppRoot(app.Name)
 	assert.NoError(err)
@@ -226,12 +241,6 @@ func TestCreateGlobalDdevDir(t *testing.T) {
 			assert.NoError(err)
 			err = os.RemoveAll(tmpHomeDir)
 			assert.NoError(err)
-
-			// Because the start will have done a poweroff (new version),
-			// make sure sites are running again.
-			for _, site := range TestSites {
-				_, _ = exec.RunCommand(DdevBin, []string{"start", "-y", site.Name})
-			}
 		})
 
 	err := os.Chdir(TestSites[0].Dir)
@@ -287,12 +296,6 @@ func TestCopyGlobalDdevDir(t *testing.T) {
 		err = os.Chdir(origDir)
 		assert.NoError(err)
 		testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir)
-
-		// Because the start will have done a poweroff (new version),
-		// make sure sites are running again.
-		for _, site := range TestSites {
-			_, _ = exec.RunCommand(DdevBin, []string{"start", "-y", site.Name})
-		}
 	})
 
 	err := os.Chdir(TestSites[0].Dir)
@@ -365,6 +368,7 @@ func TestPoweroffOnNewVersion(t *testing.T) {
 	var err error
 
 	origDir, _ := os.Getwd()
+	ensureTestSiteRunning(t, TestSites[0])
 	err = os.Chdir(TestSites[0].Dir)
 	assert.NoError(err)
 
@@ -382,10 +386,6 @@ func TestPoweroffOnNewVersion(t *testing.T) {
 	_, err = exec.RunHostCommand(DdevBin, "start", "-y")
 	assert.NoError(err)
 
-	// Captured below, before the poweroff, so cleanup can restart exactly the
-	// projects that were running rather than every entry in TestSites.
-	var apps []*ddevapp.DdevApp
-
 	t.Cleanup(func() {
 		err = os.Chdir(origDir)
 		assert.NoError(err)
@@ -397,15 +397,6 @@ func TestPoweroffOnNewVersion(t *testing.T) {
 
 		testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir)
 
-		// Because the start has done a poweroff (new DDEV version),
-		// make sure the projects that were running before are running again.
-		for _, app := range apps {
-			if app.Name == junkName {
-				continue
-			}
-			_, _ = exec.RunCommand(DdevBin, []string{"start", "-y", app.Name})
-		}
-
 		t.Logf("attempting to remove project files in %s", tmpJunkProjectDir)
 		err = os.RemoveAll(tmpJunkProjectDir)
 		if err != nil {
@@ -413,7 +404,7 @@ func TestPoweroffOnNewVersion(t *testing.T) {
 		}
 	})
 
-	apps = ddevapp.GetActiveProjects()
+	apps := ddevapp.GetActiveProjects()
 	activeCount := len(apps)
 	assert.GreaterOrEqual(activeCount, 2)
 
@@ -489,11 +480,6 @@ func TestNoPoweroffPromptWhenStopped(t *testing.T) {
 
 		testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir)
 
-		// Restart test sites
-		for _, site := range TestSites {
-			_, _ = exec.RunCommand(DdevBin, []string{"start", "-y", site.Name})
-		}
-
 		_ = os.RemoveAll(tmpTestProjectDir)
 	})
 
@@ -563,11 +549,6 @@ func TestLastStartedVersionUpdatedByAnyStart(t *testing.T) {
 
 		testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir)
 
-		// Restart test sites
-		for _, site := range TestSites {
-			_, _ = exec.RunCommand(DdevBin, []string{"start", "-y", site.Name})
-		}
-
 		_ = os.RemoveAll(tmpTestProjectDir)
 	})
 
@@ -616,6 +597,32 @@ func readLastStartedVersion(t *testing.T) string {
 	t.Helper()
 	require.NoError(t, globalconfig.ReadGlobalConfig())
 	return globalconfig.DdevGlobalConfig.LastStartedVersion
+}
+
+// ensureTestSiteRunning makes sure site is running and listed in the global
+// project list, starting it only when needed.
+func ensureTestSiteRunning(t *testing.T, site testcommon.TestSite) *ddevapp.DdevApp {
+	t.Helper()
+	app, err := ddevapp.NewApp(site.Dir, false)
+	require.NoError(t, err)
+	if status, _ := app.SiteStatus(); status != ddevapp.SiteRunning || (app.IsMutagenEnabled() && !ddevapp.MutagenSyncExists(app)) {
+		err = app.Start()
+		require.NoError(t, err)
+	} else {
+		err = app.UpdateGlobalProjectList()
+		require.NoError(t, err)
+	}
+	return app
+}
+
+// ensureTestSiteListed makes sure site is registered in the global project list.
+func ensureTestSiteListed(t *testing.T, site testcommon.TestSite) *ddevapp.DdevApp {
+	t.Helper()
+	app, err := ddevapp.NewApp(site.Dir, false)
+	require.NoError(t, err)
+	err = app.UpdateGlobalProjectList()
+	require.NoError(t, err)
+	return app
 }
 
 // addSites runs `ddev start` on the test apps

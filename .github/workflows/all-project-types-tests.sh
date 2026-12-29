@@ -24,9 +24,17 @@ END { exit bad }
 ')
 
 if [[ "${2:-1}" -gt 1 ]]; then
-	tests=$(LC_ALL=C sort -u <<<"$tests" | awk -v shard="$1" -v shards="$2" -v slowest="$SLOWEST" '
-		{ s = $1 == "cmd" || $2 == slowest ? shards : n++ % (shards - 1) + 1 }
-		s == shard')
+	tests=$(LC_ALL=C awk -v shard="$1" -v shards="$2" -v slowest="$SLOWEST" '
+		BEGIN { for (i = 32; i < 127; i++) ord[sprintf("%c", i)] = i }
+		function hash(s,    i, h) {
+			h = 0
+			for (i = 1; i <= length(s); i++) h = (h * 31 + ord[substr(s, i, 1)]) % 4294967291
+			return h
+		}
+		{ s = $1 == "cmd" || $2 == slowest ? shards : hash($2) % (shards - 1) + 1 }
+		s == shard' <<<"$tests")
 fi
 
-awk '{ print $2 }' <<<"$tests" | sort -u | paste -sd'|' | sed 's/.*/^(&)\\b/'
+awk 'NF >= 2 { print $2 }' <<<"$tests" | LC_ALL=C sort -u | awk '
+	NF { names = names sep $1; sep = "|" }
+	END { print names ? "^(" names ")\\b" : "^__no_tests__\\b" }'

@@ -432,13 +432,8 @@ func TestCmdDescribeAppUsingSitename(t *testing.T) {
 	defer testcommon.Chdir(tmpdir)()
 
 	for _, v := range TestSites {
-		app, err := ddevapp.NewApp(v.Dir, false)
-		require.NoError(t, err)
-		if status, _ := app.SiteStatus(); status != ddevapp.SiteRunning {
-			err = app.Start()
-			require.NoError(t, err)
-		}
-		app, err = ddevapp.GetActiveApp(v.Name)
+		ensureTestSiteRunning(t, v)
+		app, err := ddevapp.GetActiveApp(v.Name)
 		assert.NoError(err)
 		desc, err := app.Describe(false)
 		assert.NoError(err)
