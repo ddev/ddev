@@ -32,7 +32,7 @@ In DDEV v1.26.0+, `additional_hostnames` and `additional_fqdns` can use these va
 | Variable | Value
 | -- | --
 | `${DDEV_SITENAME}` or `${DDEV_PROJECT}` | Project name, like `mysite`
-| `${DDEV_TLD}` | Top-level project domain, like `ddev.site`
+| `${DDEV_TLD}` | Top-level project domain, like `ddev.site`. Use it only in `additional_fqdns`, because `additional_hostnames` already end in it.
 
 ```yaml
 additional_hostnames:
