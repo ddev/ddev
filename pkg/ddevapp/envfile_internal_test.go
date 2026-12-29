@@ -212,9 +212,6 @@ func TestWriteProjectEnvFileValues(t *testing.T) {
 		value string
 		// written is the line in the file, read is the value read back
 		written, read string
-		// again is the file after the same value is written a second time,
-		// when it differs from written
-		again string
 	}{
 		{value: "db", written: `V="db"`, read: "db"},
 		{value: "", written: `V=""`, read: ""},
@@ -227,17 +224,14 @@ func TestWriteProjectEnvFileValues(t *testing.T) {
 		{value: "value #not a comment", written: `V="value #not a comment"`, read: "value #not a comment"},
 		{value: "a=b=c", written: `V="a=b=c"`, read: "a=b=c"},
 		{value: "héllo ✓", written: `V="héllo ✓"`, read: "héllo ✓"},
-		// Today a value that ends in a double quote reads back with a
-		// backslash in its place
-		{value: `say "hi"`, written: `V="say \"hi\""`, read: `say "hi\`},
-		// Today backslashes aren't escaped, so \n reads back as a newline
-		// and \t loses its backslash
-		{value: `C:\new\table`, written: `V="C:\new\table"`, read: "C:\newtable"},
-		// Today the file is rendered as a Go template when it's written
-		{value: "{{ .Name }}", written: `V="<no value>"`, read: "<no value>"},
-		// Today writing a multi-line value again replaces only its first line
-		{value: "line1\nline2", written: "V=\"line1\nline2\"", read: "line1\nline2", again: "V=\"line1\nline2\"\nline2\""},
-		{value: "line1\r\nline2", written: "V=\"line1\r\nline2\"", read: "line1\nline2", again: "V=\"line1\r\nline2\"\nline2\""},
+		{value: `say "hi"`, written: `V='say "hi"'`, read: `say "hi"`},
+		{value: `C:\new\table`, written: `V='C:\new\table'`, read: `C:\new\table`},
+		{value: `it's C:\new`, written: `V="it's C:\\new"`, read: `it's C:\new`},
+		{value: "{{ .Name }}", written: `V="{{ .Name }}"`, read: "{{ .Name }}"},
+		{value: "line1\nline2", written: "V=\"line1\nline2\"", read: "line1\nline2"},
+		{value: "line1\r\nline2", written: "V=\"line1\\r\nline2\"", read: "line1\r\nline2"},
+		// Today godotenv reads a backslash in place of the last quote
+		{value: `it's "hi"`, written: `V="it's \"hi\""`, read: `it's "hi\`},
 	}
 	for _, tc := range testCases {
 		envFile := filepath.Join(t.TempDir(), ".env")
@@ -252,13 +246,10 @@ func TestWriteProjectEnvFileValues(t *testing.T) {
 		require.NoError(t, WriteProjectEnvFile(envFile, map[string]string{"V": tc.value}, envText))
 		contents, err = os.ReadFile(envFile)
 		require.NoError(t, err)
-		if tc.again == "" {
-			tc.again = tc.written
-		}
-		require.Equal(t, tc.again+"\n", string(contents), "value=%q written twice", tc.value)
+		require.Equal(t, tc.written+"\n", string(contents), "value=%q written twice", tc.value)
 	}
 
-	// Today a value ending in a backslash is written, but can't be read back
+	// Today godotenv can't read back a value that ends in a backslash
 	envFile := filepath.Join(t.TempDir(), ".env")
 	require.NoError(t, WriteProjectEnvFile(envFile, map[string]string{"V": `ends with \`}, ""))
 	_, _, err := ReadProjectEnvFile(envFile)
@@ -287,22 +278,24 @@ func TestWriteProjectEnvFileExistingLines(t *testing.T) {
 			want: "HELLO=asd$HOME\nREF=\"${HELLO}-x\"\nDB_HOST=\"db\"\n",
 		},
 		{
-			// Today the written line loses its CR
 			name: "CRLF",
 			seed: "A=1\r\nDB_HOST=x\r\nB=2\r\n",
-			want: "A=1\r\nDB_HOST=\"db\"\nB=2\r\n",
+			want: "A=1\r\nDB_HOST=\"db\"\r\nB=2\r\n",
 		},
 		{
-			// Today the export line isn't matched, so the key is added again
 			name: "export prefix",
 			seed: "export DB_HOST=x\n",
-			want: "export DB_HOST=x\nDB_HOST=\"db\"\n",
+			want: "export DB_HOST=\"db\"\n",
 		},
 		{
-			// Today every commented line for the key is uncommented
 			name: "two commented lines",
 			seed: "# DB_HOST=127.0.0.1\n#DB_HOST=second\n",
-			want: "DB_HOST=\"db\"\nDB_HOST=\"db\"\n",
+			want: "DB_HOST=\"db\"\n#DB_HOST=second\n",
+		},
+		{
+			name: "template characters in another line",
+			seed: "APP_NAME=\"{{ not a template }}\"\n",
+			want: "APP_NAME=\"{{ not a template }}\"\nDB_HOST=\"db\"\n",
 		},
 	}
 	for _, tc := range testCases {
@@ -317,18 +310,10 @@ func TestWriteProjectEnvFileExistingLines(t *testing.T) {
 			require.Equal(t, tc.want, string(contents))
 		})
 	}
-
-	// Today the whole file is rendered as a Go template, so {{ in another
-	// line stops the write
-	envFile := filepath.Join(t.TempDir(), ".env")
-	seed := "APP_NAME=\"{{ not a template }}\"\n"
-	require.NoError(t, os.WriteFile(envFile, []byte(seed), 0644))
-	err := WriteProjectEnvFile(envFile, map[string]string{"DB_HOST": "db"}, seed)
-	require.ErrorContains(t, err, `function "a" not defined`)
 }
 
 // TestWriteProjectEnvFileUnchanged tests that a project-type .env update
-// rewrites the file every time, even when no value changes
+// writes the file only when a value changes
 func TestWriteProjectEnvFileUnchanged(t *testing.T) {
 	envFile := filepath.Join(t.TempDir(), ".env")
 	values := map[string]string{"DB_HOST": "db"}
@@ -339,7 +324,7 @@ func TestWriteProjectEnvFileUnchanged(t *testing.T) {
 	require.NoError(t, WriteProjectEnvFile(envFile, values, "DB_HOST=\"db\"\n"))
 	info, err := os.Stat(envFile)
 	require.NoError(t, err)
-	require.False(t, info.ModTime().Equal(past), "today an unchanged .env is rewritten")
+	require.True(t, info.ModTime().Equal(past), "an unchanged .env must not be rewritten")
 
 	require.NoError(t, WriteProjectEnvFile(envFile, map[string]string{"DB_HOST": "db2"}, "DB_HOST=\"db\"\n"))
 	contents, err := os.ReadFile(envFile)
