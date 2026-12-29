@@ -1163,6 +1163,64 @@ func TestConfigValidate(t *testing.T) {
 	app.AdditionalHostnames = []string{}
 }
 
+// TestHostnameVariables checks that additional_hostnames and additional_fqdns
+// expand the project's variables, and that config.yaml keeps the variables.
+func TestHostnameVariables(t *testing.T) {
+	projDir := t.TempDir()
+	t.Cleanup(func() {
+		_ = globalconfig.RemoveProjectInfo("renamed")
+	})
+	require.NoError(t, os.MkdirAll(filepath.Join(projDir, ".ddev"), 0755))
+	config := `name: Vars-Site
+type: php
+project_tld: example.test
+additional_hostnames:
+  - admin.${DDEV_SITENAME}
+  - public-$DDEV_SITENAME
+  - ${DDEV_PROJECT}-docs
+  - "*.${DDEV_SITENAME}"
+  - plain
+additional_fqdns:
+  - ui.${DDEV_SITENAME}.${DDEV_TLD}
+  - ${DDEV_SITENAME}.example.com
+`
+	require.NoError(t, os.WriteFile(filepath.Join(projDir, ".ddev", "config.yaml"), []byte(config), 0644))
+
+	app, err := ddevapp.NewApp(projDir, true)
+	require.NoError(t, err)
+	require.NoError(t, app.ValidateConfig())
+	require.Subset(t, app.GetHostnames(), []string{
+		"vars-site.example.test",
+		"admin.vars-site.example.test",
+		"public-vars-site.example.test",
+		"vars-site-docs.example.test",
+		"*.vars-site.example.test",
+		"plain.example.test",
+		"ui.vars-site.example.test",
+		"vars-site.example.com",
+	})
+
+	app.Name = "renamed"
+	require.NoError(t, app.WriteConfig())
+	app, err = ddevapp.NewApp(projDir, true)
+	require.NoError(t, err)
+	require.Contains(t, app.AdditionalHostnames, "admin.${DDEV_SITENAME}")
+	require.Contains(t, app.AdditionalFQDNs, "ui.${DDEV_SITENAME}.${DDEV_TLD}")
+	require.Contains(t, app.GetHostnames(), "admin.renamed.example.test")
+	require.NotContains(t, app.GetHostnames(), "admin.vars-site.example.test")
+
+	for _, bad := range []string{"${DDEV_HOSTNAME}", "a.$HOME", "a.${DDEV_SITENAME:-x}", "a.$${DDEV_SITENAME}", "${}a", "a.${DDEV_SITENAME", "a$"} {
+		app.AdditionalHostnames, app.AdditionalFQDNs = []string{bad}, nil
+		require.ErrorContains(t, app.ValidateConfig(), "unsupported variable", "additional_hostnames: %s", bad)
+		app.AdditionalHostnames, app.AdditionalFQDNs = nil, []string{bad}
+		require.ErrorContains(t, app.ValidateConfig(), "unsupported variable", "additional_fqdns: %s", bad)
+	}
+
+	// Without the router, hostnames are not used or validated
+	app.OmitContainersGlobal = []string{globalconfig.DdevRouterContainer}
+	require.NoError(t, app.ValidateConfig())
+}
+
 // TestWriteConfig tests writing config values to file
 func TestWriteConfig(t *testing.T) {
 	assert := asrt.New(t)

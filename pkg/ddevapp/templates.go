@@ -96,14 +96,15 @@ const ConfigInstructions = `
 
 # additional_hostnames:
 #  - somename
-#  - someothername
+#  - admin.${DDEV_SITENAME}
 # would provide http and https URLs for "somename.ddev.site"
-# and "someothername.ddev.site".
+# and "admin.<projectname>.ddev.site".
 
 # additional_fqdns:
 #  - example.com
-#  - sub1.example.com
-# would provide http and https URLs for "example.com" and "sub1.example.com"
+#  - ${DDEV_SITENAME}.example.com
+# would provide http and https URLs for "example.com"
+# and "<projectname>.example.com".
 # Please take care with this because it can cause great confusion.
 
 # upload_dirs: "custom/upload/dir"

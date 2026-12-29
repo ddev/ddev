@@ -117,7 +117,7 @@
   },
   "properties": {
     "additional_fqdns": {
-      "description": "List of FQDNs for the project.",
+      "description": "List of FQDNs for the project. ${DDEV_SITENAME}, ${DDEV_PROJECT} and ${DDEV_TLD} are replaced by the project's values.",
       "type": "array",
       "items": {
         "type": "string"
@@ -125,7 +125,7 @@
       "uniqueItems": true
     },
     "additional_hostnames": {
-      "description": "List of hostnames for the project.",
+      "description": "List of hostnames for the project. ${DDEV_SITENAME}, ${DDEV_PROJECT} and ${DDEV_TLD} are replaced by the project's values.",
       "type": "array",
       "items": {
         "type": "string"
