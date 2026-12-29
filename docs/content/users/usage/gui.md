@@ -15,12 +15,20 @@ The app contains no DDEV code. It runs `ddev gui --desktop` from the `ddev` you 
 
     ```bash
     brew trust ddev/ddev
-    brew install ddev/ddev/ddev ddev/ddev/ddev-gui
+    brew install ddev/ddev/ddev
     ```
 
-    This installs the `ddev` formula and the app, `/Applications/DDEV.app`. `brew trust` lets Homebrew load their dependencies from the `ddev/ddev` tap. You can instead download `ddev-gui_macos-universal.v<version>.zip` from a [DDEV release](https://github.com/ddev/ddev/releases).
+    The app comes with `ddev`, and `ddev gui` opens it. `brew trust` lets Homebrew load `ddev`'s dependencies from the `ddev/ddev` tap. Homebrew doesn't list the app in Applications. To add it there, run:
 
-    The [install script](../install/ddev-installation.md#install-script) also installs `/Applications/DDEV.app`, unless the Homebrew cask manages it.
+    ```bash
+    ln -s "$(brew --prefix)/opt/ddev/bin/DDEV.app" /Applications/
+    ```
+
+    Use `ddev-edge` in place of `ddev` in that path if you installed `ddev-edge`. You can instead download `ddev-gui_macos-universal.v<version>.zip` from a [DDEV release](https://github.com/ddev/ddev/releases).
+
+    A Homebrew install with `--HEAD` doesn't include the app, so `ddev gui` opens the interface in your browser unless the app is in Applications. To get the latest `main` build with the app, run [`ddev utility download-ddev --head`](../usage/commands.md#utility-download-ddev).
+
+    The [install script](../install/ddev-installation.md#install-script) also installs `/Applications/DDEV.app`.
 
 === "Windows"
 
@@ -49,7 +57,7 @@ The app contains no DDEV code. It runs `ddev gui --desktop` from the `ddev` you 
 
 ## Starting and Quitting
 
-Run `ddev gui` in a terminal, or start the app as you start any other: from the Applications folder, the Start Menu (**DDEV** → **DDEV GUI (experimental)**), or your desktop's launcher.
+Run `ddev gui` in a terminal, or start the app as you start any other: from the Applications folder, the Start Menu (**DDEV** → **DDEV GUI (experimental)**), or your desktop's launcher. On macOS, if you installed DDEV with Homebrew, first [add the app to Applications](#installing).
 
 `ddev gui` selects the project in the current directory, and `ddev gui my-project` selects `my-project`; either way, it says which app shows the window. If the app is already running, its window comes forward with that project selected. The running app keeps the `ddev` it started with, so after you upgrade or rebuild `ddev`, the window shows a warning, and `ddev gui` warns when the running app still uses another `ddev`. Quit the app and run `ddev gui` again to use the new `ddev`. In WSL2, `ddev gui` opens the Windows app with the projects of that distro. If `ddev gui` cannot find the app, or runs in an SSH session or a Linux session without a display, it opens the interface in your browser and says why.
 
@@ -69,15 +77,15 @@ When an action ends while the window is in the background, the app shows a notif
 
 === "macOS"
 
-    The menu is in the menu bar, and the app has a Dock icon. Start it from the Applications folder or Spotlight, or from a terminal:
+    The menu is in the menu bar, and the app has a Dock icon. Start it with `ddev gui`. If the app is in Applications, you can also start it from there, or from a terminal:
 
     ```bash
-    open -a DDEV
+    open /Applications/DDEV.app
     # Quit it
     osascript -e 'quit app "DDEV"'
     ```
 
-    **Open folder** opens the project in Finder. The app finds `ddev` on your login shell's `PATH`, so a Homebrew `ddev` works even though apps started from the Finder get a minimal `PATH`.
+    **Open folder** opens the project in Finder. The app runs the `ddev` next to it, as Homebrew installs them. Without one there, as with the install script, it finds `ddev` on your login shell's `PATH`, since apps started from the Finder get a minimal `PATH`.
 
 === "Windows"
 
@@ -150,7 +158,7 @@ Run `wsl --list` to see your distros' names.
 
 1. The `DDEV_BINARY` environment variable, when it is set.
 2. On Windows, the `ddev.exe` next to the app, or `ddev` in WSL2, as described in [Using DDEV in WSL2](#using-ddev-in-wsl2).
-3. The `ddev` in the same folder as the app, or next to `DDEV.app` on macOS.
+3. The `ddev` in the same folder as the app, or next to `DDEV.app` on macOS. If a `ddev` on your `PATH` links to it, as with Homebrew, the app runs it through that link, so it keeps working after an upgrade.
 4. The first `ddev` on your login shell's `PATH`.
 5. The places DDEV's installers use: `/opt/homebrew/bin` and `/usr/local/bin` on macOS, and `/usr/bin`, `/usr/local/bin`, and Homebrew's directory on Linux.
 

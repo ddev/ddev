@@ -139,7 +139,6 @@ func (t buildTarget) releaseAssetName(tag string) string {
 // downloadSpec describes a resolved, ready-to-fetch archive.
 type downloadSpec struct {
 	url        string
-	guiZipURL  string // macOS releases ship DDEV.app as a separate zip
 	shaSumURL  string // "" when no checksum file is available (CI artifacts)
 	isZip      bool   // true = unzip, false = untar
 	signed     bool   // signed/notarized build (releases, main)
@@ -179,12 +178,6 @@ func runDownloadDdev(cmd *cobra.Command) error {
 	extractDir := filepath.Join(tmpDir, "extracted")
 	if err := extract(archivePath, extractDir, ""); err != nil {
 		return fmt.Errorf("failed to extract downloaded archive: %w", err)
-	}
-	if spec.guiZipURL != "" {
-		// Releases from before the GUI app have no zip, so a failure isn't an error.
-		if err := util.DownloadFile(filepath.Join(extractDir, "DDEV.app.zip"), spec.guiZipURL, true, spec.shaSumURL); err != nil {
-			util.Debug("No GUI app downloaded from %s: %v", spec.guiZipURL, err)
-		}
 	}
 
 	// The archive also contains mkcert, but we copy only ddev and ddev-hostname:
@@ -442,13 +435,8 @@ func resolveSource(cmd *cobra.Command, t buildTarget) (downloadSpec, error) {
 // any API call; a 404 from the download is the "unknown tag" signal.
 func resolveReleaseTag(owner, repo, tag string, t buildTarget) downloadSpec {
 	base := fmt.Sprintf("https://github.com/%s/%s/releases/download/%s", owner, repo, tag)
-	guiZipURL := ""
-	if t.goos == "darwin" {
-		guiZipURL = fmt.Sprintf("%s/ddev-gui_macos-universal.%s.zip", base, tag)
-	}
 	return downloadSpec{
 		url:        base + "/" + t.releaseAssetName(tag),
-		guiZipURL:  guiZipURL,
 		shaSumURL:  base + "/checksums.txt",
 		isZip:      t.goos == "windows",
 		signed:     true,

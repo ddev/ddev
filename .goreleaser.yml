@@ -45,8 +45,8 @@ builds:
 
 # The experimental GUI app (gui/README.md). main-build.yml builds it
 # for Linux on native runners, since it needs CGO there, and signs the
-# Windows build with ddev.exe. DDEV.app for macOS is released separately,
-# below in release.extra_files.
+# Windows build with ddev.exe. DDEV.app for macOS isn't a build: archives.files
+# adds it to the macOS archives, and release.extra_files releases it as a zip.
 - id: ddev-gui
   builder: prebuilt
   goos:
@@ -192,6 +192,12 @@ archives:
     dst: com.ddev.gui.svg
     info:
       mtime: "{{ .CommitDate }}"
+  # The Homebrew formulas, the install script, and `ddev utility
+  # download-ddev` install this signed app.
+  - src: '{{ if eq .Os "darwin" }}.gotmp/bin/darwin_universal/DDEV.app.zip{{ end }}'
+    strip_parent: true
+    info:
+      mtime: "{{ .CommitDate }}"
   allow_different_binary_count: true
 
 - id: completions-tarball
@@ -236,7 +242,7 @@ release:
   mode: replace
   target_commitish: "{{ .FullCommit }}"
   # The signed and notarized DDEV.app, zipped by ditto so it stays signed.
-  # .ci-scripts/update-gui-cask.sh points the ddev-gui cask at it.
+  # It is for browser downloads; the macOS archives hold the same app.
   extra_files:
   - glob: .gotmp/bin/darwin_universal/DDEV.app.zip
     name_template: "ddev-gui_macos-universal.v{{ .Version }}.zip"
@@ -282,6 +288,24 @@ brews:
         EOS
       end
     end
+    def caveats
+      return unless OS.mac?
+
+      if build.head?
+        return <<~EOS
+          This --HEAD build doesn't include the experimental DDEV GUI app.
+          To download the latest main build with the app, run:
+            ddev utility download-ddev --head
+        EOS
+      end
+
+      <<~EOS
+        To open the experimental DDEV GUI app, run:
+          ddev gui
+        To list it in Applications too, run:
+          ln -s "#{opt_bin}/DDEV.app" /Applications/
+      EOS
+    end
 
   install: |
     if build.head?
@@ -299,6 +323,8 @@ brews:
     else
         bin.install "ddev"
         bin.install "ddev-hostname"
+        # `ddev gui` looks for the app next to ddev. ditto keeps its signature.
+        system "ditto", "-x", "-k", "DDEV.app.zip", bin if OS.mac?
         bash_completion.install "ddev_bash_completion.sh" => "ddev"
         zsh_completion.install "ddev_zsh_completion.sh" => "_ddev"
         fish_completion.install "ddev_fish_completion.sh" => "ddev.fish"
@@ -342,6 +368,24 @@ brews:
         EOS
       end
     end
+    def caveats
+      return unless OS.mac?
+
+      if build.head?
+        return <<~EOS
+          This --HEAD build doesn't include the experimental DDEV GUI app.
+          To download the latest main build with the app, run:
+            ddev utility download-ddev --head
+        EOS
+      end
+
+      <<~EOS
+        To open the experimental DDEV GUI app, run:
+          ddev gui
+        To list it in Applications too, run:
+          ln -s "#{opt_bin}/DDEV.app" /Applications/
+      EOS
+    end
   install: |
     if build.head?
         system "sh", "-c", "git fetch --unshallow >/dev/null 2>&1" if File.exist?("#{HOMEBREW_REPOSITORY}/.git/shallow")
@@ -358,6 +402,8 @@ brews:
     else
         bin.install "ddev"
         bin.install "ddev-hostname"
+        # `ddev gui` looks for the app next to ddev. ditto keeps its signature.
+        system "ditto", "-x", "-k", "DDEV.app.zip", bin if OS.mac?
         bash_completion.install "ddev_bash_completion.sh" => "ddev"
         zsh_completion.install "ddev_zsh_completion.sh" => "_ddev"
         fish_completion.install "ddev_fish_completion.sh" => "ddev.fish"

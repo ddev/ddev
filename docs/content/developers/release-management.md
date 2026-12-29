@@ -128,7 +128,7 @@ The repository needs a one-time setup first. See [Repository Settings for Immuta
 4. A maintainer listed as a reviewer, who may be the one who started the run, selects **Review deployments** and **Approve and deploy**. If the candidate needs a correction, reject it, fix the notes or code, and start a fresh run.
 5. The publish job creates the tag at the reviewed commit. GoReleaser opens a draft, uploads the reviewed files, and publishes it. The workflow then finishes the downstream publishing and provenance steps.
 
-Check **Verify release distribution** on the workflow run before announcing the release. It verifies the published GitHub assets and checksums, the Docker Hub image tags, Homebrew formula URLs and checksums, and, for stable releases, the GUI cask and Linux packages in Cloudsmith and Gemfury. The summary also reports the outcomes of the publisher, build provenance, and devcontainer jobs. Anyone can verify a release and a downloaded asset.
+Check **Verify release distribution** on the workflow run before announcing the release. It verifies the published GitHub assets and checksums, the Docker Hub image tags, Homebrew formula URLs and checksums, and, for stable releases, the Linux packages in Cloudsmith and Gemfury. The summary also reports the outcomes of the publisher, build provenance, and devcontainer jobs. Anyone can verify a release and a downloaded asset.
 
 ```bash
 gh release verify v1.25.6 --repo ddev/ddev
@@ -147,7 +147,6 @@ Set the repository variable `OPEN_RELEASE_DISTRIBUTION_ISSUE` to `true` to open 
 
 * **GoReleaser publishers**: check Homebrew formulas, AUR packages, and the Linux packages on Gemfury and Cloudsmith. Push the missing packages from the release assets.
 * **Attest build provenance**: look for a warning in the job log and regenerate the attestations if needed.
-* **Update the ddev-gui Homebrew cask**: run `.ci-scripts/update-gui-cask.sh` with the release tag, the published signed GUI ZIP, and the repository owner.
 * **Chocolatey windows release**: build and push the package as in the release workflow.
 * **Push devcontainer feature**: rerun this job if it failed on its own. If publication succeeded but its publish job failed afterward, publish the feature after completing the other distribution steps.
 

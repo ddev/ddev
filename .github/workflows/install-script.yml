@@ -60,6 +60,12 @@ jobs:
             exit 0
           fi
           if [ "$(uname)" = "Darwin" ]; then
+            # This ddev-test release has the app only as a separate zip, which the
+            # script doesn't install. Remove this after the next ddev-test release.
+            if [ "${version}" = "v1.110.4" ]; then
+              echo "${version} has no GUI app in its macOS archive"
+              exit 0
+            fi
             codesign --verify --deep --strict /Applications/DDEV.app
             test -x /Applications/DDEV.app/Contents/MacOS/ddev-gui
           else

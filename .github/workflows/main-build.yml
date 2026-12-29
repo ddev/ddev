@@ -384,8 +384,8 @@ jobs:
   # code and no ddev binary, and runs the installed ddev. The Windows app
   # builds and is signed with the other Windows binaries and goes into the
   # installers. macOS and Linux need CGO, so they build natively, and the
-  # artifacts job releases them: DDEV.app as a zip and a Homebrew cask, the
-  # Linux app in the Linux archives and a ddev-gui deb and rpm.
+  # artifacts job releases them: DDEV.app as a zip and in the macOS
+  # archives, the Linux app in the Linux archives and a ddev-gui deb and rpm.
   sign-macos:
     name: Sign and notarize ddev and DDEV.app on macOS
     runs-on: macos-latest
@@ -869,12 +869,6 @@ jobs:
         uses: actions/attest@v4
         with:
           subject-checksums: dist/checksums.txt
-
-      - name: Update the ddev-gui Homebrew cask
-        if: "!contains(inputs.release_tag, '-')"
-        env:
-          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
-        run: ./.ci-scripts/update-gui-cask.sh "${RELEASE_TAG}" .gotmp/bin/darwin_universal/DDEV.app.zip "${REPOSITORY_OWNER}"
 
       - name: Chocolatey windows release
         if: github.repository_owner == 'ddev'

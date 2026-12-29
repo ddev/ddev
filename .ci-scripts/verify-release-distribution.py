@@ -69,16 +69,6 @@ def verify_homebrew(repository, tag, assets, prerelease):
             digest = asset["digest"].removeprefix("sha256:")
             pattern = rf'url\s+"{re.escape(asset["browser_download_url"])}"\s+sha256\s+"{digest}"'
             require(re.search(pattern, text), f"{formula} does not reference {asset['name']} with its checksum")
-    if not prerelease:
-        text = github(f"repos/{owner}/homebrew-ddev/contents/Casks/ddev-gui.rb",
-                      "application/vnd.github.raw+json").decode()
-        version = tag.removeprefix("v")
-        asset = assets[f"ddev-gui_macos-universal.{tag}.zip"]
-        digest = asset["digest"].removeprefix("sha256:")
-        url = asset["browser_download_url"]
-        require(f'version "{version}"' in text and f'sha256 "{digest}"' in text
-                and f'url "{url}"' in text.replace("#{version}", version),
-                f"ddev-gui cask does not reference {asset['name']} with its checksum")
 
 
 def verify_cloudsmith(version, expected_names):
