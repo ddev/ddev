@@ -552,7 +552,7 @@ func handleMainConfigArgs(cmd *cobra.Command, _ []string, app *ddevapp.DdevApp, 
 		xhprofModeReset, _ := cmd.Flags().GetBool(types.FlagXHProfModeResetName)
 
 		if xhprofModeReset {
-			app.XHProfMode = types.FlagXHProfModeDefault
+			app.XHProfMode = types.XHProfModeEmpty
 		}
 	}
 

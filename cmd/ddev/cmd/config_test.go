@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ddev/ddev/pkg/config/types"
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/exec"
 	"github.com/ddev/ddev/pkg/fileutil"
@@ -537,6 +538,33 @@ func TestConfigInvalidProjectname(t *testing.T) {
 		assert.NotContains(out, "You may now run 'ddev start'")
 		_ = os.Remove(filepath.Join(tmpdir, ".ddev", "config.yaml"))
 	}
+}
+
+func TestConfigXHProfModeReset(t *testing.T) {
+	origDir, _ := os.Getwd()
+	tmpDir := testcommon.CreateTmpDir(t.Name())
+	err := os.Chdir(tmpDir)
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		err = os.Chdir(origDir)
+		asrt.NoError(t, err)
+		out, err := exec.RunHostCommand(DdevBin, "delete", "-Oy", t.Name())
+		asrt.NoError(t, err, "output=%s", out)
+		_ = os.RemoveAll(tmpDir)
+	})
+
+	out, err := exec.RunHostCommand(DdevBin, "config", "--project-type=php", "--project-name="+t.Name(), "--xhprof-mode=prepend")
+	require.NoError(t, err, "output=%s", out)
+	app, err := ddevapp.NewApp(tmpDir, false)
+	require.NoError(t, err)
+	require.Equal(t, types.XHProfModePrepend, app.XHProfMode)
+
+	out, err = exec.RunHostCommand(DdevBin, "config", "--xhprof-mode-reset")
+	require.NoError(t, err, "output=%s", out)
+	app, err = ddevapp.NewApp(tmpDir, false)
+	require.NoError(t, err)
+	require.Equal(t, types.XHProfModeEmpty, app.XHProfMode)
 }
 
 // TestCmdConfigHasAllowedLocation tests to ensure that 'ddev config'
