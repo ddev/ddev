@@ -135,6 +135,7 @@ func TestProcessHooks(t *testing.T) {
 		t.Cleanup(func() { _ = os.Remove(filepath.Join(app.AppRoot, "pre-exec-count.txt")) })
 		_, _, err = app.Exec(&ddevapp.ExecOpts{Cmd: "true"})
 		require.NoError(t, err)
+		require.NoError(t, app.MutagenSyncFlush())
 		got, err := os.ReadFile(filepath.Join(app.AppRoot, "pre-exec-count.txt"))
 		require.NoError(t, err)
 		require.Equal(t, "pre-exec-ran\n", string(got))
