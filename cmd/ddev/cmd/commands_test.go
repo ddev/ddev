@@ -636,7 +636,7 @@ func TestLaunchCommand(t *testing.T) {
 	app.ExternalURLs = map[string]string{"18448": externalURL, "8088": "https://primary.example.com"}
 	err = app.WriteConfig()
 	require.NoError(t, err)
-	for target, expect := range map[string]string{"": "https://primary.example.com", "path": "https://primary.example.com/path", ":18448": externalURL} {
+	for target, expect := range map[string]string{"": "https://primary.example.com", "path": "https://primary.example.com/path", ":18448": externalURL, ":8088/path": "https://primary.example.com/path"} {
 		c = DdevBin + ` launch --print-url ` + target
 		out, err = exec.RunHostCommand("bash", "-c", c)
 		require.NoError(t, err, `couldn't run "%s", output=%s`, c, out)

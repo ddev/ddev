@@ -77,16 +77,19 @@ http://* | https://*) url="${target}" ;;
 # Port, maybe with a path, such as :3000 or :3000/path
 :*)
   port="${target#:}"
+  port="${port%%[/?#]*}"
+  path="${target#":${port}"}"
   if [ -n "${DDEV_PRIMARY_EXTERNAL_URL:-}" ]; then
     url="$(get_external_url "${port}")"
     if [ -z "${url}" ]; then
       echo "No external URL is configured for port ${port}" >&2
       exit 1
     fi
+    url="${url%/}${path}"
   else
     hostname="${DDEV_PRIMARY_URL_WITHOUT_PORT#*://}"
-    scheme="$(get_port_scheme "${port%%[/?#]*}")"
-    url="${scheme:-${DDEV_SCHEME}}://${hostname}:${port}"
+    scheme="$(get_port_scheme "${port}")"
+    url="${scheme:-${DDEV_SCHEME}}://${hostname}:${port}${path}"
   fi
   ;;
 # Path on the site
