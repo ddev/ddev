@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
+	"github.com/ddev/ddev/pkg/dotenv"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/testcommon"
 	asrt "github.com/stretchr/testify/assert"
@@ -126,21 +127,7 @@ MAIL_PORT=1025`
 				err = app.PostStartAction()
 				require.NoError(t, err)
 
-				// Check that .env file was created and contains database settings
-				envContent, err := os.ReadFile(filepath.Join(subtestDir, ".env"))
-				require.NoError(t, err)
-				envStr := string(envContent)
-
-				assert.Contains(envStr, `DB_HOST="db"`)
-				assert.Contains(envStr, fmt.Sprintf(`DB_PORT="%s"`, db.port))
-				assert.Contains(envStr, `DB_DATABASE="db"`)
-				assert.Contains(envStr, `DB_USERNAME="db"`)
-				assert.Contains(envStr, `DB_PASSWORD="db"`)
-				assert.Contains(envStr, fmt.Sprintf(`DB_CONNECTION="%s"`, db.connection))
-				assert.Contains(envStr, `MAIL_MAILER="smtp"`)
-				assert.Contains(envStr, `MAIL_HOST="127.0.0.1"`)
-				assert.Contains(envStr, `MAIL_PORT="1025"`)
-				assert.Contains(envStr, fmt.Sprintf(`APP_URL="%s"`, app.GetPrimaryURL()))
+				requireEnvValues(t, filepath.Join(subtestDir, ".env"), laravelDdevEnv(app, db.port, db.connection))
 			})
 		}
 	})
@@ -194,29 +181,13 @@ DB_CONNECTION=mysql`
 		err = app.PostStartAction()
 		require.NoError(t, err)
 
-		// Check that .env file was updated but database settings were preserved
-		envContent, err := os.ReadFile(filepath.Join(subtestDir, ".env"))
-		require.NoError(t, err)
-		envStr := string(envContent)
-
-		// Database settings should NOT be overwritten when db container is omitted
-		assert.NotContains(envStr, `DB_HOST="db"`)
-		assert.NotContains(envStr, `DB_DATABASE="db"`)
-		assert.NotContains(envStr, `DB_USERNAME="db"`)
-		assert.NotContains(envStr, `DB_PASSWORD="db"`)
-
-		// Mail settings should still be set
-		assert.Contains(envStr, `MAIL_MAILER="smtp"`)
-		assert.Contains(envStr, `MAIL_HOST="127.0.0.1"`)
-		assert.Contains(envStr, `MAIL_PORT="1025"`)
-		// APP_URL should be set to the primary URL
-		assert.Contains(envStr, fmt.Sprintf(`APP_URL="%s"`, app.GetPrimaryURL()))
-
-		// Original external database configuration should be preserved
-		assert.Contains(envStr, "DB_HOST=ddev-external-db")
-		assert.Contains(envStr, "DB_DATABASE=external_db")
-		assert.Contains(envStr, "DB_USERNAME=external_user")
-		assert.Contains(envStr, "DB_PASSWORD=external_pass")
+		// The external database settings stay, and the others are set
+		want := laravelDdevEnv(app, "3306", "mysql")
+		want["DB_HOST"] = "ddev-external-db"
+		want["DB_DATABASE"] = "external_db"
+		want["DB_USERNAME"] = "external_user"
+		want["DB_PASSWORD"] = "external_pass"
+		requireEnvValues(t, filepath.Join(subtestDir, ".env"), want)
 	})
 
 	// Test 3: Laravel project with ddev- prefixed host (should be overwritten)
@@ -267,29 +238,8 @@ DB_CONNECTION=mysql`
 		err = app.PostStartAction()
 		require.NoError(t, err)
 
-		// Check that .env file was updated but ddev- prefixed host was preserved
-		envContent, err := os.ReadFile(filepath.Join(subtestDir, ".env"))
-		require.NoError(t, err)
-		envStr := string(envContent)
-
-		// When ddev- prefixed host is found, ALL database settings should be still be overwritten
-		assert.NotContains(envStr, "DB_HOST=ddev-external-project-db")
-		assert.NotContains(envStr, "DB_PORT=3306")
-		assert.NotContains(envStr, "DB_DATABASE=external_db")
-		assert.NotContains(envStr, "DB_USERNAME=external_user")
-		assert.NotContains(envStr, "DB_PASSWORD=external_pass")
-		assert.NotContains(envStr, "DB_CONNECTION=mysql")
-
-		assert.Contains(envStr, `DB_HOST="db"`)
-		assert.Contains(envStr, `DB_PORT="3306"`)
-		assert.Contains(envStr, `DB_DATABASE="db"`)
-		assert.Contains(envStr, `DB_USERNAME="db"`)
-		assert.Contains(envStr, `DB_PASSWORD="db"`)
-		assert.Contains(envStr, `DB_CONNECTION="mariadb"`)
-		assert.Contains(envStr, `MAIL_MAILER="smtp"`)
-		assert.Contains(envStr, `MAIL_HOST="127.0.0.1"`)
-		assert.Contains(envStr, `MAIL_PORT="1025"`)
-		assert.Contains(envStr, fmt.Sprintf(`APP_URL="%s"`, app.GetPrimaryURL()))
+		// Every database setting is overwritten
+		requireEnvValues(t, filepath.Join(subtestDir, ".env"), laravelDdevEnv(app, "3306", "mariadb"))
 	})
 
 	// Test 4: Laravel project with disable_settings_management
@@ -345,7 +295,7 @@ DB_DATABASE=my_custom_db`
 		assert.Equal(originalEnv, strings.TrimSpace(envStr))
 		assert.Contains(envStr, "DB_HOST=my-custom-host")
 		assert.Contains(envStr, "DB_PORT=5432")
-		assert.NotContains(envStr, `MAIL_MAILER="smtp"`)
+		assert.NotContains(envStr, "MAIL_MAILER")
 	})
 
 	// Test 5: Laravel project with different ddev-prefixed hostnames
@@ -404,28 +354,37 @@ DB_CONNECTION=mysql`, hostname)
 			err = app.PostStartAction()
 			require.NoError(t, err)
 
-			// Check that ALL database settings were preserved
-			envResult, err := os.ReadFile(filepath.Join(subtestDir, ".env"))
-			require.NoError(t, err)
-			envStr := string(envResult)
-
-			// Custom database settings should be overwritten
-			assert.NotContains(envStr, fmt.Sprintf("DB_HOST=%s", hostname), "Original DB_HOST should be overwritten")
-			assert.NotContains(envStr, "DB_DATABASE=external_db", "DB_DATABASE should be overwritten")
-			assert.NotContains(envStr, "DB_USERNAME=external_user", "DB_USERNAME should be overwritten")
-			assert.NotContains(envStr, "DB_PASSWORD=external_pass", "DB_PASSWORD should be overwritten")
-
-			// All settings should still be managed by DDEV
-			assert.Contains(envStr, `DB_HOST="db"`)
-			assert.Contains(envStr, `DB_PORT="3306"`)
-			assert.Contains(envStr, `DB_DATABASE="db"`)
-			assert.Contains(envStr, `DB_USERNAME="db"`)
-			assert.Contains(envStr, `DB_PASSWORD="db"`)
-			assert.Contains(envStr, `DB_CONNECTION="mariadb"`)
-			assert.Contains(envStr, `MAIL_MAILER="smtp"`)
-			assert.Contains(envStr, `MAIL_HOST="127.0.0.1"`)
-			assert.Contains(envStr, `MAIL_PORT="1025"`)
-			assert.Contains(envStr, fmt.Sprintf(`APP_URL="%s"`, app.GetPrimaryURL()))
+			// Every database setting is overwritten
+			requireEnvValues(t, filepath.Join(subtestDir, ".env"), laravelDdevEnv(app, "3306", "mariadb"))
 		}
 	})
+}
+
+// laravelDdevEnv returns the values DDEV manages in a Laravel .env.
+func laravelDdevEnv(app *ddevapp.DdevApp, dbPort string, dbConnection string) map[string]string {
+	return map[string]string{
+		"APP_URL":       app.GetPrimaryURL(),
+		"DB_CONNECTION": dbConnection,
+		"DB_HOST":       "db",
+		"DB_PORT":       dbPort,
+		"DB_DATABASE":   "db",
+		"DB_USERNAME":   "db",
+		"DB_PASSWORD":   "db",
+		"MAIL_MAILER":   "smtp",
+		"MAIL_HOST":     "127.0.0.1",
+		"MAIL_PORT":     "1025",
+	}
+}
+
+// requireEnvValues compares values, since DDEV leaves a line that already has
+// the right one as written, with or without quotes.
+func requireEnvValues(t *testing.T, path string, want map[string]string) {
+	t.Helper()
+	env, err := dotenv.ReadApp(path)
+	require.NoError(t, err)
+	got := map[string]string{}
+	for name := range want {
+		got[name] = env[name]
+	}
+	require.Equal(t, want, got)
 }
