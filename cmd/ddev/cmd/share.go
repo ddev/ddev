@@ -170,7 +170,7 @@ ddev share myproject`,
 		select {
 		case shareURL = <-urlChan:
 			if shareURL == "" {
-				killProcessTree(providerCmd)
+				_ = killProvider(providerCmd, done)
 				util.Failed("Provider '%s' did not output a URL", providerName)
 			}
 		case <-sigChan:
@@ -178,7 +178,7 @@ ddev share myproject`,
 			stop()
 			util.Failed("Interrupted before tunnel URL was established")
 		case <-time.After(60 * time.Second):
-			killProcessTree(providerCmd)
+			_ = killProvider(providerCmd, done)
 			util.Failed("Provider '%s' did not output a URL within 60 seconds", providerName)
 		}
 
@@ -186,7 +186,7 @@ ddev share myproject`,
 		shareURL = strings.TrimSpace(shareURL)
 		parsedURL, err := url.Parse(shareURL)
 		if err != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") {
-			killProcessTree(providerCmd)
+			_ = killProvider(providerCmd, done)
 			util.Failed("Provider '%s' output invalid URL: %s", providerName, shareURL)
 		}
 
@@ -274,9 +274,21 @@ func stopProvider(cmd *exec.Cmd, done <-chan error, signals <-chan os.Signal, ti
 			}
 		case <-deadline:
 		}
-		killProcessTree(cmd)
-		return <-done
+		return killProvider(cmd, done)
 	}
+}
+
+// killProvider kills the provider's process tree and returns its exit error
+// once it has exited.
+func killProvider(cmd *exec.Cmd, done <-chan error) error {
+	killProcessTree(cmd)
+	err := <-done
+	// The first kill can miss a child the provider was just forking. On
+	// Windows, the PID may already be reused.
+	if !nodeps.IsWindows() {
+		killProcessTree(cmd)
+	}
+	return err
 }
 
 // printQRCode prints target as a QR code for scanning with a phone, using
