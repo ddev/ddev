@@ -408,17 +408,24 @@ func PushGlobalTraefikConfig(activeApps []*DdevApp) error {
 		// Router is running - copy directly to it using container name without leading slash
 		// This triggers fsnotify reliably because changes happen inside the container that's watching
 		containerName := strings.TrimPrefix(router.Names[0], "/")
-		err = dockerutil.CopyIntoContainer(globalTraefikDir, containerName, RouterTraefikDir, "custom-global-config")
+		stagingDir := ".staging-" + util.RandString(6)
+		// Traefik watches the config directory and would load half-written files.
+		err = dockerutil.CopyIntoContainer(globalTraefikDir, containerName, path.Join(RouterTraefikDir, stagingDir), "custom-global-config")
 		if err != nil {
 			return fmt.Errorf("failed to copy global Traefik config to router container: %v", err)
 		}
 
-		// Fix ownership of copied files to match what CopyIntoVolume does
-		chownCmd := fmt.Sprintf("chown -R %s %s", uid, RouterTraefikDir)
-		stdout, stderr, err := dockerutil.Exec(router.ID, chownCmd, "0")
+		// Sorted, so that certs are in place before the config that refers to them.
+		installCmd := fmt.Sprintf(`set -e
+cd %[1]s/%[2]s
+chown -R %[3]s .
+find . ! -type d | sort | while read -r f; do mkdir -p "../${f%%/*}"; mv -f "$f" "../$f"; done
+cd .. && rm -rf %[2]s
+find . -maxdepth 1 -name ".staging-*" -mmin +60 -exec rm -rf {} + || true`, RouterTraefikDir, stagingDir, uid)
+		stdout, stderr, err := dockerutil.Exec(router.ID, installCmd, "0")
 		if err != nil {
-			util.Debug("Failed to chown traefik files (stdout=%s, stderr=%s): %v", stdout, stderr, err)
-			return fmt.Errorf("failed to set ownership on traefik files: %v", err)
+			util.Debug("Failed to install traefik files (stdout=%s, stderr=%s): %v", stdout, stderr, err)
+			return fmt.Errorf("failed to install traefik files in router container: %v", err)
 		}
 
 		util.Verbose("Copied global Traefik config in %s directly to router container %s", globalTraefikDir, containerName)
