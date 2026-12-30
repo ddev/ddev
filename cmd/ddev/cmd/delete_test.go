@@ -211,7 +211,11 @@ func TestDeleteCmdRunsDeleteHooks(t *testing.T) {
 		_ = os.Chdir(origDir)
 	})
 
-	out, err := exec.RunHostCommand(DdevBin, "delete", "-Oy", app.Name)
+	// An earlier test may have deleted the project, and hooks run only for a registered one
+	out, err := exec.RunHostCommand(DdevBin, "start", "-y")
+	require.NoError(t, err, "failed to start, out=%s, err=%v", out, err)
+
+	out, err = exec.RunHostCommand(DdevBin, "delete", "-Oy", app.Name)
 	require.NoError(t, err, "failed to delete, out=%s, err=%v", out, err)
 	require.Contains(t, out, "pre-delete-ran")
 	require.Contains(t, out, "post-delete-ran")
