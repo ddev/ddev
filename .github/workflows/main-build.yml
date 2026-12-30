@@ -228,8 +228,15 @@ jobs:
           # certificate. signtool doesn't retry a failed TSA request, so fall
           # back to the next server; never sign without a timestamp.
           sign() {
+            local tsa out
             for tsa in ${SIGNTOOL_TSAS}; do
-              if signtool sign -fd SHA256 -tr "${tsa}" -td SHA256 "$@"; then return 0; fi
+              if out=$(signtool sign -fd SHA256 -tr "${tsa}" -td SHA256 "$@" 2>&1); then echo "${out}"; return 0; fi
+              echo "${out}"
+              # ERROR_CANCELLED: the token wants its password, so no server can help.
+              if [[ "${out,,}" == *0x800704c7* ]]; then
+                echo "::error::The signing token probably needs its password. Enter it on tb-win11-06, then rerun; see https://docs.ddev.com/en/stable/developers/release-management/"
+                return 1
+              fi
               echo "signtool sign with timestamp server ${tsa} failed, trying the next one"
               sleep 10
             done
@@ -349,8 +356,15 @@ jobs:
           if [ "${DDEV_WINDOWS_SIGN}" != "true" ]; then echo "Warning: DDEV_WINDOWS_SIGN=${DDEV_WINDOWS_SIGN} is not true"; exit 0; fi
           # See "Sign Windows binaries" for why every signature is timestamped.
           sign() {
+            local tsa out
             for tsa in ${SIGNTOOL_TSAS}; do
-              if signtool sign -fd SHA256 -tr "${tsa}" -td SHA256 "$@"; then return 0; fi
+              if out=$(signtool sign -fd SHA256 -tr "${tsa}" -td SHA256 "$@" 2>&1); then echo "${out}"; return 0; fi
+              echo "${out}"
+              # ERROR_CANCELLED: the token wants its password, so no server can help.
+              if [[ "${out,,}" == *0x800704c7* ]]; then
+                echo "::error::The signing token probably needs its password. Enter it on tb-win11-06, then rerun; see https://docs.ddev.com/en/stable/developers/release-management/"
+                return 1
+              fi
               echo "signtool sign with timestamp server ${tsa} failed, trying the next one"
               sleep 10
             done
