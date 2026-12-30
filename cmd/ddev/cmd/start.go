@@ -47,6 +47,8 @@ ddev start --reset-database -y`,
 		dockerutil.EnsureDdevNetwork()
 	},
 	Run: func(cmd *cobra.Command, args []string) {
+		services := getServiceList(cmd)
+
 		// Create a global state to be injected later.
 		state := yaml.NewState(filepath.Join(globalconfig.GetGlobalDdevDir(), ".state.yaml"))
 
@@ -102,7 +104,6 @@ ddev start --reset-database -y`,
 		}
 
 		noCache, _ := cmd.Flags().GetBool("no-cache")
-		services, _ := cmd.Flags().GetStringSlice("service")
 		profilesFlag, _ := cmd.Flags().GetString("profiles")
 		startOptions := ddevapp.StartOptions{Profiles: splitProfiles(profilesFlag), Services: services, NoCache: noCache}
 		seedSnapshot, _ := cmd.Flags().GetString("seed-snapshot")

@@ -11,6 +11,7 @@ import (
 	"github.com/ddev/ddev/pkg/util"
 	"github.com/docker/compose/v5/cmd/display"
 	"github.com/docker/compose/v5/pkg/api"
+	"github.com/moby/moby/api/types/container"
 	"github.com/spf13/cobra"
 )
 
@@ -23,6 +24,7 @@ var UtilityRebuildCmd = &cobra.Command{
 	Short:             "Rebuilds the project's Docker cache with verbose output and restarts the project or the specified services.",
 	Aliases:           []string{"refresh"},
 	Run: func(cmd *cobra.Command, args []string) {
+		services := getServiceList(cmd)
 		if len(args) > 1 {
 			util.Failed("This command only takes one optional argument: project name")
 		}
@@ -52,7 +54,6 @@ var UtilityRebuildCmd = &cobra.Command{
 		composeRenderedPath := app.DockerComposeFullRenderedYAMLPath()
 		withoutCache := !cmd.Flags().Changed("cache")
 
-		services, _ := cmd.Flags().GetStringSlice("service")
 		if buildAll {
 			services = nil
 		}
@@ -124,10 +125,16 @@ var UtilityRebuildCmd = &cobra.Command{
 		}
 
 		// Recreate only the services that have a container, so a rebuild doesn't
-		// start a profile service that wasn't started.
+		// start a profile service that wasn't started. With web, also bring back
+		// the services that have exited, for example after a reboot.
 		var recreate []string
-		for _, service := range services {
-			if c, err := app.FindContainerByType(service); err == nil && c != nil {
+		for _, service := range buildProject.ServiceNames() {
+			c, err := app.FindContainerByType(service)
+			if err != nil || c == nil {
+				continue
+			}
+			exited := c.State != container.StateRunning
+			if slices.Contains(services, service) || (exited && slices.Contains(services, "web")) {
 				recreate = append(recreate, service)
 			}
 		}

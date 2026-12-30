@@ -166,13 +166,16 @@ func (app *DdevApp) composeStop(project *composeTypes.Project, services ...strin
 }
 
 // composeDown removes the containers of the named services and their dependents.
+// It keeps the networks, which the other services still use.
 func (app *DdevApp) composeDown(project *composeTypes.Project, services []string) error {
 	ctx, svc, err := dockerutil.NewComposeService()
 	if err != nil {
 		return err
 	}
 	defer dockerutil.CloseComposeService(svc)
-	return svc.Down(ctx, project.Name, api.DownOptions{Project: project, Services: services})
+	withoutNetworks := *project
+	withoutNetworks.Networks = nil
+	return svc.Down(ctx, project.Name, api.DownOptions{Project: &withoutNetworks, Services: services})
 }
 
 // builtProfileServices returns the profile services with build: whose images
@@ -183,6 +186,17 @@ func builtProfileServices(project *composeTypes.Project) []string {
 	var services []string
 	for name, service := range project.DisabledServices {
 		if service.Build != nil && imageExists(project, name, service) {
+			services = append(services, name)
+		}
+	}
+	return services
+}
+
+// unbuiltServices returns the services with build: whose images don't exist locally.
+func unbuiltServices(project *composeTypes.Project) []string {
+	var services []string
+	for name, service := range project.Services {
+		if service.Build != nil && !imageExists(project, name, service) {
 			services = append(services, name)
 		}
 	}

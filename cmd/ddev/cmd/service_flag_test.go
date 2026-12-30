@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
+	"github.com/ddev/ddev/pkg/dockerutil"
 	"github.com/ddev/ddev/pkg/exec"
+	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/require"
 )
 
@@ -51,8 +53,13 @@ func TestCmdStartStopService(t *testing.T) {
 	out, err = exec.RunHostCommand(DdevBin, "stop", "-s", "db")
 	require.NoError(t, err, "output='%s'", out)
 	require.Contains(t, out, "Stopped db in "+site.Name)
+	require.NotContains(t, out, "still in use")
 	require.True(t, hasContainer("web"))
 	require.False(t, hasContainer("db"))
+
+	out, err = exec.RunHostCommand(DdevBin, "stop", "-s", "db")
+	require.NoError(t, err, "output='%s'", out)
+	require.Contains(t, out, "Already stopped in "+site.Name+": db")
 
 	for _, args := range [][]string{
 		{"start", "-s", "web", "--all"},
@@ -65,5 +72,30 @@ func TestCmdStartStopService(t *testing.T) {
 		require.Error(t, err, "args=%v", args)
 		require.Contains(t, out, "were all set", "args=%v", args)
 	}
+	for _, args := range [][]string{{"start"}, {"stop"}, {"restart"}, {"utility", "rebuild"}} {
+		for _, value := range []string{"", "web,"} {
+			out, err = exec.RunHostCommand(DdevBin, append(args, "-s", value)...)
+			require.Error(t, err, "args=%v value='%s'", args, value)
+			require.Contains(t, out, "--service needs a service name", "args=%v value='%s'", args, value)
+		}
+	}
 	require.True(t, hasContainer("web"))
+
+	out, err = exec.RunHostCommand(DdevBin, "start", "-y", "-s", "db")
+	require.NoError(t, err, "output='%s'", out)
+
+	// The containers exit in a reboot, and rebuilding web must bring db back too.
+	ctx, apiClient, err := dockerutil.GetDockerClient()
+	require.NoError(t, err)
+	timeout := 30
+	for _, service := range []string{"web", "db"} {
+		c, err := app.FindContainerByType(service)
+		require.NoError(t, err)
+		_, err = apiClient.ContainerStop(ctx, c.ID, client.ContainerStopOptions{Timeout: &timeout})
+		require.NoError(t, err)
+	}
+	out, err = exec.RunHostCommand(DdevBin, "utility", "rebuild", "--cache")
+	require.NoError(t, err, "output='%s'", out)
+	require.True(t, app.ServiceReady("web"))
+	require.True(t, app.ServiceReady("db"))
 }

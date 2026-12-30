@@ -2139,7 +2139,8 @@ func (app *DdevApp) start(o StartOptions) error {
 
 	buildProject, buildOptions := project, api.BuildOptions{NoCache: o.NoCache}
 	if o.NoCache && len(o.Services) > 0 {
-		buildOptions.Services = o.Services
+		// Without an image, compose would try to pull a dependency before building it.
+		buildOptions.Services = append(unbuiltServices(project), o.Services...)
 	} else if o.NoCache {
 		// Build applies NoCache only to enabled services, so enable every profile.
 		if buildProject, err = app.loadRenderedProject([]string{"*"}); err != nil {
@@ -2627,39 +2628,50 @@ func (app *DdevApp) RestartServices(services []string, o StartOptions) error {
 }
 
 // StopServices removes the containers of the named services and their dependents.
-// It stops the project when no other container is left.
-func (app *DdevApp) StopServices(services []string) error {
+// It stops the project when no other container is left, and returns the services it stopped.
+func (app *DdevApp) StopServices(services []string) ([]string, error) {
 	_ = app.DockerEnv()
 	if err := app.WriteDockerComposeYAML(); err != nil {
-		return err
+		return nil, err
 	}
 	project, err := app.loadRenderedProject([]string{"*"})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	selected, err := project.WithSelectedServices(services, composeTypes.IncludeDependents)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	stopped := selected.ServiceNames()
 	containers, err := dockerutil.FindContainersByLabels(map[string]string{
 		"com.docker.compose.project": app.GetComposeProjectName(),
 		"com.docker.compose.oneoff":  "False",
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	othersLeft := slices.ContainsFunc(containers, func(c container.Summary) bool {
-		return !slices.Contains(stopped, c.Labels["com.docker.compose.service"])
-	})
+	var stopped []string
+	othersLeft := false
+	for _, c := range containers {
+		name := c.Labels["com.docker.compose.service"]
+		if _, ok := selected.Services[name]; !ok {
+			othersLeft = true
+		} else if !slices.Contains(stopped, name) {
+			stopped = append(stopped, name)
+		}
+	}
+	slices.Sort(stopped)
+
+	if len(stopped) == 0 {
+		return nil, nil
+	}
 	if !othersLeft {
-		return app.Stop(false, false)
+		return stopped, app.Stop(false, false)
 	}
 	down := func() error { return app.composeDown(project, stopped) }
-	if c, _ := app.FindContainerByType("web"); c != nil && slices.Contains(stopped, "web") {
-		return app.stopWeb(down)
+	if slices.Contains(stopped, "web") {
+		return stopped, app.stopWeb(down)
 	}
-	return down()
+	return stopped, down()
 }
 
 // stopWeb calls stop between the stop hooks, with the Mutagen sync paused.

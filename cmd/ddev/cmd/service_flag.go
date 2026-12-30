@@ -1,7 +1,10 @@
 package cmd
 
 import (
+	"slices"
+
 	"github.com/ddev/ddev/pkg/ddevapp"
+	"github.com/ddev/ddev/pkg/util"
 	"github.com/spf13/cobra"
 )
 
@@ -24,4 +27,14 @@ func addServiceListFlag(cmd *cobra.Command, value []string, verb string, existin
 			cmd.MarkFlagsMutuallyExclusive("service", name)
 		}
 	}
+}
+
+// getServiceList returns the services from addServiceListFlag's flag. It fails on an empty name,
+// as from an unset variable in a script, because no services means the whole project.
+func getServiceList(cmd *cobra.Command) []string {
+	services, _ := cmd.Flags().GetStringSlice("service")
+	if cmd.Flags().Changed("service") && (len(services) == 0 || slices.Contains(services, "")) {
+		util.Failed("--service needs a service name, for example --service=web")
+	}
+	return services
 }

@@ -53,6 +53,11 @@ func TestStartStopServices(t *testing.T) {
 	start := func(services ...string) error {
 		return app.StartWith(ddevapp.StartOptions{Services: services})
 	}
+	stop := func(service string) []string {
+		stopped, err := app.StopServices([]string{service})
+		require.NoError(t, err)
+		return stopped
+	}
 
 	// A db hook must not fail a start that leaves db out.
 	app.FailOnHookFail = true
@@ -69,7 +74,7 @@ func TestStartStopServices(t *testing.T) {
 	require.NoError(t, app.StartAppForService("web"))
 	require.Empty(t, containerID("db"))
 
-	require.NoError(t, app.StopServices([]string{"db"}))
+	require.Empty(t, stop("db"))
 	require.Equal(t, webID, containerID("web"))
 
 	require.NoError(t, start("needsdb"))
@@ -93,19 +98,19 @@ func TestStartStopServices(t *testing.T) {
 	require.True(t, ddevapp.XHGuiStatus(app))
 	require.Equal(t, webID, containerID("web"))
 
-	require.NoError(t, app.StopServices([]string{"db"}))
+	require.Equal(t, []string{"db", "needsdb", "xhgui"}, stop("db"))
 	require.Empty(t, containerID("xhgui"))
 	require.Empty(t, containerID("db"))
 	require.Empty(t, containerID("needsdb"))
 	require.NotEmpty(t, containerID("alone"))
 	require.Equal(t, webID, containerID("web"))
 
-	require.NoError(t, app.StopServices([]string{"web"}))
+	require.Equal(t, []string{"web"}, stop("web"))
 	require.Empty(t, containerID("web"))
 	status, _ := app.SiteStatus()
 	require.Equal(t, ddevapp.SiteUnhealthy, status)
 
-	require.NoError(t, app.StopServices([]string{"alone"}))
+	require.Equal(t, []string{"alone"}, stop("alone"))
 	status, _ = app.SiteStatus()
 	require.Equal(t, ddevapp.SiteStopped, status)
 }

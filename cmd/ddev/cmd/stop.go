@@ -55,6 +55,7 @@ ddev stop --all
 ddev stop --all --stop-ssh-agent
 ddev stop --remove-data`,
 	Run: func(cmd *cobra.Command, args []string) {
+		services := getServiceList(cmd)
 		if createSnapshot && stopOmitSnapshot {
 			util.Failed("Illegal option combination: --snapshot and --omit-snapshot:")
 		}
@@ -72,8 +73,6 @@ ddev stop --remove-data`,
 			instrumentationApp = projects[0]
 		}
 
-		services, _ := cmd.Flags().GetStringSlice("service")
-
 		// Iterate through the list of projects built above, removing each one.
 		for _, project := range projects {
 			status, _ := project.SiteStatus()
@@ -86,10 +85,15 @@ ddev stop --remove-data`,
 
 			if len(services) > 0 {
 				serviceList := strings.Join(services, ", ")
-				if err := project.StopServices(services); err != nil {
+				stopped, err := project.StopServices(services)
+				if err != nil {
 					util.Failed("Failed to stop %s in %s: %v", serviceList, project.GetName(), err)
 				}
-				util.Success("Stopped %s in %s", serviceList, project.GetName())
+				if len(stopped) == 0 {
+					util.Success("Already stopped in %s: %s", project.GetName(), serviceList)
+					continue
+				}
+				util.Success("Stopped %s in %s", strings.Join(stopped, ", "), project.GetName())
 				continue
 			}
 

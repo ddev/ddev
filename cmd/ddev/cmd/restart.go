@@ -34,6 +34,7 @@ ddev restart --reset-database`,
 		dockerutil.EnsureDdevNetwork()
 	},
 	Run: func(cmd *cobra.Command, args []string) {
+		services := getServiceList(cmd)
 		projects, err := getRequestedProjects(args, restartAll)
 		if err != nil {
 			util.Failed("Failed to get project(s): %v", err)
@@ -49,7 +50,6 @@ ddev restart --reset-database`,
 
 		noCache, _ := cmd.Flags().GetBool("no-cache")
 		profilesFlag, _ := cmd.Flags().GetString("profiles")
-		services, _ := cmd.Flags().GetStringSlice("service")
 		serviceList := strings.Join(services, ", ")
 		seedSnapshot, _ := cmd.Flags().GetString("seed-snapshot")
 		resetDatabase, _ := cmd.Flags().GetBool("reset-database")

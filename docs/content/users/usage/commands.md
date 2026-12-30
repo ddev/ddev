@@ -2203,7 +2203,7 @@ See also: [Troubleshooting port conflicts](troubleshooting.md#web-server-ports-a
 
 Rebuilds the project's Docker cache with verbose output and restarts the project or the specified services.
 
-Services that have a container get a new one with the rebuilt image, and the rest of the project keeps running. If `web` has no container, rebuilding it starts the whole project.
+Services that have a container get a new one with the rebuilt image, and the rest of the project keeps running. If `web` has no container, rebuilding it starts the whole project. Rebuilding `web` also brings back services that have exited, for example after a reboot.
 
 Flags:
 
