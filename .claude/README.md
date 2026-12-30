@@ -110,11 +110,11 @@ reordered flag or a URL in a variable defeats.
 
 `extraKnownMarketplaces` declares the
 [ddev/agent-skills](https://github.com/ddev/agent-skills) marketplace, and
-`enabledPlugins` turns on its `ddev` plugin, which holds the `/ddev:commit`,
-`/ddev:review` and `/ddev:ci-failure` skills. Both keys apply only after
-someone trusts this folder. Claude Code then registers the marketplace and
-shows its plugin trust warning before it installs the plugin. Updates come from
-`claude plugin marketplace update ddev-agent-skills`, then
+`enabledPlugins` turns on its `ddev` plugin, which holds the
+[`/ddev:` skills](https://github.com/ddev/agent-skills#skills). Both keys apply
+only after someone trusts this folder. Claude Code then registers the
+marketplace and shows its plugin trust warning before it installs the plugin.
+Updates come from `claude plugin marketplace update ddev-agent-skills`, then
 `claude plugin update ddev@ddev-agent-skills` and a new session.
 
 ## Instruction loading
