@@ -61,7 +61,7 @@ fi
 # The restore_snapshot arg stays with the container, so a plain `docker restart`
 # passes it again. This marker keeps that from overwriting newer data. DDEV
 # creates a new container, without the marker, for each restore.
-RESTORED_MARKER=/var/tmp/.snapshot_restored
+RESTORED_MARKER=/var/log/.snapshot_restored
 
 # Set to the directory a snapshot or seed is extracted to, for later removal.
 # Stays empty for a snapshot directory, which belongs to the user.

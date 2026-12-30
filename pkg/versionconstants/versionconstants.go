@@ -79,7 +79,7 @@ var WebTagBranch = "v1.26.0-alpha1"
 var DBImg = "ddev/ddev-dbserver"
 
 // BaseDBTag is the main tag, DBTag is constructed from it
-var BaseDBTag = "00d1d47c09" // 20261223_rfay_snapshot_restore_cleanup-00d1d47c09
+var BaseDBTag = "8d4cc8e110" // 20261223_rfay_snapshot_restore_cleanup-8d4cc8e110
 
 // BaseDBTagBranch is the branch BaseDBTag's content was built from.
 var BaseDBTagBranch = "20261223_rfay_snapshot_restore_cleanup"
