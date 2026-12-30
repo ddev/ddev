@@ -517,7 +517,7 @@ func TestCustomGlobalConfig(t *testing.T) {
 
 	// Verify the middleware is loaded by Traefik via its API
 	dockerIP, _ := dockerutil.GetDockerIP()
-	monitorPort := globalconfig.DdevGlobalConfig.TraefikMonitorPort
+	monitorPort := ddevapp.TraefikMonitorPort()
 	middlewaresURL := "http://" + dockerIP + ":" + monitorPort + "/api/http/middlewares"
 
 	// Query Traefik API for middlewares - the custom middleware should be listed

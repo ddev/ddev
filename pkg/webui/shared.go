@@ -8,7 +8,6 @@ import (
 
 	"github.com/ddev/ddev/pkg/ddevapp"
 	"github.com/ddev/ddev/pkg/dockerutil"
-	"github.com/ddev/ddev/pkg/globalconfig"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
@@ -62,7 +61,7 @@ func (s *Server) handleShared(w http.ResponseWriter, _ *http.Request) {
 		if svc.Name == "ddev-router" && c != nil {
 			svc.Errors = ddevapp.GetRouterConfigErrors()
 			if ip, err := dockerutil.GetDockerIP(); err == nil {
-				svc.Dashboard = "http://" + net.JoinHostPort(ip, globalconfig.DdevGlobalConfig.TraefikMonitorPort)
+				svc.Dashboard = "http://" + net.JoinHostPort(ip, ddevapp.TraefikMonitorPort())
 			}
 		}
 		out = append(out, svc)

@@ -761,7 +761,7 @@ If `timezone` is unset, DDEV will attempt to derive it from the host system time
 
 ## `traefik_monitor_port`
 
-Specify an alternate port for the Traefik (ddev-router) monitor port. This defaults to 10999 and rarely needs to be changed, but can be changed in cases of port conflicts.
+Specify an alternate port for the Traefik (ddev-router) monitor port. This defaults to 10999 and rarely needs to be changed. If the port is busy when the router starts, DDEV uses a free port in the 30000–32000 range instead, and `ddev list` shows the URL.
 
 | Type | Default | Usage
 | -- | -- | --
