@@ -520,7 +520,7 @@ func (app *DdevApp) ValidateConfig() error {
 	if !IsRouterDisabled(app) {
 		for _, hn := range slices.Concat(app.AdditionalHostnames, app.AdditionalFQDNs) {
 			if strings.Contains(app.expandHostname(hn), "$") {
-				return fmt.Errorf("the %s project has an unsupported variable in hostname '%s', use only ${DDEV_SITENAME}, ${DDEV_PROJECT} or ${DDEV_TLD}", app.Name, hn).(invalidHostname)
+				return fmt.Errorf("the %s project has an unsupported variable in hostname '%s', use only ${DDEV_SITENAME} or ${DDEV_PROJECT}, or ${DDEV_TLD} in additional_fqdns", app.Name, hn).(invalidHostname)
 			}
 		}
 		for _, hn := range app.AdditionalHostnames {
