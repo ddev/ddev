@@ -125,7 +125,7 @@
       "uniqueItems": true
     },
     "additional_hostnames": {
-      "description": "List of hostnames for the project. ${DDEV_SITENAME}, ${DDEV_PROJECT} and ${DDEV_TLD} are replaced by the project's values.",
+      "description": "List of hostnames for the project, without the top-level domain. ${DDEV_SITENAME} and ${DDEV_PROJECT} are replaced by the project name.",
       "type": "array",
       "items": {
         "type": "string"

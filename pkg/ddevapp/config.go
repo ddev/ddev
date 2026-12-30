@@ -516,11 +516,22 @@ func (app *DdevApp) ValidateConfig() error {
 		return nil
 	}
 
+	// Validate hostname variables as written, GetHostnames changes them to lowercase
+	if !IsRouterDisabled(app) {
+		for _, hn := range slices.Concat(app.AdditionalHostnames, app.AdditionalFQDNs) {
+			if strings.Contains(app.expandHostname(hn), "$") {
+				return fmt.Errorf("the %s project has an unsupported variable in hostname '%s', use only ${DDEV_SITENAME} or ${DDEV_PROJECT}, or ${DDEV_TLD} in additional_fqdns", app.Name, hn).(invalidHostname)
+			}
+		}
+		for _, hn := range app.AdditionalHostnames {
+			if strings.Contains(hn, "DDEV_TLD") {
+				return fmt.Errorf("the %s project has '%s' in additional_hostnames, which already end in '.%s', remove ${DDEV_TLD} or use additional_fqdns", app.Name, hn, app.ProjectTLD).(invalidHostname)
+			}
+		}
+	}
+
 	// Validate hostnames
 	for _, hn := range app.GetHostnames() {
-		if strings.Contains(hn, "$") {
-			return fmt.Errorf("the %s project has an unsupported variable in hostname '%s', use only ${DDEV_SITENAME}, ${DDEV_PROJECT} or ${DDEV_TLD}", app.Name, hn).(invalidHostname)
-		}
 		// If they have provided "*.<hostname>" then ignore the *. part.
 		hn = strings.TrimPrefix(hn, "*.")
 		if hn == nodeps.DdevDefaultTLD {

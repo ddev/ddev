@@ -1212,9 +1212,14 @@ additional_fqdns:
 
 	for _, bad := range []string{"${DDEV_HOSTNAME}", "a.$HOME", "a.${DDEV_SITENAME:-x}", "a.$${DDEV_SITENAME}", "${}a", "a.${DDEV_SITENAME", "a$"} {
 		app.AdditionalHostnames, app.AdditionalFQDNs = []string{bad}, nil
-		require.ErrorContains(t, app.ValidateConfig(), "unsupported variable", "additional_hostnames: %s", bad)
+		require.ErrorContains(t, app.ValidateConfig(), "unsupported variable in hostname '"+bad+"'", "additional_hostnames: %s", bad)
 		app.AdditionalHostnames, app.AdditionalFQDNs = nil, []string{bad}
-		require.ErrorContains(t, app.ValidateConfig(), "unsupported variable", "additional_fqdns: %s", bad)
+		require.ErrorContains(t, app.ValidateConfig(), "unsupported variable in hostname '"+bad+"'", "additional_fqdns: %s", bad)
+	}
+
+	for _, bad := range []string{"ui.${DDEV_SITENAME}.${DDEV_TLD}", "ui.$DDEV_TLD"} {
+		app.AdditionalHostnames, app.AdditionalFQDNs = []string{bad}, nil
+		require.ErrorContains(t, app.ValidateConfig(), "'"+bad+"' in additional_hostnames")
 	}
 
 	// Without the router, hostnames are not used or validated
