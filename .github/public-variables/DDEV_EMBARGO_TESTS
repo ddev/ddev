@@ -1,3 +1,4 @@
 # TestAcquiaPush # some comment
 TestLagoon  # Lagoon's API is down 2026-12-26, https://status.amazee.io/incidents/k5sxmw0zqs0v 
 Drupal CMS  # install blocked by masterminds/html5 advisories 2026-12-28, remove after Drupal core release with https://www.drupal.org/i/3650007 (see also https://www.drupal.org/i/3650012)
+TestPantheon # mysql access now denied, see https://github.com/ddev/ddev/issues/9486
