@@ -227,6 +227,18 @@ A macOS or Windows failure can appear after the fix is public, so keep the time 
 5. Release, then publish the advisory.
 6. Delete the branch from `ddev/ddev-security-ci`.
 
+### Working on Several Fixes
+
+Give each fix its own branch and pull request in `ddev/ddev-security-ci`, and start each branch from current `main`. Test runs on different branches don't cancel each other. If someone should see only one of the fixes, share it in that advisory's private fork.
+
+Release fixes together when they are ready at about the same time, change the same code, or one hints at the other:
+
+1. Merge the branches into a temporary branch in `ddev/ddev-security-ci`, such as `test-both`, and run the tests there. Fixes that pass alone can still break each other.
+2. Open a public pull request for each fix at the same time, so that each can be reverted alone. Merge them one after the other.
+3. Make one release, then publish all the advisories with the same fixed version.
+
+Don't delay an urgent fix for another one. Release it alone, then rebase the other branch onto the new `main` and run its tests again. Check that the public branch name, commit, pull request, and release notes don't mention the unreleased fix.
+
 ### Set Up the Private Repository
 
 An organization owner does this once:
