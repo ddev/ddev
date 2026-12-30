@@ -50,8 +50,7 @@ ddev composer create-project --prefer-dist --no-interaction --no-dev psr/log .
 		}
 
 		// Ensure project is running
-		status, _ := app.SiteStatus()
-		if status != ddevapp.SiteRunning {
+		if !app.ServiceReady("web") {
 			err = app.CreateDocroot()
 			if err != nil {
 				util.Failed("Could not create docroot at %s: %v", app.GetAbsDocroot(false), err)

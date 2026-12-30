@@ -21,8 +21,8 @@ var RestartCmd = &cobra.Command{
 	Long: `Stops named projects and then starts them back up again.
 With --service, only the named services get new containers, which also brings
 back a service that is unhealthy or has crashed, and the rest of the project
-keeps running. Restarting web restarts the whole project, with the optional
-services that were started.`,
+keeps running. A named service that isn't running starts, as with
+'ddev start --service'.`,
 	Example: `ddev restart
 ddev restart <project1> <project2>
 ddev restart --all
@@ -34,6 +34,7 @@ ddev restart --reset-database`,
 		dockerutil.EnsureDdevNetwork()
 	},
 	Run: func(cmd *cobra.Command, args []string) {
+		services := getServiceList(cmd)
 		projects, err := getRequestedProjects(args, restartAll)
 		if err != nil {
 			util.Failed("Failed to get project(s): %v", err)
@@ -49,7 +50,6 @@ ddev restart --reset-database`,
 
 		noCache, _ := cmd.Flags().GetBool("no-cache")
 		profilesFlag, _ := cmd.Flags().GetString("profiles")
-		services, _ := cmd.Flags().GetStringSlice("service")
 		serviceList := strings.Join(services, ", ")
 		seedSnapshot, _ := cmd.Flags().GetString("seed-snapshot")
 		resetDatabase, _ := cmd.Flags().GetBool("reset-database")
@@ -90,26 +90,12 @@ ddev restart --reset-database`,
 	},
 }
 
-// serviceListCompletionFunc completes a comma-separated list of the
-// project's services, only those with a container when existingOnly is set.
-func serviceListCompletionFunc(existingOnly bool) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
-	serviceNames := ddevapp.GetServiceNamesFunc(existingOnly)
-	return func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		names, _ := serviceNames(cmd, args, toComplete)
-		return configCompletionFuncWithCommas(names)(cmd, args, toComplete)
-	}
-}
-
 func registerRestartCmd() {
 	RestartCmd.Flags().BoolP("skip-confirmation", "y", false, "Skip any confirmation steps")
 	RestartCmd.Flags().BoolP("no-cache", "", false, "Rebuild custom Docker image layers without cache")
 	RestartCmd.Flags().BoolVarP(&restartAll, "all", "a", false, "Restart all projects")
 	RestartCmd.Flags().String("profiles", "", "Start optional comma-separated docker compose profiles")
-	RestartCmd.Flags().StringSliceP("service", "s", nil, "Restart only these comma-separated services")
-	_ = RestartCmd.RegisterFlagCompletionFunc("service", serviceListCompletionFunc(true))
 	addResetDatabaseFlags(RestartCmd)
-	for _, flag := range []string{"all", "profiles", "reset-database", "seed-snapshot"} {
-		RestartCmd.MarkFlagsMutuallyExclusive("service", flag)
-	}
+	addServiceListFlag(RestartCmd, nil, "Restart", false)
 	RootCmd.AddCommand(RestartCmd)
 }

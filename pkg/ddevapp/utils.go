@@ -503,10 +503,12 @@ func GetProjectNamesFunc(status string, numArgs int) func(*cobra.Command, []stri
 // GetServiceNamesFunc returns a function for autocompleting service names for service flag.
 // If existingOnly is true, only names of existing services will be returned.
 func GetServiceNamesFunc(existingOnly bool) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
-	return func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
-		// the project name can be passed as an argument
+	return func(cmd *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+		// The project name comes from --project, or else from the first argument
 		projectName := ""
-		if len(args) > 0 {
+		if flag := cmd.Flags().Lookup("project"); flag != nil {
+			projectName = flag.Value.String()
+		} else if len(args) > 0 {
 			projectName = args[0]
 		}
 		app, err := GetActiveApp(projectName)

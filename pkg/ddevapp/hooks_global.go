@@ -70,6 +70,19 @@ func (app *DdevApp) globalExecServiceMissing(t Task) (string, bool) {
 	return "", false
 }
 
+// execServiceNotStarted returns true if t is an exec task for a project service without a container.
+func (app *DdevApp) execServiceNotStarted(t Task) (string, bool) {
+	e, ok := t.(ExecTask)
+	if !ok || app.ComposeYaml == nil {
+		return "", false
+	}
+	if _, defined := app.ComposeYaml.Services[e.service]; !defined {
+		return "", false
+	}
+	c, err := app.FindContainerByType(e.service)
+	return e.service, err == nil && c == nil
+}
+
 // globalHooksSummary describes the global hooks that apply to this project,
 // like "2 post-start, 1 pre-start", or returns "" when there are none.
 func (app *DdevApp) globalHooksSummary() string {

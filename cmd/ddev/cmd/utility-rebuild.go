@@ -11,13 +11,11 @@ import (
 	"github.com/ddev/ddev/pkg/util"
 	"github.com/docker/compose/v5/cmd/display"
 	"github.com/docker/compose/v5/pkg/api"
+	"github.com/moby/moby/api/types/container"
 	"github.com/spf13/cobra"
 )
 
-var (
-	buildAll        bool
-	rebuildServices []string
-)
+var buildAll bool
 
 // UtilityRebuildCmd implements the ddev utility rebuild command
 var UtilityRebuildCmd = &cobra.Command{
@@ -26,6 +24,7 @@ var UtilityRebuildCmd = &cobra.Command{
 	Short:             "Rebuilds the project's Docker cache with verbose output and restarts the project or the specified services.",
 	Aliases:           []string{"refresh"},
 	Run: func(cmd *cobra.Command, args []string) {
+		services := getServiceList(cmd)
 		if len(args) > 1 {
 			util.Failed("This command only takes one optional argument: project name")
 		}
@@ -33,10 +32,6 @@ var UtilityRebuildCmd = &cobra.Command{
 		projectName := ""
 		if len(args) == 1 {
 			projectName = args[0]
-		}
-
-		if cmd.Flags().Changed("all") && cmd.Flags().Changed("service") {
-			util.Failed("--all flag cannot be used with --service flag")
 		}
 
 		_, err := dockerutil.DownloadDockerBuildxIfNeeded()
@@ -59,7 +54,6 @@ var UtilityRebuildCmd = &cobra.Command{
 		composeRenderedPath := app.DockerComposeFullRenderedYAMLPath()
 		withoutCache := !cmd.Flags().Changed("cache")
 
-		services := rebuildServices
 		if buildAll {
 			services = nil
 		}
@@ -121,11 +115,9 @@ var UtilityRebuildCmd = &cobra.Command{
 		}
 		util.Success("Rebuilt %s service cache for %s in %s", serviceList, app.Name, buildDuration)
 
-		// Restart the entire project only when changing "web",
-		// since app.Start() includes a lot of extra logic
-		// and just restarting the web service isn't enough here
-		if slices.Contains(services, "web") {
-			if err = app.RestartKeepingProfiles(ddevapp.StartOptions{}); err != nil {
+		// Without web there is no running project to preserve
+		if c, _ := app.FindContainerByType("web"); c == nil && slices.Contains(services, "web") {
+			if err = app.Restart(); err != nil {
 				util.Failed("Failed to restart project: %v", err)
 			}
 			util.Success("Restarted %s", app.GetName())
@@ -133,17 +125,29 @@ var UtilityRebuildCmd = &cobra.Command{
 		}
 
 		// Recreate only the services that have a container, so a rebuild doesn't
-		// start a profile service that wasn't started.
+		// start a profile service that wasn't started. With web, also bring back
+		// the services that have exited, for example after a reboot.
 		var recreate []string
-		for _, service := range services {
-			if c, err := app.FindContainerByType(service); err == nil && c != nil {
+		for _, service := range buildProject.ServiceNames() {
+			c, err := app.FindContainerByType(service)
+			if err != nil || c == nil {
+				continue
+			}
+			exited := c.State != container.StateRunning
+			if slices.Contains(services, service) || (exited && slices.Contains(services, "web")) {
 				recreate = append(recreate, service)
 			}
 		}
 		if len(recreate) > 0 {
 			recreateList := strings.Join(recreate, ", ")
 			output.UserOut.Printf("Recreating %s...", recreateList)
-			if err = app.RecreateServices(recreate); err != nil {
+			// web needs setup beyond its container
+			if slices.Contains(recreate, "web") {
+				err = app.RestartServices(recreate, ddevapp.StartOptions{})
+			} else {
+				err = app.RecreateServices(recreate)
+			}
+			if err != nil {
 				util.Failed("Failed to recreate %s: %v", recreateList, err)
 			}
 			util.Success("Recreated %s for %s", recreateList, app.GetName())
@@ -155,6 +159,5 @@ func registerUtilityRebuildCmd() {
 	UtilityCmd.AddCommand(UtilityRebuildCmd)
 	UtilityRebuildCmd.Flags().BoolVarP(&buildAll, "all", "a", false, "Rebuild all services and restart the project")
 	UtilityRebuildCmd.Flags().Bool("cache", false, "Keep Docker cache")
-	UtilityRebuildCmd.Flags().StringSliceVarP(&rebuildServices, "service", "s", []string{"web"}, "Rebuild these comma-separated services and restart them")
-	_ = UtilityRebuildCmd.RegisterFlagCompletionFunc("service", serviceListCompletionFunc(false))
+	addServiceListFlag(UtilityRebuildCmd, []string{"web"}, "Rebuild and restart", false)
 }
