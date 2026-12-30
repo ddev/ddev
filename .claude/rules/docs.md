@@ -8,23 +8,9 @@ paths:
 
 ## Checks
 
-CI's `docs-check.yml` also runs these three, and none of them run as part of
-`make staticrequired`:
-
-```bash
-make textlint     # Terminology and stop words, per .textlintrc; README.md and docs/ only
-make pyspelling   # Spellcheck, per .spellcheck.yml
-make linkspector  # External link check
-```
-
-Before committing a change in `docs/`, run `make staticrequired`,
-`make textlint` and `make pyspelling`, which takes about 30 seconds. Add a
-correct word that the spellcheck rejects to `.spellcheckwordlist.txt`. Leave
-`make linkspector` to CI, unless you are debugging a hit it raised.
-
-`.textlintrc` enforces DDEV's spellings: `DDEV` rather than `ddev` in prose,
-`VS Code`, `HTTP`, `HTTPS`, and `web server` as two words. The lowercase `ddev`
-is correct in a command or code span, where the linter does not look.
+`AGENTS.md` says which checks to run before a commit. Add a correct word that
+the spellcheck rejects to `.spellcheckwordlist.txt`. Leave `make linkspector`
+to CI, unless you are debugging a hit it raised.
 
 ## Line wrapping: committed files versus GitHub bodies
 

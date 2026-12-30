@@ -2,7 +2,6 @@
 paths:
   - "containers/ddev-webserver/**"
   - "pkg/ddevapp/webserver_config_assets/**"
-  - "pkg/ddevapp/ddevapp.go"
 ---
 
 # Webserver config has two independent copies — keep them in sync

@@ -5,52 +5,49 @@ paths:
 
 # Go code in DDEV
 
-## Windows compatibility
+## Windows
 
-Two mistakes account for nearly all Windows breakage here, and neither shows up
-on the machine where the change is written — passing tests on macOS or Linux is
-not evidence either way.
+Tests that pass on macOS or Linux say nothing about these two, so check each
+change that builds a host path or parses text:
 
-**`path` vs `path/filepath`.** Use `filepath` for host paths, and `path` only
-for paths inside a container, URLs, and embed paths. golangci-lint flags the
-other `path` functions, but not `path.Join` or a manual `"/"` join on a host
-path.
+- **Paths.** Use `filepath` for host paths, and `path` only inside a container,
+  in URLs, and for embed paths. golangci-lint misses `path.Join` and a manual
+  `"/"` join on a host path.
+- **Line endings.** Windows tools write CRLF. Trim both characters, as in
+  `strings.TrimRight(s, "\r\n")`, keep other whitespace that matters, and never
+  assume the width of a line ending in an offset.
 
-**Line endings.** Windows tools can produce CRLF. When removing line endings
-from command output or text files, handle both `\r` and `\n`, for example
-`strings.TrimRight(s, "\r\n")` for trailing line endings. Preserve other
-whitespace and file contents when they are significant. Avoid offsets or
-substring lengths that assume a fixed line-ending width.
+golangci-lint, in `make` and in the edit hook, skips files for other platforms,
+but CI lints them. After changing a `_windows.go` file or a `//go:build`
+constraint, lint its package for that platform too:
+`GOOS=windows golangci-lint run ./winpkg/...`. To validate a Windows change,
+run `make windows_amd64`, which also builds the installer.
 
-When a change builds a host path or parses text by offset, check it against
-both rules before moving on.
+## Helpers
 
-## OS-specific files
-
-golangci-lint checks only the files that build for its `GOOS`, so `make`
-and the edit hook skip files for other platforms; CI lints each one. After
-changing a file with an OS suffix such as `_windows.go` or a `//go:build`
-constraint, lint its package for that platform too, for example
-`GOOS=windows golangci-lint run ./winpkg/...`.
-
-## gopls
+Reuse DDEV's helpers instead of writing your own or calling the standard
+library: search `pkg/nodeps` (OS and environment checks), `pkg/fileutil` (files
+and directories), `pkg/util` (output, prompts, slices, paths),
+`pkg/dockerutil`, and `pkg/testcommon` (test setup, output capture). For
+example, use `nodeps.IsWindows()`, not `runtime.GOOS`. `nodeps.IsLinux()` is
+also true inside WSL2; check that with `nodeps.IsWSL2()`.
 
 When a gopls MCP server or LSP is connected, find a function's callers through
-its references before changing its signature or behavior. Helpers like
-`dockerutil.GetDockerClient` have dozens of callers, and a grep also matches
-longer names such as `GetDockerClientInfo`. Symbol search returns mostly
-`vendor/` results, so grep in `pkg/` and `cmd/` is often quicker for locating
-code. Diagnostics are a fast first check; `make` and `go test` have the final
-word.
+its references before changing its signature or behavior: grep also matches
+longer names, such as `GetDockerClientInfo` for `GetDockerClient`. To locate
+code, grep `pkg/` and `cmd/`, because symbol search returns mostly `vendor/`.
+Its diagnostics can be stale, so trust `make` and `go test` instead.
 
-## Comments
+## Tests
 
-The rules and the length budget in `AGENTS.md` apply here unchanged. Two Go
-specifics:
+Use `require`, not `assert`. To check only that code compiles, run
+`go test -run '^$' ./pkg/<package>`.
 
-Blank lines inside a doc comment are the normal way to keep a long one
-readable, but not a license to exceed the eight-line budget.
+Integration tests in `pkg/ddevapp/` and `cmd/` start real projects. They need a
+Docker that can access your home directory; without it they fail rather than
+skip. `go test -short` does nothing here.
 
-A test's name and assertions already say what is being tested. Comment only
-what they do not show — a non-obvious setup step, or why the test skips under
-some condition.
+`GOTEST_SHORT` cuts them to one test site: an integer picks which one (`22`,
+used by CI, is drupal12), and any other value takes the first.
+`DDEV_RUN_TEST_ANYWAY=true` runs the tests that skip because of it or because a
+platform is unreliable. `DDEV_DEBUG=true` prints the commands that ddev runs.
