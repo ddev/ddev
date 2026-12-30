@@ -528,4 +528,4 @@ RUN chmod ugo+rx /usr/local/bin/* && \
     chmod -R ugo+rw /usr/local/xhgui.collector
 SHELL ["/bin/sh", "-c"]
 ### ----------------------------END ddev-webserver--------------------------------
-# ddev-release-marker: v1.26.0-alpha1
+# ddev-release-marker: v1.26.0-alpha2
