@@ -94,13 +94,10 @@ func TestOmitSnapshotOnDeleteGlobal(t *testing.T) {
 
 	t.Cleanup(func() {
 		defer func() { _ = os.Chdir(origDir) }()
+		// Stop containers started under the temporary global dir before removing it.
+		out, err := exec.RunHostCommand(DdevBin, "delete", "-Oy", site.Name)
 		testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir)
-		// Ensure the project is started again for other tests from site.Dir,
-		// not origDir, to avoid creating a stray .ddev/config.yaml in the package directory
-		_ = os.Chdir(site.Dir)
-		out, err := exec.RunHostCommand(DdevBin, "config", "--auto")
-		require.NoError(t, err, "output='%s'", out)
-		out, err = exec.RunHostCommand(DdevBin, "start", "-y")
+		_ = os.RemoveAll(filepath.Join(site.Dir, ".ddev", "db_snapshots"))
 		require.NoError(t, err, "output='%s'", out)
 	})
 
@@ -194,10 +191,12 @@ func TestOmitSnapshotOnDeleteGlobal(t *testing.T) {
 func TestDeleteCmdRunsDeleteHooks(t *testing.T) {
 	origDir, _ := os.Getwd()
 	site := TestSites[0]
+	app := ensureTestSiteListed(t, site)
 	err := os.Chdir(site.Dir)
 	require.NoError(t, err)
-	app, err := ddevapp.GetActiveApp("")
-	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = os.Chdir(origDir)
+	})
 	t.Setenv("NO_COLOR", "1")
 
 	hooksFile := app.GetConfigPath("config.hooks.yaml")
@@ -206,9 +205,6 @@ func TestDeleteCmdRunsDeleteHooks(t *testing.T) {
 
 	t.Cleanup(func() {
 		_ = os.Remove(hooksFile)
-		out, err := exec.RunHostCommand(DdevBin, "config", "--auto")
-		require.NoError(t, err, "output='%s'", out)
-		_ = os.Chdir(origDir)
 	})
 
 	// An earlier test may have deleted the project, and hooks run only for a registered one

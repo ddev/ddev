@@ -40,10 +40,7 @@ func TestCmdExecBadArgs(t *testing.T) {
 // when stdin is a terminal. A test has no terminal, so it starts the child
 // through dockerutil.ExecInChild.
 func TestCmdExecTerminalChild(t *testing.T) {
-	app, err := ddevapp.NewApp(TestSites[0].Dir, false)
-	require.NoError(t, err)
-	err = app.Start()
-	require.NoError(t, err)
+	app := ensureTestSiteRunning(t, TestSites[0])
 	// 200 KB, more than Linux allows in one environment variable.
 	bigArgs := slices.Repeat([]string{strings.Repeat("a", 2000)}, 100)
 	// Engines word this error differently; Podman's says only "received 500".
@@ -116,8 +113,7 @@ func TestCmdExec(t *testing.T) {
 		assert.NoError(err)
 		_ = os.RemoveAll(testDir)
 	})
-	app, err := ddevapp.GetActiveApp(site.Name)
-	assert.NoError(err)
+	app := ensureTestSiteRunning(t, site)
 
 	// Test default invocation
 	out, err = exec.RunHostCommand(DdevBin, "exec", "pwd")

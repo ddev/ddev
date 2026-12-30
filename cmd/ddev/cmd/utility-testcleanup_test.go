@@ -19,6 +19,7 @@ func TestUtilityTestCleanupCmd(t *testing.T) {
 
 	diagnosticAppName := "tryddevproject-" + t.Name()
 	otherAppName := TestSites[0].Name
+	ensureTestSiteListed(t, TestSites[0])
 
 	testDir := testcommon.CreateTmpDir(diagnosticAppName)
 	err := os.Chdir(testDir)

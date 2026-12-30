@@ -39,10 +39,13 @@ func TestHomeadditions(t *testing.T) {
 	err = os.Chdir(site.Dir)
 	require.NoError(t, err)
 	t.Cleanup(func() {
+		// Stop containers started under the temporary global dir before removing it.
+		out, delErr := exec.RunHostCommand(DdevBin, "delete", "-Oy", site.Name)
 		err = os.Chdir(origDir)
 		assert.NoError(err)
 		_ = os.RemoveAll(projectHomeadditionsDir)
 		testcommon.ResetGlobalDdevDir(t, tmpXdgConfigHomeDir)
+		assert.NoError(delErr, "output='%s'", out)
 	})
 
 	// Before we can symlink global, need to make sure anything is already gone

@@ -450,6 +450,8 @@ func TestAddonGetWithDependencies(t *testing.T) {
 		assert := asrt.New(t)
 		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis-commander")
 		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis")
+		assert.NoFileExists(filepath.Join(site.Dir, ".ddev", "docker-compose.redis-commander.yaml"))
+		assert.NoFileExists(filepath.Join(site.Dir, ".ddev", "docker-compose.redis.yaml"))
 		err = os.Chdir(origDir)
 		assert.NoError(err)
 	})
@@ -500,8 +502,10 @@ func TestAddonGetSkipDepsFlag(t *testing.T) {
 
 	t.Cleanup(func() {
 		assert := asrt.New(t)
-		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis")
 		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis-commander")
+		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis")
+		assert.NoFileExists(filepath.Join(site.Dir, ".ddev", "docker-compose.redis-commander.yaml"))
+		assert.NoFileExists(filepath.Join(site.Dir, ".ddev", "docker-compose.redis.yaml"))
 		err = os.Chdir(origDir)
 		assert.NoError(err)
 	})
@@ -533,14 +537,16 @@ func TestAddonGetRuntimeDependencies(t *testing.T) {
 
 	// Ensure clean state before testing
 	_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "runtime-deps-addon")
-	_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis")
 	_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis-commander")
+	_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis")
 
 	t.Cleanup(func() {
 		assert := asrt.New(t)
 		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "runtime-deps-addon")
-		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis")
 		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis-commander")
+		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis")
+		assert.NoFileExists(app.GetConfigPath("docker-compose.redis-commander.yaml"))
+		assert.NoFileExists(app.GetConfigPath("docker-compose.redis.yaml"))
 		err = os.Chdir(origDir)
 		assert.NoError(err)
 	})
@@ -577,14 +583,16 @@ func TestAddonGetPostInstallRuntimeDependencies(t *testing.T) {
 
 	// Ensure clean state before testing
 	_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "post-install-runtime-deps-addon")
-	_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis")
 	_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis-commander")
+	_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis")
 
 	t.Cleanup(func() {
 		assert := asrt.New(t)
 		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "post-install-runtime-deps-addon")
-		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis")
 		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis-commander")
+		_, _ = exec.RunHostCommand(DdevBin, "add-on", "remove", "mock-redis")
+		assert.NoFileExists(app.GetConfigPath("docker-compose.redis-commander.yaml"))
+		assert.NoFileExists(app.GetConfigPath("docker-compose.redis.yaml"))
 		err = os.Chdir(origDir)
 		assert.NoError(err)
 	})
@@ -619,6 +627,7 @@ func TestCmdAddonProjectFlag(t *testing.T) {
 
 	site := TestSites[0]
 	// Explicitly don't chdir to the project
+	ensureTestSiteListed(t, site)
 
 	t.Cleanup(func() {
 		_, err := exec.RunHostCommand(DdevBin, "add-on", "remove", "redis", "--project", site.Name)
