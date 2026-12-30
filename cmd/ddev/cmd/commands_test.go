@@ -633,10 +633,10 @@ func TestLaunchCommand(t *testing.T) {
 
 	// The "&" is escaped in the JSON that the script reads
 	externalURL := "https://external.example.com/?a=1&b=2"
-	app.ExternalURLs = map[string]string{"18448": externalURL, "8088": "https://primary.example.com"}
+	app.ExternalURLs = map[string]string{"18448": externalURL, "8088": "https://primary.example.com", "18025": "https://proxy.example.com/18025/"}
 	err = app.WriteConfig()
 	require.NoError(t, err)
-	for target, expect := range map[string]string{"": "https://primary.example.com", "path": "https://primary.example.com/path", ":18448": externalURL, ":8088/path": "https://primary.example.com/path"} {
+	for target, expect := range map[string]string{"": "https://primary.example.com", "path": "https://primary.example.com/path", ":18448": externalURL, ":8088/path": "https://primary.example.com/path", ":18025": "https://proxy.example.com/18025/", ":18025/path": "https://proxy.example.com/18025/path"} {
 		c = DdevBin + ` launch --print-url ` + target
 		out, err = exec.RunHostCommand("bash", "-c", c)
 		require.NoError(t, err, `couldn't run "%s", output=%s`, c, out)

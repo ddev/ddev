@@ -85,7 +85,8 @@ http://* | https://*) url="${target}" ;;
       echo "No external URL is configured for port ${port}" >&2
       exit 1
     fi
-    url="${url%/}${path}"
+    if [[ "${path}" == /* ]]; then url="${url%/}"; fi
+    url="${url}${path}"
   else
     hostname="${DDEV_PRIMARY_URL_WITHOUT_PORT#*://}"
     scheme="$(get_port_scheme "${port}")"
