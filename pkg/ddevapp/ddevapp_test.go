@@ -1922,6 +1922,28 @@ func TestDdevAllDatabases(t *testing.T) {
 			continue
 		}
 
+		// A restart outside DDEV must not run the restore again, see #9430
+		dbClient := app.GetDBClientCommand()
+		if dbType == nodeps.Postgres {
+			// Without ON_ERROR_STOP, psql exits 0 when a statement fails
+			dbClient = "psql -v ON_ERROR_STOP=1"
+		}
+		runSQL := func(sql string) error {
+			_, stderr, err := app.Exec(&ddevapp.ExecOpts{
+				Service: "db",
+				Cmd:     fmt.Sprintf(`echo "%s" | %s`, sql, dbClient),
+			})
+			if err != nil {
+				return fmt.Errorf("%w: %s", err, stderr)
+			}
+			return nil
+		}
+		require.NoError(t, runSQL("CREATE TABLE after_restore (id INT);"))
+		out, err := exec.RunHostCommand("docker", "restart", ddevapp.GetContainerName(app, "db"))
+		require.NoError(t, err, "could not restart db container for %s: %s", dbTypeVersion, out)
+		require.Eventually(t, func() bool { return runSQL("SELECT 1;") == nil }, 2*time.Minute, time.Second, "%s did not start again after a restart", dbTypeVersion)
+		require.NoError(t, runSQL("DROP TABLE after_restore;"), "restarting the db container lost data added after the restore for %s", dbTypeVersion)
+
 		if dbType != nodeps.Postgres {
 			// Make sure the version of db running matches expected
 			containerDBVersion, _, err := app.Exec(&ddevapp.ExecOpts{
@@ -1963,7 +1985,7 @@ func TestDdevAllDatabases(t *testing.T) {
 			nodeps.MariaDB:  fmt.Sprintf(`echo "SELECT COUNT(*) FROM users;" | %s -N`, app.GetDBClientCommand()),
 			nodeps.Postgres: `echo "SELECT COUNT(*) FROM users;" | psql -t`,
 		}
-		out, _, err := app.Exec(&ddevapp.ExecOpts{
+		out, _, err = app.Exec(&ddevapp.ExecOpts{
 			Service: "db",
 			Cmd:     c[dbType],
 		})
