@@ -97,7 +97,7 @@ Tip: If you need a zip-file to try out the "Testing a PR" process, see the [late
 
     (The binaries on the `main` branch and the final release binaries _are_ signed.)
 
-Verify the replacement worked by running `ddev -v`. The output should be something like `ddev version v1.23.5-98-g3c93ae87e`, instead of the regular `ddev version v1.23.5`. Valuable commands for debugging are `which -a ddev` and `echo $PATH`.
+Verify the replacement worked by running `ddev -v`. The output should be something like `ddev version v1.25.5-98-g3c93ae87e`, instead of the regular `ddev version v1.25.5`. Valuable commands for debugging are `which -a ddev` and `echo $PATH`.
 
 When DDEV detects a version change, it recommends [powering down](../users/usage/commands.md#poweroff) all running containers. Then, it will download the new images, if required.
 

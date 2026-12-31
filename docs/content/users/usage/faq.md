@@ -197,16 +197,16 @@ You can use the [`ddev self-upgrade`](../usage/commands.md#self-upgrade) command
 
 #### Debian, Ubuntu, or WSL2
 
-For Debian/Ubuntu/WSL2 with DDEV installed via apt, you can run `sudo apt-get update && sudo apt-get install ddev=<version>`, for example `sudo apt-get install ddev=1.23.4` to run a previous, older version of DDEV.
+For Debian/Ubuntu/WSL2 with DDEV installed via apt, you can run `sudo apt-get update && sudo apt-get install ddev=<version>`, for example `sudo apt-get install ddev=1.25.5` to run a previous, older version of DDEV.
 
 #### Homebrew
 
 Homebrew itself abandoned the ability to specify versions a few years ago, but you can still install an older release by checking out its formula from the tap's own Git history, then pinning it so `brew upgrade` doesn't move it:
 
 ```bash
-# downgrade to v1.23.5
+# downgrade to v1.25.5
 cd "$(brew --repository ddev/ddev)"
-git checkout "$(git rev-list -n 1 --grep='v1.23.5' HEAD)"
+git checkout "$(git rev-list -n 1 --grep='v1.25.5' HEAD)"
 brew trust ddev/ddev
 HOMEBREW_NO_AUTO_UPDATE=1 brew reinstall ddev/ddev/ddev
 brew pin ddev/ddev/ddev

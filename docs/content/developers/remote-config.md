@@ -115,8 +115,8 @@ user cannot influence them.
       "interval": 20,
       "infos": [
         {
-          "message": "This is a message to users of DDEV before v1.22.7",
-          "versions": "<=v1.22.6"
+          "message": "This is a message to users of DDEV before v1.25.5",
+          "versions": "<=v1.25.4"
         }
       ],
       "warnings": []

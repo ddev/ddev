@@ -194,12 +194,12 @@ Example: `dbimage_extra_packages: [netcat, telnet, sudo]` will add the `netcat`,
 You can configure a [version constraint](https://github.com/Masterminds/semver#checking-version-constraints) for DDEV that will be validated against the running DDEV executable and prevent `ddev start` from running if it doesn't validate. For example:
 
 ```yaml
-ddev_version_constraint: '>= v1.24.0-alpha1'
+ddev_version_constraint: '>= v1.25.0-alpha1'
 ```
 
 | Type | Default | Usage
 | -- | -- | --
-| :octicons-file-directory-16: project | | `>= 1.24.8`
+| :octicons-file-directory-16: project | | `>= 1.25.5`
 
 ## `default_container_timeout`
 
