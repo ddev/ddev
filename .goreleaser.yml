@@ -345,8 +345,9 @@ brews:
   license: "Apache-2.0"
   # ddev-edge brew will always be uploaded
   skip_upload: "false"
+  # From this same tap, because Homebrew doesn't add a dependency's tap.
   dependencies:
-    - name: ddev/ddev/ddev-mkcert
+    - name: ddev/ddev-edge/ddev-mkcert
   custom_block: |
     head do
       url "https://github.com/{{ .Env.REPOSITORY_OWNER }}/ddev.git", branch: "main"
@@ -363,8 +364,7 @@ brews:
           Please run:
             rm -rf "$(brew --repo #{tap.full_name})"
             brew uninstall -f ddev ddev-edge
-            brew trust ddev/ddev ddev/ddev-edge
-            brew tap ddev/ddev
+            brew trust ddev/ddev-edge
             brew install ddev/ddev-edge/ddev-edge
         EOS
       end

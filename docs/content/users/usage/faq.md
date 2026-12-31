@@ -234,13 +234,12 @@ brew trust ddev/ddev
 brew install ddev/ddev/ddev
 ```
 
-To try alpha, beta, and release candidate versions, install `ddev-edge`. It needs the `ddev/ddev` tap too, and Homebrew doesn't add that tap on its own:
+To try alpha, beta, and release candidate versions, install `ddev-edge`:
 
 ```bash
 # switch to ddev-edge
 brew uninstall --force ddev
-brew trust ddev/ddev ddev/ddev-edge
-brew tap ddev/ddev
+brew trust ddev/ddev-edge
 brew install ddev/ddev-edge/ddev-edge
 
 # go back to the latest stable release
