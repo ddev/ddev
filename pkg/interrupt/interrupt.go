@@ -147,12 +147,17 @@ func waitForCleanup(done <-chan struct{}, sigs <-chan os.Signal) {
 	}
 }
 
+// Exiting reports whether the handler has begun cleaning up before exiting.
+func Exiting() bool {
+	return exiting.Load()
+}
+
 // WaitIfExiting blocks for good once the handler has begun cleaning up before
 // exiting. Fatal error paths call it, because cleanup such as removing a
 // container makes in-flight work fail, and exiting on that failure would
 // beat the handler and report an error instead of the signal.
 func WaitIfExiting() {
-	if exiting.Load() {
+	if Exiting() {
 		select {}
 	}
 }

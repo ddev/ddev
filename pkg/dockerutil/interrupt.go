@@ -44,9 +44,18 @@ func init() {
 // daemon can list it before ContainerCreate returns. Create the container
 // with temporaryLabel set to label, and call created with ContainerCreate's
 // result once it has returned.
+//
+// It blocks for good once DDEV is exiting from an interrupt. Removing a
+// container makes the work that used it fail, and the caller may go on to
+// create another one that cleanUpInFlight, which runs once, would miss.
 func trackContainer(label string) (created func(id string, err error), untrack func()) {
 	tc := &trackedContainer{done: make(chan struct{}), label: label}
 	inFlight.Lock()
+	// Checked under the lock, so cleanUpInFlight sees every container added before it.
+	if interrupt.Exiting() {
+		inFlight.Unlock()
+		interrupt.WaitIfExiting()
+	}
 	defer inFlight.Unlock()
 	inFlight.containers[tc] = struct{}{}
 	var once sync.Once
