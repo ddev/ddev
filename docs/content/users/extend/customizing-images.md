@@ -330,7 +330,7 @@ A `pre.` file is used here so the certificate is in place before DDEV’s own bu
 
 The following environment variables are available for the web Dockerfile to use at build time:
 
-* `$BASE_IMAGE`: the base image, like `ddev/ddev-webserver:v1.24.0` ([global scope](https://docs.docker.com/build/building/variables/#scoping))
+* `$BASE_IMAGE`: the base image, like `ddev/ddev-webserver:3f9fdba839` ([global scope](https://docs.docker.com/build/building/variables/#scoping))
 * `$username`: the username inferred from your host-side username
 * `$uid`: the user ID inferred from your host-side user ID
 * `$gid`: the group ID inferred from your host-side group ID
@@ -381,7 +381,7 @@ A seed can also be baked in uncompressed, as `base_db.mbstream` (MariaDB) or `ba
 When `ddev start` seeds a fresh database volume from a baked-in seed, it says so and warns that a large one may take a while:
 
 ```
-Initializing new database volume from /mysqlbase/custom/base_db.zst baked into dbimage ddev/ddev-dbserver-mariadb-11.8:v1.25.0...
+Initializing new database volume from /mysqlbase/custom/base_db.zst baked into dbimage ddev/ddev-dbserver-mariadb-11.8:4c5477115a...
 A large database may take a while; the 600s timeout is set by default_container_timeout.
 ```
 
