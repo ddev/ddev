@@ -549,7 +549,7 @@ func hasUnspecifiedHostPort(published string) bool {
 // when dockerd starts containerd. Engines before 29.8 reject the option.
 // See https://github.com/ddev/ddev/issues/8986
 func setDefaultUmask(project *composeTypes.Project) {
-	if err := dockerutil.CheckDockerVersion(dockerutil.DockerVersionMatrix{APIVersion: "1.56", Version: "29.8"}); err != nil {
+	if !dockerutil.CanUseDockerAPI("1.56") {
 		return
 	}
 	for name, service := range project.Services {

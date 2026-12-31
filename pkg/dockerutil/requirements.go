@@ -76,6 +76,14 @@ func CheckDockerVersion(dockerVersionMatrix DockerVersionMatrix) error {
 	return nil
 }
 
+// CanUseDockerAPI reports whether requests to Docker can use features added in
+// apiVersion. The negotiated version can be lower than the engine's own, for
+// example when DOCKER_API_VERSION is set. Podman always returns false.
+func CanUseDockerAPI(apiVersion string) bool {
+	_, apiClient, err := GetDockerClient()
+	return err == nil && !IsPodman() && versions.GreaterThanOrEqualTo(apiClient.ClientVersion(), apiVersion)
+}
+
 // CheckAvailableSpace returns an error if Docker space is low
 func CheckAvailableSpace() error {
 	// stat -f -c "%a %b %S" / outputs three space-separated values:

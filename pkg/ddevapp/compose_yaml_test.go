@@ -577,7 +577,7 @@ services:
 // TestDefaultUmask checks that exec processes don't inherit umask 0000 from
 // dockerd, in any service, and that a service can still set its own umask.
 func TestDefaultUmask(t *testing.T) {
-	if err := dockerutil.CheckDockerVersion(dockerutil.DockerVersionMatrix{APIVersion: "1.56", Version: "29.8"}); err != nil {
+	if !dockerutil.CanUseDockerAPI("1.56") {
 		t.Skip("Skipping because the Docker provider does not support the umask option")
 	}
 
