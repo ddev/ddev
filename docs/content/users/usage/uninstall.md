@@ -33,7 +33,7 @@ Otherwise:
 To remove the `ddev` binary:
 
 * Find the binary location with `which -a ddev`, you may have several binaries installed in different ways. The output will give you a general idea of how you installed it.
-* On macOS or Linux with Homebrew, `brew uninstall ddev`. If you use `mkcert` for other things and it's missing afterwards, see [how to restore it](faq.md#why-is-mkcert-missing-after-a-downgrade).
+* On macOS or Linux with Homebrew, `brew uninstall ddev`.
 * For Linux or other simple installs, remove the binary. If you used the [install script](../install/ddev-installation.md#install-script-linux), use the removal command in “Need to remove a previously-installed variant?” under [Linux installation](../install/ddev-installation.md#linux), which also removes `ddev-hostname`, `mkcert`, and the experimental GUI app. For Linux installed via apt, `sudo apt-get remove ddev`.
 * On macOS, if the install script installed the experimental GUI app, or you added a link to it in Applications, remove it with `rm -rf /Applications/DDEV.app`. `brew uninstall ddev` removes the app that Homebrew installed.
 * On Windows, if you used the DDEV Windows installer, use the uninstall on the Start Menu or in the “Add or Remove Programs” section of Windows Settings.
