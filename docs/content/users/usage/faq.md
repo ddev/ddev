@@ -234,7 +234,30 @@ brew trust ddev/ddev
 brew install ddev/ddev/ddev
 ```
 
+To try alpha, beta, and release candidate versions, install `ddev-edge`. It needs the `ddev/ddev` tap too, and Homebrew doesn't add that tap on its own:
+
+```bash
+# switch to ddev-edge
+brew uninstall --force ddev
+brew trust ddev/ddev ddev/ddev-edge
+brew tap ddev/ddev
+brew install ddev/ddev-edge/ddev-edge
+
+# go back to the latest stable release
+brew uninstall --force ddev-edge
+brew trust ddev/ddev
+brew install ddev/ddev/ddev
+```
+
 Your projects are not affected by these changes.
+
+#### Why is `mkcert` missing after a downgrade?
+
+With Homebrew, DDEV v1.26.0+ installs `ddev-mkcert`, which takes the place of Homebrew's own `mkcert` in your `$PATH`. If you installed `mkcert` yourself, and then uninstall DDEV or go back to a version before v1.26.0, Homebrew removes `ddev-mkcert` but doesn't bring your `mkcert` back. DDEV then says `mkcert not found` and starts projects without HTTPS, and `brew install mkcert` and `brew link mkcert` don't help. To restore it:
+
+```bash
+brew unlink mkcert && brew link mkcert
+```
 
 #### Any platform
 
