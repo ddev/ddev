@@ -1196,7 +1196,8 @@ func GetRouterNetworkAliases(containerID string) ([]string, error) {
 // UpdateContainerNetworkAliases sets the container's network aliases on the
 // given network. Docker only allows aliases to be set at connect time, so this
 // disconnects and reconnects the container with the new alias set, which avoids
-// recreating the container.
+// recreating the container. The container keeps its IP address, because Docker
+// Desktop on Windows goes on forwarding published ports to the old one.
 func UpdateContainerNetworkAliases(containerID, networkName string, aliases []string) error {
 	ctx, apiClient, err := GetDockerClient()
 	if err != nil {
@@ -1208,17 +1209,32 @@ func UpdateContainerNetworkAliases(containerID, networkName string, aliases []st
 	if err != nil {
 		return err
 	}
-	connected := false
+	var endpoint *network.EndpointSettings
 	if inspectInfo.Container.NetworkSettings != nil {
-		_, connected = inspectInfo.Container.NetworkSettings.Networks[networkName]
+		endpoint = inspectInfo.Container.NetworkSettings.Networks[networkName]
 	}
 
-	if connected {
+	if endpoint != nil {
 		if _, err = apiClient.NetworkDisconnect(ctx, networkName, client.NetworkDisconnectOptions{
 			Container: containerID,
 		}); err != nil {
 			return fmt.Errorf("failed to disconnect container %s from network %s: %v", containerID, networkName, err)
 		}
+	}
+
+	if endpoint != nil && endpoint.IPAddress.IsValid() {
+		_, err = apiClient.NetworkConnect(ctx, networkName, client.NetworkConnectOptions{
+			Container: containerID,
+			EndpointConfig: &network.EndpointSettings{
+				Aliases:    aliases,
+				IPAMConfig: &network.EndpointIPAMConfig{IPv4Address: endpoint.IPAddress},
+			},
+		})
+		if err == nil {
+			return nil
+		}
+		// Another container may have taken the address, or the provider may not support choosing one.
+		util.Debug("Unable to reconnect container %s to network %s with its address %s: %v", containerID, networkName, endpoint.IPAddress, err)
 	}
 
 	if _, err = apiClient.NetworkConnect(ctx, networkName, client.NetworkConnectOptions{
