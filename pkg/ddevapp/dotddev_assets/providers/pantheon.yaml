@@ -24,7 +24,7 @@
 #    supported for backward compatibility. They conflict with Pantheon's own environment variables,
 #    so using DDEV_PANTHEON_SITE and DDEV_PANTHEON_ENVIRONMENT is recommended.
 #
-# 3. For `ddev push pantheon` make sure your public ssh key is configured in Pantheon (Account->SSH Keys)
+# 3. For `ddev push pantheon` make sure your public ssh key is configured in Pantheon (Account->SSH Keys), and run `ddev auth ssh`.
 #
 # 4. Check out project codebase from Pantheon. Enable the "Git Connection Mode" and use `git clone` to check out the code locally.
 #
@@ -35,13 +35,13 @@
 # 7. Run `ddev pull pantheon`. The ddev environment will download the Pantheon database and files using terminus and will import the database and files into the ddev environment. You should now be able to access the project locally.
 #    To pull from a specific environment without permanently changing your project config, use `--environment`:
 #    `ddev pull pantheon --environment="DDEV_PANTHEON_ENVIRONMENT=dev"`
-#    or with multiple variables: `ddev pull pantheon --environment="DDEV_PANTHEON_SITE=your-project,DDEV_PANTHEON_ENVIRONMENT=dev,DDEV_USE_PANTHEON_BACKUP=true,TERMINUS_MACHINE_TOKEN=abcdeyourtoken"`
+#    or with multiple variables: `ddev pull pantheon --environment="DDEV_PANTHEON_SITE=your-project,DDEV_PANTHEON_ENVIRONMENT=dev,DDEV_PANTHEON_FRESH_BACKUP=true,TERMINUS_MACHINE_TOKEN=abcdeyourtoken"`
 #
 # 8. Optionally use `ddev push pantheon` to push local files and database to Pantheon. Note that `ddev push` is a command that can potentially damage your production site, so this is not recommended.
 #
-# To use existing backups instead of generating fresh database dumps (faster), add:
-# `DDEV_USE_PANTHEON_BACKUP=true` to .ddev/.env.web or use
-# `ddev pull pantheon --environment=DDEV_USE_PANTHEON_BACKUP=true`
+# `ddev pull pantheon` downloads the latest existing database backup. To create a backup first, for current data, add:
+# `DDEV_PANTHEON_FRESH_BACKUP=true` to .ddev/.env.web or use
+# `ddev pull pantheon --environment=DDEV_PANTHEON_FRESH_BACKUP=true`
 
 # Debugging: Use `ddev exec terminus auth:whoami` to see what terminus knows about
 # `ddev exec terminus site:list` will show available sites
@@ -69,7 +69,7 @@ auth_command:
     terminus auth:login --machine-token="${TERMINUS_MACHINE_TOKEN}" || ( echo "terminus auth login failed, check your TERMINUS_MACHINE_TOKEN" && exit 1 )
     terminus aliases 2>/dev/null
 
-#make sure env is awake, and grab a fresh DB export or use existing backup
+#make sure env is awake, and download the latest database backup, creating one first if asked to or if there is none
 db_pull_command:
   command: |
     # set -x   # You can enable bash debugging output by uncommenting
@@ -85,17 +85,23 @@ db_pull_command:
     pushd /var/www/html/.ddev/.downloads >/dev/null
     echo "Waking up Pantheon environment..."
     terminus env:wake -- ${DDEV_PANTHEON_SITE}.${DDEV_PANTHEON_ENVIRONMENT}
-    if [ "${DDEV_USE_PANTHEON_BACKUP:-false}" = "true" ]; then
-      echo "Downloading latest database backup from Pantheon..."
-      terminus backup:get ${DDEV_PANTHEON_SITE}.${DDEV_PANTHEON_ENVIRONMENT} --element=database --to=db.sql.gz
-    else
-      echo "Dumping and streaming fresh/current database dump (this may take several minutes)... (You can use DDEV_USE_PANTHEON_BACKUP=true to skip this step and use an existing backup)"
-      FRESH_DB_DUMP_STRING=$(terminus connection:info "${DDEV_PANTHEON_SITE}.${DDEV_PANTHEON_ENVIRONMENT}" --field=mysql_command | sed 's,^mysql,mysqldump --no-autocommit --single-transaction --opt -Q,')
-      if [ "${DDEV_DEBUG:-}" = "true" ]; then
-        echo "Debug: FRESH_DB_DUMP_STRING=$FRESH_DB_DUMP_STRING"
-      fi
-      eval "$FRESH_DB_DUMP_STRING | gzip" | dd bs=1M status=progress of=db.sql.gz
+    SITE_ENV="${DDEV_PANTHEON_SITE}.${DDEV_PANTHEON_ENVIRONMENT}"
+    FRESH_BACKUP="${DDEV_PANTHEON_FRESH_BACKUP:-false}"
+    # An explicit DDEV_USE_PANTHEON_BACKUP=false has always meant "get current data"
+    if [ "${DDEV_USE_PANTHEON_BACKUP:-}" = "false" ]; then FRESH_BACKUP=true; fi
+    BACKUP_DATE=$(terminus backup:list "${SITE_ENV}" --element=database --format=json | jq -r '[.[].date] | max // empty | floor')
+    if [ "${FRESH_BACKUP}" != "true" ] && [ -z "${BACKUP_DATE}" ]; then
+      echo "${SITE_ENV} has no database backup, so one will be created."
+      FRESH_BACKUP=true
     fi
+    if [ "${FRESH_BACKUP}" = "true" ]; then
+      echo "Creating a database backup of ${SITE_ENV} (this may take several minutes)..."
+      terminus backup:create "${SITE_ENV}" --element=database --keep-for=1
+    else
+      echo "Using the existing database backup from $(date -d "@${BACKUP_DATE}"). For current data, use 'ddev pull pantheon --environment=DDEV_PANTHEON_FRESH_BACKUP=true'"
+    fi
+    echo "Downloading latest database backup from Pantheon..."
+    terminus backup:get "${SITE_ENV}" --element=database --to=db.sql.gz
     echo "Database download complete"
 
 files_pull_command:
@@ -131,11 +137,26 @@ db_push_command:
     pushd /var/www/html/.ddev/.downloads >/dev/null;
     echo "Waking up Pantheon environment..."
     terminus env:wake -- ${DDEV_PANTHEON_SITE}.${DDEV_PANTHEON_ENVIRONMENT}
+    # Pantheon blocks direct MySQL connections, so reach the database through an SSH tunnel.
+    # The tunnel forwards a local unix socket, and is closed when this command exits.
+    # Connection options are all explicit because ~/.my.cnf points the clients at the local db service.
+    CONNECTION_INFO=$(terminus connection:info "${DDEV_PANTHEON_SITE}.${DDEV_PANTHEON_ENVIRONMENT}" --fields=mysql_host,mysql_port,mysql_username,mysql_password,mysql_database,sftp_username --format=json)
+    info() { jq -er ".$1" <<<"${CONNECTION_INFO}"; }
+    MYSQL_HOST=$(info mysql_host)
+    MYSQL_PORT=$(info mysql_port)
+    MYSQL_USER=$(info mysql_username)
+    MYSQL_DATABASE=$(info mysql_database)
+    SSH_USER=$(info sftp_username)
+    MYSQL_PASSWORD=$(info mysql_password)
+    TUNNEL_DIR=$(mktemp -d)
+    trap 'ssh -S "${TUNNEL_DIR}/control" -O exit "${MYSQL_HOST}" >/dev/null 2>&1 || true; rm -rf "${TUNNEL_DIR}"' EXIT
+    echo "Opening SSH tunnel to the Pantheon database..."
+    ssh -f -N -M -S "${TUNNEL_DIR}/control" -o BatchMode=yes -o ConnectTimeout=20 -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L "${TUNNEL_DIR}/mysql.sock:localhost:${MYSQL_PORT}" -p 2222 "${SSH_USER}@${MYSQL_HOST}" >/dev/null || ( echo "Could not open the SSH tunnel. Check that your public ssh key is configured in Pantheon (Account->SSH Keys)." && exit 1 )
+    MYSQL_CMD=(mysql -h localhost --socket="${TUNNEL_DIR}/mysql.sock" -u "${MYSQL_USER}" --password="${MYSQL_PASSWORD}" -D "${MYSQL_DATABASE}")
     echo "Dropping existing database on Pantheon..."
-    MYSQL_CMD=$(terminus connection:info "${DDEV_PANTHEON_SITE}.${DDEV_PANTHEON_ENVIRONMENT}" --field=mysql_command)
-    eval "$MYSQL_CMD -e 'DROP DATABASE pantheon; CREATE DATABASE pantheon;'"
+    "${MYSQL_CMD[@]}" -e "DROP DATABASE ${MYSQL_DATABASE}; CREATE DATABASE ${MYSQL_DATABASE};"
     echo "Uploading database to Pantheon..."
-    gzip -dc db.sql.gz | eval "$MYSQL_CMD"
+    gzip -dc db.sql.gz | "${MYSQL_CMD[@]}"
     echo "Database push complete"
 
 # push is very useful for non-production environments, but can be
