@@ -19,7 +19,7 @@ agents, open it directly.
 | `containers/` or image tags | `.claude/rules/images.md` |
 | Apache/nginx config or templates | `.claude/rules/webserver-config.md` |
 | `pkg/tui` (`ddev tui`) | `.claude/rules/tui.md` |
-| A commit, PR, or issue | `/ddev:commit`, see [Git workflow](#git-workflow) |
+| A commit, PR, or issue | `/ddev:commit`, `/ddev:pr` or `/ddev:issue`, see [Git workflow](#git-workflow) |
 
 This file **wins** over DDEV's
 [organization-wide patterns](https://raw.githubusercontent.com/ddev/.github/main/AGENTS.md).
@@ -165,8 +165,9 @@ one and push that instead.
 other PR's commits too. If the change depends on one, say so and wait for it
 to merge.
 
-Write a commit message, PR, or issue with the `/ddev:commit` skill, which
-`.claude/settings.json` sets up after you trust this folder. Without it, run
+Write a commit message with the `/ddev:commit` skill, a PR with `/ddev:pr`, and
+an issue with `/ddev:issue`. `.claude/settings.json` sets them up after you
+trust this folder. Without them, run
 `claude plugin install ddev --marketplace ddev/agent-skills`, or follow the
 organization patterns linked above. Titles use
 [Conventional Commits](https://www.conventionalcommits.org/):
