@@ -18,9 +18,6 @@ import (
 
 // TestCmdSSH runs `ddev ssh` on basic apps, including with a dot and a dash in them
 func TestCmdSSH(t *testing.T) {
-	if nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") && nodeps.IsAppleSilicon() {
-		t.Skip("Skipping TestCmdSSH on Apple Silicon because of intermittent failures to connect")
-	}
 	assert := asrt.New(t)
 	t.Setenv("DDEV_DEBUG", "")
 
