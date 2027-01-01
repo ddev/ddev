@@ -25,6 +25,7 @@ import (
 	"github.com/docker/compose/v5/cmd/display"
 	"github.com/docker/compose/v5/pkg/api"
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
 )
 
 // RouterComposeProjectName is the docker-compose project name of ~/.ddev/.router-compose.yaml.
@@ -260,9 +261,10 @@ func StartDdevRouter() (err error) {
 	wait.Done(nil, "ready")
 	wait = nil
 	// Reconnecting the router to update its aliases can leave Docker Desktop
-	// forwarding its ports to a stale target, just as recreating it can.
-	if needsRecreation || hostnamesChanged {
-		warnUnreachableRouterPorts()
+	// forwarding its ports to a stale target, just as recreating it can. An
+	// earlier command may have left it that way, so always check there.
+	if needsRecreation || hostnamesChanged || dockerutil.IsDockerDesktop() {
+		ensureRouterPortsReachable()
 	}
 
 	util.Verbose("Getting traefik error output")
@@ -275,12 +277,13 @@ func StartDdevRouter() (err error) {
 	return nil
 }
 
-// warnUnreachableRouterPorts warns when a port the router publishes doesn't
+// ensureRouterPortsReachable warns when a port the router publishes doesn't
 // answer on the host. A healthy router can still be unreachable when the
 // Docker provider fails to forward a port, as Lima does on Linux for ports
-// below net.ipv4.ip_unprivileged_port_start, and as Docker Desktop on macOS
-// sometimes does after the router's network endpoint changes.
-func warnUnreachableRouterPorts() {
+// below net.ipv4.ip_unprivileged_port_start, and as Docker Desktop does after
+// the router's network endpoint changes. Restarting the router makes Docker
+// Desktop forward to it again, so it tries that first.
+func ensureRouterPortsReachable() {
 	router, err := FindDdevRouter()
 	if err != nil || router == nil {
 		return
@@ -289,16 +292,54 @@ func warnUnreachableRouterPorts() {
 	if err != nil {
 		return
 	}
-	// Providers like Lima set up forwarding shortly after the container starts.
+	unreachable := waitForReachablePorts(ports)
+	if len(unreachable) > 0 && dockerutil.IsDockerDesktop() {
+		output.UserOut.Printf("%s doesn't answer on host port(s) %s, restarting it...", nodeps.RouterContainer, strings.Join(unreachable, ", "))
+		if err = restartUnreachableRouter(router.ID, unreachable); err != nil {
+			util.Warning("Unable to restart %s: %v", nodeps.RouterContainer, err)
+		}
+		unreachable = waitForReachablePorts(ports)
+	}
+	if len(unreachable) == 0 {
+		return
+	}
+	util.Warning("%s is running, but nothing answers on host port(s) %s, so projects may not be reachable there. Your Docker provider may not be forwarding them; see %s", nodeps.RouterContainer, strings.Join(unreachable, ", "), versionconstants.DocsURL("users/usage/troubleshooting/#router-ports-not-reachable"))
+}
+
+// waitForReachablePorts returns the ports that still don't answer on the host
+// after a few seconds, because providers like Lima set up forwarding shortly
+// after the container starts.
+func waitForReachablePorts(ports []string) []string {
 	var unreachable []string
 	for range 10 {
 		unreachable = slices.DeleteFunc(slices.Clone(ports), func(p string) bool { return !netutil.IsPortUnreachable(p) })
 		if len(unreachable) == 0 {
-			return
+			return nil
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	util.Warning("%s is running, but nothing answers on host port(s) %s, so projects may not be reachable there. Your Docker provider may not be forwarding them; see %s", nodeps.RouterContainer, strings.Join(unreachable, ", "), versionconstants.DocsURL("users/usage/troubleshooting/#router-ports-not-reachable"))
+	return unreachable
+}
+
+// restartUnreachableRouter restarts the router and waits for it to become
+// healthy, unless another ddev command has already made the ports reachable.
+func restartUnreachableRouter(routerID string, unreachable []string) error {
+	defer dockerutil.AcquireGlobalLock("ddev-router restart")()
+	if !slices.ContainsFunc(unreachable, netutil.IsPortUnreachable) {
+		return nil
+	}
+	ctx, apiClient, err := dockerutil.GetDockerClient()
+	if err != nil {
+		return err
+	}
+	if _, err = apiClient.ContainerRestart(ctx, routerID, client.ContainerRestartOptions{}); err != nil {
+		return err
+	}
+	_, err = dockerutil.ContainerWait(60, map[string]string{
+		"com.docker.compose.service": nodeps.RouterContainer,
+		"com.docker.compose.oneoff":  "False",
+	})
+	return err
 }
 
 // ensureRouterTraefikVolume creates RouterTraefikVolume if missing, seeding it

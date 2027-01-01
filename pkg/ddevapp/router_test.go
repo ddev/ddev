@@ -20,6 +20,9 @@ import (
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/testcommon"
 	"github.com/ddev/ddev/pkg/util"
+	"github.com/ddev/ddev/pkg/versionconstants"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
 	asrt "github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1295,6 +1298,48 @@ func TestRouterNotRebuiltOnHostnameChange(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, originalRouterID, router.ID,
 		"router should not be recreated when a project restarts")
+}
+
+// TestRouterRestartedWhenPortsUnreachable moves the router to another address,
+// which makes Docker Desktop stop forwarding its ports, and checks that
+// restarting a project makes them answer again.
+// See https://github.com/ddev/ddev/issues/8991
+func TestRouterRestartedWhenPortsUnreachable(t *testing.T) {
+	if !dockerutil.IsDockerDesktop() {
+		t.Skip("Skipping: only Docker Desktop keeps forwarding to the router's old address")
+	}
+	ddevapp.PowerOff()
+	app, err := ddevapp.NewApp(testcommon.CreateTmpDir(t.Name()), true)
+	require.NoError(t, err)
+	app.Name = t.Name()
+	app.Type = nodeps.AppTypePHP
+	require.NoError(t, app.WriteConfig())
+	require.NoError(t, os.WriteFile(filepath.Join(app.AppRoot, "index.php"), []byte("router answers"), 0644))
+	t.Cleanup(func() {
+		_ = app.Stop(true, false)
+		_ = os.RemoveAll(app.AppRoot)
+		_ = dockerutil.RemoveContainer(nodeps.RouterContainer)
+	})
+	require.NoError(t, app.Start())
+	testcommon.RequireLocalHTTPContent(t, app.GetPrimaryURL(), "router answers")
+
+	// Another container takes the router's address while it is disconnected.
+	ctx, apiClient, err := dockerutil.GetDockerClient()
+	require.NoError(t, err)
+	_, err = apiClient.NetworkDisconnect(ctx, dockerutil.NetName, client.NetworkDisconnectOptions{Container: nodeps.RouterContainer})
+	require.NoError(t, err)
+	id, _, err := dockerutil.RunSimpleContainerExtended("router-address-"+util.RandString(6),
+		&container.Config{Image: versionconstants.UtilitiesImage, Cmd: []string{"sleep", "600"}},
+		&container.HostConfig{NetworkMode: container.NetworkMode(dockerutil.NetName)}, false, 0)
+	t.Cleanup(func() { _ = dockerutil.RemoveContainer(id) })
+	require.NoError(t, err)
+	_, err = apiClient.NetworkConnect(ctx, dockerutil.NetName, client.NetworkConnectOptions{Container: nodeps.RouterContainer})
+	require.NoError(t, err)
+	port := app.GetPrimaryRouterHTTPSPort()
+	t.Logf("port %s unreachable after the address change: %v", port, netutil.IsPortUnreachable(port))
+
+	require.NoError(t, app.Restart())
+	testcommon.RequireLocalHTTPContent(t, app.GetPrimaryURL(), "router answers")
 }
 
 // TestPausedProjectsExcludedFromRouter verifies that when a project is paused,
