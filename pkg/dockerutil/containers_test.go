@@ -639,7 +639,7 @@ func TestGetRouterNetworkAliases(t *testing.T) {
 
 // TestUpdateContainerNetworkAliasesKeepsAddress checks that new aliases don't
 // change the container's address, even when Docker would now assign another one.
-// Docker Desktop on Windows stops forwarding published ports when it changes.
+// Docker Desktop stops forwarding published ports when it changes.
 func TestUpdateContainerNetworkAliasesKeepsAddress(t *testing.T) {
 	if dockerutil.IsAppleContainer() {
 		t.Skip("Skipping: socktainer doesn't list aliases added by network connect, see https://github.com/ddev/ddev/issues/9207")

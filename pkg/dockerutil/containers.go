@@ -1197,7 +1197,7 @@ func GetRouterNetworkAliases(containerID string) ([]string, error) {
 // given network. Docker only allows aliases to be set at connect time, so this
 // disconnects and reconnects the container with the new alias set, which avoids
 // recreating the container. The container keeps its IP address, because Docker
-// Desktop on Windows goes on forwarding published ports to the old one.
+// Desktop goes on forwarding published ports to the old one.
 func UpdateContainerNetworkAliases(containerID, networkName string, aliases []string) error {
 	ctx, apiClient, err := GetDockerClient()
 	if err != nil {
