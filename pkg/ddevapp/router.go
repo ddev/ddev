@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"text/template"
 	"time"
 
@@ -308,17 +309,28 @@ func ensureRouterPortsReachable() {
 
 // waitForReachablePorts returns the ports that still don't answer on the host
 // after a few seconds, because providers like Lima set up forwarding shortly
-// after the container starts.
+// after the container starts. It checks the ports together, because a dead one
+// can take seconds to fail.
 func waitForReachablePorts(ports []string) []string {
-	var unreachable []string
-	for range 10 {
-		unreachable = slices.DeleteFunc(slices.Clone(ports), func(p string) bool { return !netutil.IsPortUnreachable(p) })
-		if len(unreachable) == 0 {
-			return nil
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		dead := make([]bool, len(ports))
+		var wg sync.WaitGroup
+		for i, port := range ports {
+			wg.Go(func() { dead[i] = netutil.IsPortUnreachable(port) })
+		}
+		wg.Wait()
+		var unreachable []string
+		for i, port := range ports {
+			if dead[i] {
+				unreachable = append(unreachable, port)
+			}
+		}
+		if len(unreachable) == 0 || time.Now().After(deadline) {
+			return unreachable
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	return unreachable
 }
 
 // restartUnreachableRouter restarts the router and waits for it to become

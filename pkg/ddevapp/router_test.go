@@ -22,6 +22,7 @@ import (
 	"github.com/ddev/ddev/pkg/util"
 	"github.com/ddev/ddev/pkg/versionconstants"
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 	asrt "github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1302,7 +1303,7 @@ func TestRouterNotRebuiltOnHostnameChange(t *testing.T) {
 
 // TestRouterRestartedWhenPortsUnreachable moves the router to another address,
 // which makes Docker Desktop stop forwarding its ports, and checks that
-// restarting a project makes them answer again.
+// starting a project makes them answer again.
 // See https://github.com/ddev/ddev/issues/8991
 func TestRouterRestartedWhenPortsUnreachable(t *testing.T) {
 	if !dockerutil.IsDockerDesktop() {
@@ -1323,23 +1324,41 @@ func TestRouterRestartedWhenPortsUnreachable(t *testing.T) {
 	require.NoError(t, app.Start())
 	testcommon.RequireLocalHTTPContent(t, app.GetPrimaryURL(), "router answers")
 
-	// Another container takes the router's address while it is disconnected.
 	ctx, apiClient, err := dockerutil.GetDockerClient()
 	require.NoError(t, err)
-	_, err = apiClient.NetworkDisconnect(ctx, dockerutil.NetName, client.NetworkDisconnectOptions{Container: nodeps.RouterContainer})
+	router, err := ddevapp.FindDdevRouter()
 	require.NoError(t, err)
-	id, _, err := dockerutil.RunSimpleContainerExtended("router-address-"+util.RandString(6),
-		&container.Config{Image: versionconstants.UtilitiesImage, Cmd: []string{"sleep", "600"}},
-		&container.HostConfig{NetworkMode: container.NetworkMode(dockerutil.NetName)}, false, 0)
-	t.Cleanup(func() { _ = dockerutil.RemoveContainer(id) })
+	// With the same aliases, starting the project doesn't reconnect the router.
+	aliases, err := dockerutil.GetRouterNetworkAliases(router.ID)
 	require.NoError(t, err)
-	_, err = apiClient.NetworkConnect(ctx, dockerutil.NetName, client.NetworkConnectOptions{Container: nodeps.RouterContainer})
-	require.NoError(t, err)
-	port := app.GetPrimaryRouterHTTPSPort()
-	t.Logf("port %s unreachable after the address change: %v", port, netutil.IsPortUnreachable(port))
+	// Docker Desktop drops a connection to an address in use at once, and one
+	// to an unused address after several seconds. Unused goes first, because the
+	// router gets its old address back when it is restarted after that.
+	for _, oldAddressUsed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("oldAddressUsed=%v", oldAddressUsed), func(t *testing.T) {
+			// Another container takes the router's address while it is disconnected.
+			_, err := apiClient.NetworkDisconnect(ctx, dockerutil.NetName, client.NetworkDisconnectOptions{Container: nodeps.RouterContainer})
+			require.NoError(t, err)
+			id, _, err := dockerutil.RunSimpleContainerExtended("router-address-"+util.RandString(6),
+				&container.Config{Image: versionconstants.UtilitiesImage, Cmd: []string{"sleep", "600"}},
+				&container.HostConfig{NetworkMode: container.NetworkMode(dockerutil.NetName)}, false, 0)
+			t.Cleanup(func() { _ = dockerutil.RemoveContainer(id) })
+			require.NoError(t, err)
+			_, err = apiClient.NetworkConnect(ctx, dockerutil.NetName, client.NetworkConnectOptions{
+				Container:      nodeps.RouterContainer,
+				EndpointConfig: &network.EndpointSettings{Aliases: aliases},
+			})
+			require.NoError(t, err)
+			if !oldAddressUsed {
+				require.NoError(t, dockerutil.RemoveContainer(id))
+			}
+			port := app.GetPrimaryRouterHTTPSPort()
+			t.Logf("port %s unreachable after the address change: %v", port, netutil.IsPortUnreachable(port))
 
-	require.NoError(t, app.Restart())
-	testcommon.RequireLocalHTTPContent(t, app.GetPrimaryURL(), "router answers")
+			require.NoError(t, app.Start())
+			testcommon.RequireLocalHTTPContent(t, app.GetPrimaryURL(), "router answers")
+		})
+	}
 }
 
 // TestPausedProjectsExcludedFromRouter verifies that when a project is paused,
