@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -215,6 +216,7 @@ func getLocalHTTPResponse(t *testing.T, rawURL string, cfg requestConfig, conten
 	if err != nil {
 		return "", nil, err
 	}
+	usesRouter := net.ParseIP(serverName) == nil && serverName != "localhost"
 
 	var body string
 	var resp *LocalHTTPResponse
@@ -229,6 +231,9 @@ func getLocalHTTPResponse(t *testing.T, rawURL string, cfg requestConfig, conten
 			limit = macOSMinAttempts
 		}
 		if success || attempt >= limit {
+			if usesRouter {
+				trackRouter(t, rawURL, resp != nil)
+			}
 			return body, resp, err
 		}
 		reason := "expected content not present yet"

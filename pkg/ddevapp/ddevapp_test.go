@@ -765,9 +765,6 @@ func TestDdevStartCustomEntrypoint(t *testing.T) {
 func TestDdevStartMultipleHostnames(t *testing.T) {
 	testcommon.SkipIfRepeated(t)
 	testcommon.UsesAllTestSites(t)
-	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
-		t.Skip("Skipping on Docker Desktop/Apple Silicon to ignore problems with 'connection reset by peer'")
-	}
 	assert := asrt.New(t)
 	app := &ddevapp.DdevApp{}
 
@@ -2519,9 +2516,6 @@ func TestDdevFullSiteSetup(t *testing.T) {
 	if nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") && (nodeps.IsWindows() || dockerutil.IsColima() || dockerutil.IsLima() || dockerutil.IsRancherDesktop()) {
 		t.Skip("Skipping on Windows/Lima/Colima/Rancher as this is tested adequately elsewhere")
 	}
-	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
-		t.Skip("Skipping on Docker Desktop/Apple Silicon to ignore problems with 'connection reset by peer'")
-	}
 	assert := asrt.New(t)
 	app := &ddevapp.DdevApp{}
 
@@ -3807,9 +3801,6 @@ func TestAppdirAlreadyInUse(t *testing.T) {
 // TestHttpsRedirection tests to make sure that webserver and php redirect to correct
 // scheme (http or https).
 func TestHttpsRedirection(t *testing.T) {
-	if nodeps.IsAppleSilicon() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
-		t.Skip("Skipping on Apple Silicon to ignore problems with 'connection reset by peer'")
-	}
 	if globalconfig.GetCAROOT() == "" {
 		t.Skip("Skipping because MkcertCARoot is not set, no https")
 	}
@@ -4270,9 +4261,6 @@ func TestGetWebContainerDirectURLsWithDockerIPError(t *testing.T) {
 // - Actual headers from site when nginx/apache installed per TestSite
 func TestPHPWebserverType(t *testing.T) {
 	testcommon.UsesAllTestSites(t)
-	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
-		t.Skip("Skipping on Docker Desktop/Apple Silicon to ignore problems with 'connection reset by peer'")
-	}
 	assert := asrt.New(t)
 
 	for i, site := range TestSites {
@@ -4375,9 +4363,6 @@ func TestPHPWebserverType(t *testing.T) {
 // explanation is shown instead of php-fpm's "No input file specified".
 func TestWebserverMissingIndexExplanation(t *testing.T) {
 	testcommon.SkipIfRepeated(t)
-	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
-		t.Skip("Skipping on Docker Desktop/Apple Silicon to ignore problems with 'connection reset by peer'")
-	}
 	assert := asrt.New(t)
 	packageDir, _ := os.Getwd()
 
@@ -4466,9 +4451,6 @@ func TestWebserverMissingIndexExplanation(t *testing.T) {
 // not exercised here.
 func TestWebserverAppLevel404PassesThrough(t *testing.T) {
 	testcommon.SkipIfRepeated(t)
-	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
-		t.Skip("Skipping on Docker Desktop/Apple Silicon to ignore problems with 'connection reset by peer'")
-	}
 	assert := asrt.New(t)
 	packageDir, _ := os.Getwd()
 
@@ -4538,9 +4520,6 @@ func TestWebserverAppLevel404PassesThrough(t *testing.T) {
 // q, so without it every friendly URL renders the site start page. The test
 // site's DynamicURI only requests /, which cannot catch that.
 func TestModxFriendlyURLs(t *testing.T) {
-	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
-		t.Skip("Skipping on Docker Desktop/Apple Silicon to ignore problems with 'connection reset by peer'")
-	}
 	assert := asrt.New(t)
 	packageDir, _ := os.Getwd()
 
@@ -4712,9 +4691,6 @@ func TestWebserverPhpstatusUnderMutagen(t *testing.T) {
 	if nodeps.IsWindows() {
 		t.Skip("Skipping TestWebserverPhpstatusUnderMutagen on Windows, Mutagen setup takes too long")
 	}
-	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
-		t.Skip("Skipping on Docker Desktop/Apple Silicon to ignore problems with 'connection reset by peer'")
-	}
 	assert := asrt.New(t)
 	packageDir, _ := os.Getwd()
 
@@ -4776,10 +4752,6 @@ func TestWebserverPhpstatusUnderMutagen(t *testing.T) {
 // from host and from inside container by URL (with port)
 // Related test: TestNetworkAliases
 func TestInternalAndExternalAccessToURL(t *testing.T) {
-	if nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") && nodeps.IsAppleSilicon() {
-		t.Skip("Skipping on mac Apple Silicon/Lima/Colima/Rancher to ignore problems with 'connection reset by peer'")
-	}
-
 	assert := asrt.New(t)
 
 	runTime := util.TimeTrackC(t.Name())

@@ -1353,10 +1353,6 @@ func TestConfigOverrideDetection(t *testing.T) {
 
 // TestPHPOverrides tests to make sure that PHP overrides work in all webservers.
 func TestPHPOverrides(t *testing.T) {
-	if nodeps.IsAppleSilicon() || dockerutil.IsColima() || dockerutil.IsLima() || dockerutil.IsRancherDesktop() {
-		t.Skip("Skipping on Apple Silicon/Lima/Colima to ignore problems with 'connection reset by peer or connection refused'")
-	}
-
 	assert := asrt.New(t)
 	origDir, _ := os.Getwd()
 	app := &ddevapp.DdevApp{}
@@ -1421,9 +1417,6 @@ func TestPHPOverrides(t *testing.T) {
 func TestPHPConfig(t *testing.T) {
 	if dockerutil.IsColima() || dockerutil.IsLima() || dockerutil.IsRancherDesktop() {
 		t.Skip("skipping on Lima/Colima/Rancher because of unpredictable behavior, unable to connect")
-	}
-	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
-		t.Skip("Skipping on Docker Desktop/Apple Silicon to ignore problems with 'connection reset by peer'")
 	}
 	testcommon.SkipUnlessDefaultEnvironment(t)
 	assert := asrt.New(t)
@@ -2313,9 +2306,6 @@ func TestConfigFunctionality(t *testing.T) {
 
 	if dockerutil.IsRancherDesktop() {
 		t.Skip("Skipping on Rancher Desktop, host ports fail sometimes. On Windows 'Get \"http://127.0.0.1:19998/readme.html\": read tcp 127.0.0.1:59065->127.0.0.1:19998: wsarecv: An existing connection was forcibly closed by the remote host.'")
-	}
-	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() && nodeps.IsEnvFalse("DDEV_RUN_TEST_ANYWAY") {
-		t.Skip("Skipping on Docker Desktop/Apple Silicon to ignore problems with 'connection reset by peer'")
 	}
 	origDir, _ := os.Getwd()
 

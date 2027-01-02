@@ -25,9 +25,6 @@ func TestCmdAuthSSH(t *testing.T) {
 		t.Skip("Skipping: ddev-ssh-agent doesn't run on Apple Container; TestAppleContainerSSHAgent covers its replacement")
 	}
 	testcommon.SkipIfNoBindMountsTest(t, "ddev auth ssh bind-mounts the keys, see https://github.com/ddev/ddev/issues/7815")
-	if nodeps.IsAppleSilicon() && dockerutil.IsDockerDesktop() {
-		t.Skip("Skipping TestCmdAuthSSH on Apple Silicon because of Docker Desktop failures to connect")
-	}
 
 	assert := asrt.New(t)
 	if !util.IsCommandAvailable("expect") {
