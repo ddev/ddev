@@ -140,12 +140,13 @@ func StartDdevRouter() (err error) {
 	// Port changes require a full recreation (published ports can't change on a
 	// live container); hostname changes only need the network aliases refreshed.
 	needsRecreation := router == nil || err != nil || router.State != "running"
+	routerPorts := determineRouterPorts(activeApps)
 	hostnamesChanged := false
 	if !needsRecreation {
 		existingPorts, portErr := dockerutil.GetBoundHostPorts(router.ID)
 		existingHostnames, aliasErr := dockerutil.GetRouterNetworkAliases(router.ID)
-		// TraefikMonitorPort is bound by the router but omitted by determineRouterPorts.
-		neededPorts := append(determineRouterPorts(activeApps), globalconfig.DdevGlobalConfig.TraefikMonitorPort)
+		// The monitor port is bound by the router but omitted by determineRouterPorts.
+		neededPorts := append(slices.Clone(routerPorts), assignTraefikMonitorPort(router, existingPorts, routerPorts))
 		switch {
 		case portErr != nil || aliasErr != nil:
 			needsRecreation = true
@@ -154,6 +155,8 @@ func StartDdevRouter() (err error) {
 		default:
 			hostnamesChanged = !HostnamesMatch(existingHostnames, determineRouterHostnames(activeApps))
 		}
+	} else {
+		assignTraefikMonitorPort(nil, nil, routerPorts)
 	}
 
 	if needsRecreation {
@@ -400,8 +403,9 @@ func generateRouterCompose(activeApps []*DdevApp) (string, error) {
 	// still exposes.
 	oldRouter, _ := FindDdevRouter()
 	portSubstitutions := knownRouterPortSubstitutions(oldRouter)
+	monitorPort := traefikMonitorPort(oldRouter)
 	for proposed, substitute := range portSubstitutions {
-		if !nodeps.ArrayContainsString(exposedPorts, substitute) {
+		if substitute != monitorPort && !nodeps.ArrayContainsString(exposedPorts, substitute) {
 			delete(portSubstitutions, proposed)
 		}
 	}
@@ -415,7 +419,7 @@ func generateRouterCompose(activeApps []*DdevApp) (string, error) {
 		"router_bind_all_interfaces": globalconfig.DdevGlobalConfig.RouterBindAllInterfaces || dockerutil.IsRemoteDockerHost(),
 		"dockerIP":                   dockerIP,
 		"Router":                     globalconfig.DdevGlobalConfig.Router,
-		"TraefikMonitorPort":         globalconfig.DdevGlobalConfig.TraefikMonitorPort,
+		"TraefikMonitorPort":         monitorPort,
 		"Timezone":                   timezone,
 		"Hostnames":                  determineRouterHostnames(activeApps),
 		"IsPodman":                   dockerutil.IsPodman(),
@@ -854,12 +858,18 @@ func AllocateAvailablePortForRouter(start, upTo int) (int, bool) {
 	// trust this when running: a container that failed to start (e.g. lost
 	// a port-bind race) still reports the port it tried to bind in its stale HostConfig.
 	var routerBoundPorts []string
-	if router, err := FindDdevRouter(); err == nil && router != nil && router.State == "running" {
+	router, err := FindDdevRouter()
+	if err == nil && router != nil && router.State == "running" {
 		routerBoundPorts, _ = dockerutil.GetBoundHostPorts(router.ID)
 	}
+	monitorPort := traefikMonitorPort(router)
 
 	for p := start; p <= upTo; p++ {
 		portStr := fmt.Sprint(p)
+		// The router binds this one too, but serves no projects on it
+		if portStr == monitorPort {
+			continue
+		}
 		// If we have already assigned this port in this session, continue looking
 		if _, portAlreadyUsed := RouterSubstitutePortsAssigned[p]; portAlreadyUsed {
 			continue
@@ -961,6 +971,47 @@ func knownRouterPortSubstitutions(router *container.Summary) map[string]string {
 	}
 	maps.Copy(subs, RouterPortSubstitutions)
 	return subs
+}
+
+// TraefikMonitorPort returns the host port of the Traefik monitor, which is a
+// substitute when traefik_monitor_port was busy as the router started.
+func TraefikMonitorPort() string {
+	router, _ := FindDdevRouter()
+	return traefikMonitorPort(router)
+}
+
+func traefikMonitorPort(router *container.Summary) string {
+	port := globalconfig.DdevGlobalConfig.TraefikMonitorPort
+	if substitute, ok := knownRouterPortSubstitutions(router)[port]; ok {
+		return substitute
+	}
+	return port
+}
+
+// assignTraefikMonitorPort returns the port for the Traefik monitor. It keeps
+// the one the running router has bound. Otherwise, if another process holds
+// traefik_monitor_port, such as another Docker engine's router, it records a
+// substitute that no project uses, as Traefik can't serve both on one port.
+func assignTraefikMonitorPort(router *container.Summary, boundPorts []string, routerPorts []string) string {
+	if current := traefikMonitorPort(router); slices.Contains(boundPorts, current) {
+		return current
+	}
+	configured := globalconfig.DdevGlobalConfig.TraefikMonitorPort
+	delete(RouterPortSubstitutions, configured)
+	if !isRouterPortInUse(configured) {
+		return configured
+	}
+	for p := MinRouterSubstitutePort; p <= MaxRouterSubstitutePort; p++ {
+		port := strconv.Itoa(p)
+		if RouterSubstitutePortsAssigned[p] || slices.Contains(routerPorts, port) || !isRouterSubstitutePortFree(p) {
+			continue
+		}
+		RouterSubstitutePortsAssigned[p] = true
+		RouterPortSubstitutions[configured] = port
+		output.UserOut.Printf("Port %s is not available, using %s instead, see %s", configured, port, "https://ddev.com/s/port-conflict")
+		return port
+	}
+	return configured
 }
 
 // GetAvailableRouterPort gets a substitute port when the

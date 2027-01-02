@@ -452,6 +452,56 @@ func TestRouterSubstitutePortsReusedOnRestart(t *testing.T) {
 	require.Equal(t, originalRouterID, router.ID, "Router should not be recreated when substitute ports are reused")
 }
 
+// TestTraefikMonitorPortSubstitute makes sure that the router starts when
+// traefik_monitor_port is busy, and that a later start keeps the substitute.
+func TestTraefikMonitorPortSubstitute(t *testing.T) {
+	ddevapp.PowerOff()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	_, busyPort, err := net.SplitHostPort(listener.Addr().String())
+	require.NoError(t, err)
+
+	origPort := globalconfig.DdevGlobalConfig.TraefikMonitorPort
+	resetSubstitutions := func() {
+		ddevapp.RouterSubstitutePortsAssigned = make(map[int]bool)
+		ddevapp.RouterPortSubstitutions = make(map[string]string)
+	}
+	t.Cleanup(func() {
+		_ = listener.Close()
+		_ = dockerutil.RemoveContainer(nodeps.RouterContainer)
+		globalconfig.DdevGlobalConfig.TraefikMonitorPort = origPort
+		resetSubstitutions()
+	})
+	globalconfig.DdevGlobalConfig.TraefikMonitorPort = busyPort
+	resetSubstitutions()
+
+	// PowerOff removed the network, which app.Start() would create
+	dockerutil.EnsureDdevNetwork()
+	require.NoError(t, ddevapp.StartDdevRouter())
+	router, err := ddevapp.FindDdevRouter()
+	require.NoError(t, err)
+
+	// A new ddev process knows the substitute only from the router's label
+	resetSubstitutions()
+	substitute := ddevapp.TraefikMonitorPort()
+	require.NotEqual(t, busyPort, substitute)
+	_, resp, err := testcommon.GetLocalHTTPResponse(t, "http://127.0.0.1:"+substitute+"/api/version")
+	require.NoError(t, err)
+	require.Equal(t, 200, resp.StatusCode)
+
+	// A project can't get the same port
+	substituteNumber, err := strconv.Atoi(substitute)
+	require.NoError(t, err)
+	_, ok := ddevapp.AllocateAvailablePortForRouter(substituteNumber, substituteNumber)
+	require.False(t, ok, "port %s is taken by the Traefik monitor", substitute)
+
+	require.NoError(t, ddevapp.StartDdevRouter())
+	sameRouter, err := ddevapp.FindDdevRouter()
+	require.NoError(t, err)
+	require.Equal(t, router.ID, sameRouter.ID, "the router should not be recreated")
+}
+
 // TestRouterPortSubstitutionPersistsAcrossProjects verifies a substituted port
 // survives across ddev processes via the router's RouterPortSubstitutionsLabel,
 // even after the original port conflict clears.
@@ -721,7 +771,7 @@ func TestTraefikMonitorPortAlwaysLocalhost(t *testing.T) {
 
 	// The Traefik monitor port should ALWAYS be bound to 127.0.0.1,
 	// never to all interfaces (0.0.0.0) or a remote Docker IP
-	monitorPort := globalconfig.DdevGlobalConfig.TraefikMonitorPort
+	monitorPort := ddevapp.TraefikMonitorPort()
 
 	// Expected format: "127.0.0.1:10999:10999"
 	expectedBinding := "127.0.0.1:" + monitorPort + ":" + monitorPort

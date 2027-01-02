@@ -138,7 +138,7 @@ Run `ddev poweroff` and `ddev start` to recreate the router. The page is served 
 
 ## Troubleshooting Traefik Routing
 
-Traefik provides a dynamic description of its configuration you can visit at `http://localhost:10999`.
+Traefik provides a dynamic description of its configuration you can visit at `http://localhost:10999`, or at the router URL that [`ddev list`](../usage/commands.md#list) shows if that port was busy.
 When things seem to be going wrong, run [`ddev poweroff`](../usage/commands.md#poweroff) and then start your project again by running [`ddev start`](../usage/commands.md#start). Examine the router’s logs to see what the Traefik daemon is doing (or failing at) by running `docker logs ddev-router` or `docker logs -f ddev-router`. The Traefik logs are set to a minimal set by default, but you can enable much more extensive logging and access logs with a `static_config.loglevel.yaml` as [described above](#traefik-static-configuration).
 
 ### Warning: There are router configuration problems

@@ -228,7 +228,7 @@ func PushGlobalTraefikConfig(activeApps []*DdevApp) error {
 		RouterPorts:        determineRouterPorts(activeApps),
 		UseLetsEncrypt:     globalconfig.DdevGlobalConfig.UseLetsEncrypt,
 		LetsEncryptEmail:   globalconfig.DdevGlobalConfig.LetsEncryptEmail,
-		TraefikMonitorPort: globalconfig.DdevGlobalConfig.TraefikMonitorPort,
+		TraefikMonitorPort: TraefikMonitorPort(),
 		HasCAROOT:          globalconfig.GetCAROOT() != "",
 	}
 

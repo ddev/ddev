@@ -109,11 +109,11 @@ func TestCmdStartOptionalProfiles(t *testing.T) {
 	require.NoError(t, err, "failed to start %s, output='%s'", site.Name, out)
 
 	// Make sure that "optional" busybox1 service has Traefik entrypoint even when it's not started
-	out, err = exec.RunCommand(DdevBin, []string{"exec", "curl", "-sf", "-w", util.CurlDiagnosticSuffix + "%{http_code}", fmt.Sprintf("%s:%s/api/http/routers/%s-busybox1-80-http@file", ddevapp.RouterComposeProjectName, globalconfig.DdevGlobalConfig.TraefikMonitorPort, site.Name)})
+	out, err = exec.RunCommand(DdevBin, []string{"exec", "curl", "-sf", "-w", util.CurlDiagnosticSuffix + "%{http_code}", fmt.Sprintf("%s:%s/api/http/routers/%s-busybox1-80-http@file", ddevapp.RouterComposeProjectName, ddevapp.TraefikMonitorPort(), site.Name)})
 	require.NoError(t, err, "failed to check for http router for %s, output='%s'", site.Name, out)
 	validateEntrypointForTraefikRouter(t, util.ExtractCurlBody(out), "http-18125", "http")
 
-	out, err = exec.RunCommand(DdevBin, []string{"exec", "curl", "-sf", "-w", util.CurlDiagnosticSuffix + "%{http_code}", fmt.Sprintf("%s:%s/api/http/routers/%s-busybox1-80-https@file", ddevapp.RouterComposeProjectName, globalconfig.DdevGlobalConfig.TraefikMonitorPort, site.Name)})
+	out, err = exec.RunCommand(DdevBin, []string{"exec", "curl", "-sf", "-w", util.CurlDiagnosticSuffix + "%{http_code}", fmt.Sprintf("%s:%s/api/http/routers/%s-busybox1-80-https@file", ddevapp.RouterComposeProjectName, ddevapp.TraefikMonitorPort(), site.Name)})
 	require.NoError(t, err, "failed to check for https router for %s, output='%s'", site.Name, out)
 	validateEntrypointForTraefikRouter(t, util.ExtractCurlBody(out), "http-18126", "https")
 
@@ -133,11 +133,11 @@ func TestCmdStartOptionalProfiles(t *testing.T) {
 	}
 
 	// Make sure that "optional" busybox1 service has Traefik entrypoint when it's started
-	out, err = exec.RunCommand(DdevBin, []string{"exec", "curl", "-sf", "-w", util.CurlDiagnosticSuffix + "%{http_code}", fmt.Sprintf("%s:%s/api/http/routers/%s-busybox1-80-http@file", ddevapp.RouterComposeProjectName, globalconfig.DdevGlobalConfig.TraefikMonitorPort, site.Name)})
+	out, err = exec.RunCommand(DdevBin, []string{"exec", "curl", "-sf", "-w", util.CurlDiagnosticSuffix + "%{http_code}", fmt.Sprintf("%s:%s/api/http/routers/%s-busybox1-80-http@file", ddevapp.RouterComposeProjectName, ddevapp.TraefikMonitorPort(), site.Name)})
 	require.NoError(t, err, "failed to check for http router for %s, output='%s'", site.Name, out)
 	validateEntrypointForTraefikRouter(t, util.ExtractCurlBody(out), "http-18125", "http")
 
-	out, err = exec.RunCommand(DdevBin, []string{"exec", "curl", "-sf", "-w", util.CurlDiagnosticSuffix + "%{http_code}", fmt.Sprintf("%s:%s/api/http/routers/%s-busybox1-80-https@file", ddevapp.RouterComposeProjectName, globalconfig.DdevGlobalConfig.TraefikMonitorPort, site.Name)})
+	out, err = exec.RunCommand(DdevBin, []string{"exec", "curl", "-sf", "-w", util.CurlDiagnosticSuffix + "%{http_code}", fmt.Sprintf("%s:%s/api/http/routers/%s-busybox1-80-https@file", ddevapp.RouterComposeProjectName, ddevapp.TraefikMonitorPort(), site.Name)})
 	require.NoError(t, err, "failed to check for https router for %s, output='%s'", site.Name, out)
 	validateEntrypointForTraefikRouter(t, util.ExtractCurlBody(out), "http-18126", "https")
 }

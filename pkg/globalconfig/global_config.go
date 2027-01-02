@@ -1271,14 +1271,6 @@ func GetRequiredDockerBuildxVersion() string {
 	return v
 }
 
-// GetRouterURL Return the Traefik router URL
-func GetRouterURL() string {
-	routerURL := ""
-	routerURL = "http://127.0.0.1:" + DdevGlobalConfig.TraefikMonitorPort
-
-	return routerURL
-}
-
 // GetGlobalConfigYAML returns the global DDEV configuration as YAML
 // This provides access to global settings that affect all DDEV projects
 func GetGlobalConfigYAML() ([]byte, error) {

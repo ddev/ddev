@@ -70,9 +70,9 @@ func List(settings ListCommandSettings) {
 			}
 
 			routerStatus := getRouterHealthStatus()
-			routerURL := globalconfig.GetRouterURL()
-			if routerStatus == SiteStopped {
-				routerURL = ""
+			routerURL := ""
+			if routerStatus != SiteStopped {
+				routerURL = "http://127.0.0.1:" + TraefikMonitorPort()
 			}
 			location := output.Hyperlink(output.FileURL(globalconfig.GetGlobalDdevDirLocation()), fileutil.ShortHomeJoin(globalconfig.GetGlobalDdevDirLocation()))
 			extendedRouterStatus, errorInfo := RenderRouterStatus()
