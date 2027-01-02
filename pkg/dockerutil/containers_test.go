@@ -637,6 +637,45 @@ func TestGetRouterNetworkAliases(t *testing.T) {
 	// the function returns without error and returns a valid (possibly empty) slice
 }
 
+// TestUpdateContainerNetworkAliasesKeepsAddress checks that new aliases don't
+// change the container's address, even when Docker would now assign another one.
+// Docker Desktop stops forwarding published ports when it changes.
+func TestUpdateContainerNetworkAliasesKeepsAddress(t *testing.T) {
+	if dockerutil.IsAppleContainer() {
+		t.Skip("Skipping: socktainer doesn't list aliases added by network connect, see https://github.com/ddev/ddev/issues/9207")
+	}
+	ctx, apiClient, err := dockerutil.GetDockerClient()
+	require.NoError(t, err)
+
+	netName := "ddev-" + strings.ToLower(t.Name()) + "-" + strings.ToLower(util.RandString(6))
+	require.NoError(t, dockerutil.EnsureNetwork(netName, client.NetworkCreateOptions{Driver: "bridge", Labels: map[string]string{"com.ddev.platform": "ddev"}}))
+	t.Cleanup(func() { _ = dockerutil.RemoveNetwork(netName) })
+
+	// The first container takes the lowest address, and removing it frees that address.
+	ids := make([]string, 2)
+	for i := range ids {
+		id, _, err := dockerutil.RunSimpleContainerExtended(fmt.Sprintf("%s-%d", netName, i),
+			&container.Config{Image: versionconstants.UtilitiesImage, Cmd: []string{"sleep", "300"}},
+			&container.HostConfig{NetworkMode: container.NetworkMode(netName)}, false, 0)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = dockerutil.RemoveContainer(id) })
+		ids[i] = id
+	}
+	endpoint := func() *network.EndpointSettings {
+		info, err := apiClient.ContainerInspect(ctx, ids[1], client.ContainerInspectOptions{})
+		require.NoError(t, err)
+		require.Contains(t, info.Container.NetworkSettings.Networks, netName)
+		return info.Container.NetworkSettings.Networks[netName]
+	}
+	before := endpoint().IPAddress
+	require.NoError(t, dockerutil.RemoveContainer(ids[0]))
+
+	require.NoError(t, dockerutil.UpdateContainerNetworkAliases(ids[1], netName, []string{"new-alias"}))
+	after := endpoint()
+	require.Equal(t, before, after.IPAddress)
+	require.Contains(t, after.Aliases, "new-alias")
+}
+
 // TestDockerExec() checks docker.Exec()
 func TestDockerExec(t *testing.T) {
 	assert := asrt.New(t)
