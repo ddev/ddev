@@ -1114,6 +1114,13 @@ func (app *DdevApp) ImportDB(dumpFile string, extractPath string, progress bool,
 	if err != nil {
 		return err
 	}
+	// A dump piped in on stdin goes through the same filters and client
+	// options as a dump file, so both import the same way.
+	importSource := fmt.Sprintf("pv %s/*.*sql", insideContainerImportPath)
+	if dumpFile == "" && extractPath == "" {
+		importSource = "cat"
+	}
+
 	// The Perl manipulation removes statements like CREATE DATABASE and USE, which
 	// throw off imports.
 	// It also removes the new `/*!999999\- enable the sandbox mode */` introduced in
@@ -1138,27 +1145,15 @@ func (app *DdevApp) ImportDB(dumpFile string, extractPath string, progress bool,
 			preImportSQL = fmt.Sprintf("DROP DATABASE IF EXISTS %s; ", targetDB) + preImportSQL
 		}
 
-		// Case for reading from file
 		// The Perl regex does three things:
 		// 1. Strips sandbox mode comments, CREATE DATABASE, and USE statements from the dump
+		//    (only the sandbox comment may end at */; a CREATE DATABASE split over lines is kept whole)
 		// 2. Replaces MariaDB 11.x modern collation (utf8mb4_uca1400_ai_ci) with server's default collation
 		// 3. Replaces MySQL 8.0+ modern collation (utf8mb4_0900_ai_ci) with server's default collation
 		// The collation replacements skip INSERT and VALUES lines to avoid corrupting data that mentions these collations
 		// The PIPESTATUS check ensures we catch and report errors from the mysql command
 		// DDEV_REPLACED_COLLATION is queried from the server and used via $ENV{DDEV_REPLACED_COLLATION} in Perl
-		inContainerCommand = []string{"bash", "-c", fmt.Sprintf(`set -eu -o pipefail; DDEV_REPLACED_COLLATION=$(%[1]s -sN -e "SELECT @@collation_server" </dev/null 2>/dev/null || echo "utf8mb4_unicode_ci"); export DDEV_REPLACED_COLLATION; %[1]s -e "%[2]s"; pv %[3]s/*.*sql | perl -p -e 's/^(\/\*.*999999.*enable the sandbox mode *|CREATE DATABASE \/\*|USE %[4]s)[^;]*(;|\*\/)//; unless (/^\s*(INSERT\s+INTO|VALUES)/i) { s/COLLATE[= ]utf8mb4_uca1400_ai_ci/COLLATE $ENV{DDEV_REPLACED_COLLATION}/gi; s/COLLATE[= ]utf8mb4_0900_ai_ci/COLLATE $ENV{DDEV_REPLACED_COLLATION}/gi; }' | %[1]s %[5]s; status=${PIPESTATUS[2]}; if [ $status -ne 0 ]; then echo "Database import command failed" >&2; exit 1; fi`, dbClientCmd, preImportSQL, insideContainerImportPath, "`", targetDB)}
-
-		// Alternate case where we are reading from stdin
-		// The Perl regex does three things:
-		// 1. Strips CREATE DATABASE and USE statements from the dump
-		// 2. Replaces MariaDB 11.x modern collation (utf8mb4_uca1400_ai_ci) with server's default collation
-		// 3. Replaces MySQL 8.0+ modern collation (utf8mb4_0900_ai_ci) with server's default collation
-		// The collation replacements skip INSERT and VALUES lines to avoid corrupting data that mentions these collations
-		// The PIPESTATUS check ensures we catch and report errors from the mysql command even when reading from stdin
-		// DDEV_REPLACED_COLLATION is queried from the server and used via $ENV{DDEV_REPLACED_COLLATION} in Perl
-		if dumpFile == "" && extractPath == "" {
-			inContainerCommand = []string{"bash", "-c", fmt.Sprintf(`set -eu -o pipefail; DDEV_REPLACED_COLLATION=$(%[1]s -sN -e "SELECT @@collation_server" </dev/null 2>/dev/null || echo "utf8mb4_unicode_ci"); export DDEV_REPLACED_COLLATION; %[1]s -e "%[2]s"; perl -p -e 's/^(CREATE DATABASE \/\*|USE %[3]s)[^;]*;//; unless (/^\s*(INSERT\s+INTO|VALUES)/i) { s/COLLATE[= ]utf8mb4_uca1400_ai_ci/COLLATE $ENV{DDEV_REPLACED_COLLATION}/gi; s/COLLATE[= ]utf8mb4_0900_ai_ci/COLLATE $ENV{DDEV_REPLACED_COLLATION}/gi; }' | %[1]s %[4]s; status=${PIPESTATUS[1]}; if [ $status -ne 0 ]; then echo "Database import command failed" >&2; exit 1; fi`, dbClientCmd, preImportSQL, "`", targetDB)}
-		}
+		inContainerCommand = []string{"bash", "-c", fmt.Sprintf(`set -eu -o pipefail; DDEV_REPLACED_COLLATION=$(%[1]s -sN -e "SELECT @@collation_server" </dev/null 2>/dev/null || echo "utf8mb4_unicode_ci"); export DDEV_REPLACED_COLLATION; %[1]s -e "%[2]s"; %[3]s | perl -p -e 's/^(\/\*.*999999.*enable the sandbox mode *[^;]*(;|\*\/)|(CREATE DATABASE \/\*|USE %[4]s)[^;]*;)//; unless (/^\s*(INSERT\s+INTO|VALUES)/i) { s/COLLATE[= ]utf8mb4_uca1400_ai_ci/COLLATE $ENV{DDEV_REPLACED_COLLATION}/gi; s/COLLATE[= ]utf8mb4_0900_ai_ci/COLLATE $ENV{DDEV_REPLACED_COLLATION}/gi; }' | %[1]s %[5]s; status=${PIPESTATUS[2]}; if [ $status -ne 0 ]; then echo "Database import command failed" >&2; exit 1; fi`, dbClientCmd, preImportSQL, importSource, "`", targetDB)}
 
 	case nodeps.Postgres:
 		preImportSQL = ""
@@ -1175,12 +1170,7 @@ func (app *DdevApp) ImportDB(dumpFile string, extractPath string, progress bool,
 		preImportSQL = preImportSQL + fmt.Sprintf(`
 			GRANT ALL PRIVILEGES ON DATABASE %s TO db;`, targetDB)
 
-		// If there is no import path, we're getting it from stdin
-		if dumpFile == "" && extractPath == "" {
-			inContainerCommand = []string{"bash", "-c", fmt.Sprintf(`set -eu -o pipefail && (echo '%s' | psql -d postgres) && psql -v ON_ERROR_STOP=1 -d %s`, preImportSQL, targetDB)}
-		} else { // otherwise getting it from mounted file
-			inContainerCommand = []string{"bash", "-c", fmt.Sprintf(`set -eu -o pipefail && (echo "%s" | psql -q -d postgres -v ON_ERROR_STOP=1) && pv %s/*.*sql | psql -q -v ON_ERROR_STOP=1 %s >/dev/null`, preImportSQL, insideContainerImportPath, targetDB)}
-		}
+		inContainerCommand = []string{"bash", "-c", fmt.Sprintf(`set -eu -o pipefail && (echo "%s" | psql -q -d postgres -v ON_ERROR_STOP=1) && %s | psql -q -v ON_ERROR_STOP=1 %s >/dev/null`, preImportSQL, importSource, targetDB)}
 	}
 	stdout, stderr, err := app.Exec(&ExecOpts{
 		Service:     "db",
