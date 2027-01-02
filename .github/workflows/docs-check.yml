@@ -44,7 +44,7 @@ jobs:
           fetch-depth: 0
 
       - name: Spellcheck
-        uses: rojopolis/spellcheck-github-actions@v0
+        uses: rojopolis/spellcheck-github-actions@v1
       - name: Install textlint
         run: |
           npm init -y
