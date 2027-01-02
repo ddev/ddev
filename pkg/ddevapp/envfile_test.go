@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
+	"github.com/ddev/ddev/pkg/dotenv"
 	"github.com/ddev/ddev/pkg/fileutil"
 	"github.com/ddev/ddev/pkg/testcommon"
 	asrt "github.com/stretchr/testify/assert"
@@ -96,18 +97,17 @@ func TestEnvValuesInContainerAndPHP(t *testing.T) {
 	got := envCheck(t)
 	checkWritten(t, got, "env", "interpolated")
 
-	// Lines written by hand, as the container gets them and as compose
-	// interpolates them
-	for name, want := range map[string][2]string{
-		"ENVCHECK_HAND_BASE":     {"base", "base"},
-		"ENVCHECK_HAND_REF":      {"base-x", "base-x"},
-		"ENVCHECK_HAND_SINGLE":   {"asd$envcheck_unset", "asd$envcheck_unset"},
-		"ENVCHECK_HAND_UNQUOTED": {"asd$envcheck_unset", "asd"},
-		"ENVCHECK_HAND_DEFAULT":  {":-def}", "def"},
-		"ENVCHECK_HAND_ESCAPED":  {"a$$b", "a$b"},
+	// Lines written by hand
+	for name, want := range map[string]string{
+		"ENVCHECK_HAND_BASE":     "base",
+		"ENVCHECK_HAND_REF":      "base-x",
+		"ENVCHECK_HAND_SINGLE":   "asd$envcheck_unset",
+		"ENVCHECK_HAND_UNQUOTED": "asd",
+		"ENVCHECK_HAND_DEFAULT":  "def",
+		"ENVCHECK_HAND_ESCAPED":  "a$b",
 	} {
-		require.Equal(t, want[0], got[name]["env"], "%s in the container", name)
-		require.Equal(t, want[1], got[name]["interpolated"], "%s interpolated", name)
+		require.Equal(t, want, got[name]["env"], "%s in the container", name)
+		require.Equal(t, want, got[name]["interpolated"], "%s interpolated", name)
 	}
 
 	t.Run("PHP dotenv parsers", func(t *testing.T) {
@@ -139,9 +139,10 @@ func TestWriteProjectEnvFile(t *testing.T) {
 		_ = os.RemoveAll(appEnvFile)
 		err = fileutil.CopyFile(envFileName, appEnvFile)
 		require.NoError(t, err)
-		readEnvMap, readEnvText, err := ddevapp.ReadProjectEnvFile(appEnvFile)
+		readEnvMap, err := dotenv.ReadApp(appEnvFile)
 		require.NoError(t, err)
-		_ = readEnvMap
+		readEnvText, err := fileutil.ReadFileIntoString(appEnvFile)
+		require.NoError(t, err)
 
 		// Override with some new items
 		writeEnvMap := map[string]string{
@@ -155,7 +156,9 @@ func TestWriteProjectEnvFile(t *testing.T) {
 		err = ddevapp.WriteProjectEnvFile(appEnvFile, writeEnvMap, readEnvText)
 		require.NoError(t, err)
 
-		postWriteEnvMap, postWriteEnvText, err := ddevapp.ReadProjectEnvFile(appEnvFile)
+		postWriteEnvMap, err := dotenv.ReadApp(appEnvFile)
+		require.NoError(t, err)
+		postWriteEnvText, err := fileutil.ReadFileIntoString(appEnvFile)
 		require.NoError(t, err)
 
 		// Make sure that the values we intended to change got changed

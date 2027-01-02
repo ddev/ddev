@@ -1,9 +1,11 @@
 package cmd
 
 import (
+	"path/filepath"
 	"strings"
 
 	"github.com/ddev/ddev/pkg/ddevapp"
+	"github.com/ddev/ddev/pkg/dotenv"
 	"github.com/ddev/ddev/pkg/output"
 	"github.com/ddev/ddev/pkg/util"
 	"github.com/spf13/cobra"
@@ -56,8 +58,18 @@ ddev dotenv global get .ddev/.env.web.local --api-key`,
 func dotEnvGet(cmd *cobra.Command, arg string, app *ddevapp.DdevApp) {
 	envFile := dotEnvFilePath(app, arg)
 
-	// Read the .env file
-	envMap, _, err := ddevapp.ReadProjectEnvFile(envFile)
+	var envMap map[string]string
+	var err error
+	switch {
+	case app == nil:
+		envMap, err = dotenv.Read(envFile)
+	case isInDotDdev(app, envFile):
+		// Containers get ${DDEV_SITENAME} and the like expanded
+		_ = app.DockerEnv()
+		envMap, err = dotenv.Read(envFile)
+	default:
+		envMap, err = dotenv.ReadApp(envFile)
+	}
 	if err != nil {
 		util.Failed("Unable to read %s file: %v", envFile, err)
 	}
@@ -91,6 +103,12 @@ func dotEnvGet(cmd *cobra.Command, arg string, app *ddevapp.DdevApp) {
 	} else {
 		util.Failed("The environment variable '%s' not found in %s", envName, envFile)
 	}
+}
+
+// isInDotDdev reports whether envFile is in the project's .ddev directory.
+func isInDotDdev(app *ddevapp.DdevApp, envFile string) bool {
+	relPath, err := filepath.Rel(filepath.Join(app.GetAbsAppRoot(false), ".ddev"), envFile)
+	return err == nil && filepath.IsLocal(relPath)
 }
 
 func registerDotenvGetCmd() {

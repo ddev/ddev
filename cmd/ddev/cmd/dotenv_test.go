@@ -132,7 +132,7 @@ func TestCmdDotEnvGetAndSet(t *testing.T) {
 	require.Equal(t, out, "custom value\n")
 
 	specialFile := filepath.Join(testDir, ".env.special")
-	for _, value := range []string{"a)b;c`id`", "$HOME ${HOME}", `C:\new\table`, `say "hi"`, "{{ .Name }}", "line1\nline2"} {
+	for _, value := range []string{"a)b;c`id`", "$HOME ${HOME}", `C:\new\table`, `say "hi"`, "{{ .Name }}", "line1\nline2", `ends with \`} {
 		// Set it twice, so replacing the value is covered too
 		for range 2 {
 			out, err = exec.RunHostCommand(DdevBin, "dotenv", "set", specialFile, "--special-value", value, "--other", "x")
@@ -142,25 +142,36 @@ func TestCmdDotEnvGetAndSet(t *testing.T) {
 		require.NoError(t, err, "value=%q out=%s", value, out)
 		require.Equal(t, value+"\n", out, "value=%q", value)
 	}
-	// Today godotenv can't read back a value that ends in a backslash
-	_ = os.Remove(specialFile)
-	out, err = exec.RunHostCommand(DdevBin, "dotenv", "set", specialFile, "--special-value", `ends with \`)
-	require.NoError(t, err, "out=%s", out)
-	out, err = exec.RunHostCommand(DdevBin, "dotenv", "get", specialFile, "--special-value")
-	require.Error(t, err, "out=%s", out)
-	require.Contains(t, out, "unterminated quoted value")
 
-	// Today a $ written by hand is expanded from earlier values in the file,
-	// both in an application .env and in .ddev/
+	// An unterminated value doesn't stop set, which can repair it
+	brokenFile := filepath.Join(testDir, ".env.broken")
+	require.NoError(t, os.WriteFile(brokenFile, []byte("KEEP=x\nBROKEN=\"x\n"), 0644))
+	out, err = exec.RunHostCommand(DdevBin, "dotenv", "set", brokenFile, "--broken=fixed", "--keep=x")
+	require.NoError(t, err, "out=%s", out)
+	contents, err := os.ReadFile(brokenFile)
+	require.NoError(t, err)
+	require.Equal(t, "KEEP=x\nBROKEN=\"fixed\"\n", string(contents))
+
+	// Containers get DDEV_* expanded, so get does too
+	siteFile := filepath.Join(testDir, ".ddev", ".env.web")
+	require.NoError(t, os.WriteFile(siteFile, []byte("SITE=${DDEV_SITENAME}-x\n"), 0644))
+	out, err = exec.RunHostCommand(DdevBin, "dotenv", "get", siteFile, "--site")
+	require.NoError(t, err, "out=%s", out)
+	require.Equal(t, t.Name()+"-x\n", out)
+
+	// ${NAME} expands in both files, $NAME only in .ddev/
 	handWritten := "HAND_BASE=base\nHAND_DOLLAR=asd$HAND_BASE\nHAND_REF=\"${HAND_BASE}-x\"\n"
-	for _, file := range []string{filepath.Join(testDir, ".env.handwritten"), filepath.Join(testDir, ".ddev", ".env.handwritten")} {
+	for file, want := range map[string][2]string{
+		filepath.Join(testDir, ".env.handwritten"):          {"asd$HAND_BASE", "base-x"},
+		filepath.Join(testDir, ".ddev", ".env.handwritten"): {"asdbase", "base-x"},
+	} {
 		require.NoError(t, os.WriteFile(file, []byte(handWritten), 0644))
 		out, err = exec.RunHostCommand(DdevBin, "dotenv", "get", file, "--hand-dollar")
 		require.NoError(t, err, "out=%s", out)
-		require.Equal(t, "asdbase\n", out, "file=%s", file)
+		require.Equal(t, want[0]+"\n", out, "file=%s", file)
 		out, err = exec.RunHostCommand(DdevBin, "dotenv", "get", file, "--hand-ref")
 		require.NoError(t, err, "out=%s", out)
-		require.Equal(t, "base-x\n", out, "file=%s", file)
+		require.Equal(t, want[1]+"\n", out, "file=%s", file)
 		require.NoError(t, os.Remove(file))
 	}
 }

@@ -3,9 +3,7 @@ package cmd
 import (
 	"fmt"
 	"github.com/ddev/ddev/pkg/versionconstants"
-	"maps"
 	"os"
-	"reflect"
 	"sort"
 	"strings"
 
@@ -71,40 +69,34 @@ ddev dotenv global set .ddev/.env.web.local --api-key=secret`,
 func dotEnvSet(cmd *cobra.Command, arg string, app *ddevapp.DdevApp) {
 	envFile := dotEnvFilePath(app, arg)
 
-	envMap, envText, err := ddevapp.ReadProjectEnvFile(envFile)
+	contents, err := os.ReadFile(envFile)
 	if err != nil && !os.IsNotExist(err) {
 		util.Failed("Unable to read %s file: %v", envFile, err)
 	}
-
-	// Create a copy of the original envMap for comparison
-	originalEnvMap := make(map[string]string, len(envMap))
-	maps.Copy(originalEnvMap, envMap)
+	envText := string(contents)
 
 	// Get unknown flags and convert them to env variables
 	envSlice, err := GetUnknownFlags(cmd)
 	if err != nil {
 		util.Failed("Error reading command flags: %v", err)
 	}
-	hasUnknownFlags := false
 	changedEnvMap := make(map[string]string)
 	for flag, value := range envSlice {
 		if after, ok := strings.CutPrefix(flag, "--"); ok {
 			envName := strings.ToUpper(strings.ReplaceAll(after, "-", "_"))
-			envMap[envName] = value
 			changedEnvMap[envName] = value
-			hasUnknownFlags = true
 		} else {
 			util.Failed("The flag must be in long format, but received %s", flag)
 		}
 	}
 
-	if !hasUnknownFlags {
+	if len(changedEnvMap) == 0 {
 		_ = cmd.Help()
 		return
 	}
 
 	// Write only if there are changes
-	if !reflect.DeepEqual(originalEnvMap, envMap) {
+	if dotenv.Update(envText, changedEnvMap) != envText {
 		if err := ddevapp.WriteProjectEnvFile(envFile, changedEnvMap, envText); err != nil {
 			util.Failed("Error writing .env file: %v", err)
 		}

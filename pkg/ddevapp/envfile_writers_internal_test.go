@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ddev/ddev/pkg/dotenv"
 	"github.com/ddev/ddev/pkg/util"
-	"github.com/joho/godotenv"
 	"github.com/stretchr/testify/require"
 )
 
@@ -97,9 +97,14 @@ func TestProjectTypeEnvWritersKeepOtherLines(t *testing.T) {
 			require.NoError(t, err)
 			result := string(b)
 
-			before, err := godotenv.Unmarshal(seed)
+			literalPath := filepath.Join(t.TempDir(), ".env")
+			parse := func(text string) (map[string]string, error) {
+				require.NoError(t, os.WriteFile(literalPath, []byte(text), 0644))
+				return dotenv.ReadApp(literalPath)
+			}
+			before, err := parse(seed)
 			require.NoError(t, err)
-			after, err := godotenv.Unmarshal(result)
+			after, err := parse(result)
 			require.NoError(t, err)
 			changed := map[string]bool{}
 			for name, value := range after {
@@ -115,7 +120,7 @@ func TestProjectTypeEnvWritersKeepOtherLines(t *testing.T) {
 			require.True(t, changed[activeName], "%s was not updated:\n%s", activeName, result)
 			require.True(t, changed[commentedName], "%s was not uncommented:\n%s", commentedName, result)
 
-			unmanaged, err := godotenv.Unmarshal(unmanagedEnvLines)
+			unmanaged, err := parse(unmanagedEnvLines)
 			require.NoError(t, err)
 			for name := range unmanaged {
 				require.False(t, changed[name], "%s must not be changed:\n%s", name, result)
@@ -150,17 +155,17 @@ func TestProjectTypeEnvWritersKeepOtherLines(t *testing.T) {
 	}
 }
 
-// TestProjectTypeEnvWriterUnparsableLine tests that a line godotenv can't
-// parse doesn't stop the update, since the framework is what reads the file
+// TestProjectTypeEnvWriterUnparsableLine tests that a line no parser
+// accepts doesn't stop the update, since the framework is what reads the file
 func TestProjectTypeEnvWriterUnparsableLine(t *testing.T) {
 	app, err := NewApp(t.TempDir(), false)
 	require.NoError(t, err)
 	envFile := filepath.Join(app.AppRoot, ".env")
-	require.NoError(t, os.WriteFile(envFile, []byte("my-var=x\nDB_HOST=127.0.0.1\n"), 0644))
+	require.NoError(t, os.WriteFile(envFile, []byte("my var=x\nDB_HOST=127.0.0.1\n"), 0644))
 	require.NoError(t, laravelPostStartAction(app))
 	contents, err := os.ReadFile(envFile)
 	require.NoError(t, err)
-	require.Contains(t, string(contents), "my-var=x\nDB_HOST=\"db\"\n")
+	require.Contains(t, string(contents), "my var=x\nDB_HOST=\"db\"\n")
 }
 
 // withoutNames returns lines without those that set or comment out one of names
