@@ -586,20 +586,29 @@ func (app *DdevApp) snapshotRestoreContainerCommand(snapshotPath string) string 
 	confdDir := path.Join(nodeps.PostgresConfigDir, "conf.d")
 	// mkdir of the data directory matters on a brand-new volume, where PostgreSQL
 	// 18+ mounts the volume a level above a data directory that doesn't exist yet.
-	prepare := fmt.Sprintf(`mkdir -p %s %s && chmod 700 %s && rm -rf %s/* && tar -C %s %s %s && chmod 700 %s && touch %s/recovery.signal`, dataDir, confdDir, dataDir, dataDir, dataDir, tarExtract, snapshotPath, dataPath, dataPath)
+	restore := fmt.Sprintf(`mkdir -p %s %s && chmod 700 %s && rm -rf %s/* && tar -C %s %s %s && chmod 700 %s && touch %s/recovery.signal`, dataDir, confdDir, dataDir, dataDir, dataDir, tarExtract, snapshotPath, dataPath, dataPath)
 	serve := fmt.Sprintf(`postgres -c config_file=%s/postgresql.conf -c hba_file=%s/pg_hba.conf`, nodeps.PostgresConfigDir, nodeps.PostgresConfigDir)
 
 	v, _ := strconv.Atoi(app.Database.Version)
 	// PostgreSQL 18+ takes restore_command as a server parameter; before that it
 	// goes in recovery.conf, which moved into conf.d in v12.
 	if v >= 18 {
-		return fmt.Sprintf(`bash -c '%s && %s -c restore_command=true'`, prepare, serve)
+		serve += " -c restore_command=true"
+	} else {
+		targetConfName := path.Join(confdDir, "recovery.conf")
+		if v < 12 {
+			targetConfName = path.Join(nodeps.PostgresConfigDir, "recovery.conf")
+		}
+		restore += fmt.Sprintf(` && echo "restore_command = 'true'" >>%s`, targetConfName)
 	}
-	targetConfName := path.Join(confdDir, "recovery.conf")
-	if v < 12 {
-		targetConfName = path.Join(nodeps.PostgresConfigDir, "recovery.conf")
-	}
-	return fmt.Sprintf(`bash -c '%s && echo "restore_command = 'true'" >>%s && %s'`, prepare, targetConfName, serve)
+
+	// The command stays with the container, so `docker restart` runs it again.
+	// The marker keeps that from overwriting newer data. It is in conf.d because
+	// the container user can write there and no volume outlives the container.
+	marker := path.Join(confdDir, ".snapshot_restored")
+	// exec, because older bash versions would stay PID 1 and postgres would miss
+	// the stop signal.
+	return fmt.Sprintf(`bash -c 'if [ ! -f %[1]s ]; then %[2]s && touch %[1]s || exit 1; fi; exec %[3]s'`, marker, restore, serve)
 }
 
 // resolveSnapshotSource resolves a snapshot name or host path to its absolute

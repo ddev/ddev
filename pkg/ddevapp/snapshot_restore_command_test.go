@@ -56,6 +56,9 @@ func TestSnapshotRestoreContainerCommand(t *testing.T) {
 		require.Contains(t, command, "mkdir -p "+pg.GetPostgresDataDir(), "PostgreSQL %s must create its data directory to seed an empty volume", pgVersion)
 		require.Contains(t, command, "/mnt/snapshots/seed-postgres_"+pgVersion+".zst")
 		require.True(t, strings.Index(command, "mkdir -p") < strings.Index(command, "chmod 700"), "the data directory has to exist before it can be chmodded")
+		marker := "/etc/postgresql/conf.d/.snapshot_restored"
+		require.True(t, strings.HasPrefix(command, "bash -c 'if [ ! -f "+marker+" ]; then "), "a finished restore must not run again: %s", command)
+		require.Contains(t, command, "&& touch "+marker+" || exit 1; fi; exec postgres ")
 	}
 }
 
