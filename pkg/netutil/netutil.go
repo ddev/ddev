@@ -73,10 +73,10 @@ func IsPortActive(port string) bool {
 }
 
 // IsPortUnreachable reports whether an HTTP port on a loopback Docker IP is
-// unreachable: the connection is refused, or it is accepted and then closed or
-// reset before any response, as Docker Desktop's port forwarding does when its
-// target is stale. It returns false for anything less certain, such as a
-// timeout or a Docker host that isn't on loopback.
+// unreachable: the connection is refused, or it is accepted and then closed,
+// reset or left without any response, as Docker Desktop's port forwarding does
+// when its target is stale. It returns false for anything less certain, such as
+// a connect timeout or a Docker host that isn't on loopback.
 func IsPortUnreachable(port string) bool {
 	dockerIP, err := dockerutil.GetDockerIP()
 	if parsedIP := net.ParseIP(dockerIP); err != nil || parsedIP == nil || !parsedIP.IsLoopback() {
@@ -98,8 +98,10 @@ func isHTTPPortUnreachable(addr string) bool {
 	if _, err = conn.Write([]byte("GET / HTTP/1.0\r\n\r\n")); err != nil {
 		return isConnDropped(err)
 	}
+	// Docker Desktop can take several seconds to drop a connection when nothing
+	// has the stale target's address, so a timeout here counts too.
 	n, err := conn.Read(make([]byte, 1))
-	return n == 0 && isConnDropped(err)
+	return n == 0 && (isConnDropped(err) || errors.Is(err, os.ErrDeadlineExceeded))
 }
 
 // isConnDropped reports whether err is a closed or reset connection.

@@ -2,6 +2,7 @@ package netutil_test
 
 import (
 	"errors"
+	"io"
 	"net"
 	"strconv"
 	"testing"
@@ -82,6 +83,12 @@ func TestIsPortUnreachable(t *testing.T) {
 		_ = c.Close()
 	})
 	require.True(t, netutil.IsPortUnreachable(port), "closed without answering")
+
+	_, port = serve(func(c *net.TCPConn) {
+		_, _ = io.Copy(io.Discard, c)
+		_ = c.Close()
+	})
+	require.True(t, netutil.IsPortUnreachable(port), "never answered")
 }
 
 func TestAllocateHostPort(t *testing.T) {
