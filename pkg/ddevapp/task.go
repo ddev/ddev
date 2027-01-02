@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/ddev/ddev/pkg/exec"
 	"github.com/ddev/ddev/pkg/nodeps"
 	"github.com/ddev/ddev/pkg/util"
 	"github.com/mattn/go-isatty"
@@ -45,6 +46,13 @@ type ComposerTask struct {
 	app     *DdevApp
 }
 
+// stdinIsPiped reports whether stdin is input for the ddev command itself,
+// which its hooks must not consume.
+func stdinIsPiped() bool {
+	// Git Bash on Windows can present its terminal as a pipe.
+	return !isatty.IsTerminal(os.Stdin.Fd()) && !isatty.IsCygwinTerminal(os.Stdin.Fd())
+}
+
 // Execute executes an ExecTask. Output is teed to a buffer so a failure's
 // error can carry it, the same way ExecOnHostOrService's does for providers;
 // the command still streams live exactly as before.
@@ -61,6 +69,7 @@ func (c ExecTask) Execute() error {
 		Stderr:    io.MultiWriter(os.Stderr, &captured),
 		// An exec task in a pre-exec or post-exec hook would otherwise run itself.
 		SkipHooks: true,
+		NoStdin:   stdinIsPiped(),
 	}
 	_, _, err := c.app.Exec(opts)
 	if err != nil {
@@ -85,10 +94,13 @@ func (c ExecHostTask) GetDescription() string {
 	return fmt.Sprintf("Exec command '%s' on the host (%s)", c.exec, hostname)
 }
 
-// Execute (HostTask) executes a command on the host, keeping stdin and the
+// Execute (HostTask) executes a command on the host, keeping the
 // terminal connected, and attaches captured output to a failure the same
 // way ExecOnHostOrService's host branch does for providers.
 func (c ExecHostTask) Execute() error {
+	if stdinIsPiped() {
+		return runHostCommandWithCapturedOutput(c.app, c.exec, exec.WithStdin(nil))
+	}
 	return runHostCommandWithCapturedOutput(c.app, c.exec)
 }
 

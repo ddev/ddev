@@ -103,10 +103,13 @@ func RunInteractiveCommand(command string, args []string) error {
 // goroutine, so callers that rely on stderr staying off stdout (exec-host
 // hooks piping DDEV's stderr, for instance) see the same separation as
 // RunInteractiveCommand().
-func RunInteractiveCommandWithCapture(command string, args []string) (string, error) {
+func RunInteractiveCommandWithCapture(command string, args []string, options ...CmdOption) (string, error) {
 	var capturedStdout, capturedStderr bytes.Buffer
 	cmd := HostCommand(command, args...)
 	cmd.Stdin = os.Stdin
+	for _, option := range options {
+		option(cmd)
+	}
 	// Byte-for-byte tee, unlike RunInteractiveCommandWithOutput(), so progress
 	// output and colors reach the terminal unchanged.
 	cmd.Stdout = io.MultiWriter(os.Stdout, &capturedStdout)

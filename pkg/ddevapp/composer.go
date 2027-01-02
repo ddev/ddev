@@ -32,6 +32,7 @@ func (app *DdevApp) composer(args []string, skipHooks bool) (string, string, err
 		Tty:       isatty.IsTerminal(os.Stdin.Fd()),
 		Env:       getComposerEnv(),
 		SkipHooks: skipHooks,
+		NoStdin:   skipHooks && stdinIsPiped(),
 	})
 	if err != nil {
 		return stdout, stderr, fmt.Errorf("composer command failed: %v", err)
