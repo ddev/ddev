@@ -169,6 +169,86 @@ To automate this:
 1. Enable the "Automatically delete head branches" option in the fork repository "Settings" -> "General".
 2. Invite other maintainers as collaborators in the fork repository "Settings" -> "Collaborators".
 
+## Testing a Security Fix
+
+GitHub blocks CI in the temporary private fork that it creates for a security advisory. Develop and test the fix in the private `ddev/ddev-security-ci` repository, where the Linux test workflows run on GitHub-hosted runners. macOS and Windows tests run on the public pull request, just before the release.
+
+Everyone with access to `ddev/ddev-security-ci` can see every unreleased fix. To share code with an outside reporter, use the advisory's private fork.
+
+### Test the Fix Before Disclosure
+
+1. Keep the report, discussion, and CVE request in the GitHub advisory.
+2. Use a separate clone that can't push to `ddev/ddev` by accident:
+
+    ```bash
+    git clone https://github.com/ddev/ddev ~/workspace/ddev-security
+    cd ~/workspace/ddev-security
+    git remote set-url --push origin DISABLED
+    git remote add security git@github.com:ddev/ddev-security-ci.git
+    git checkout -b <branch> origin/main --no-track
+    ```
+
+3. Commit the fix with `[skip ci]` in the message, so that a pull request there doesn't start every workflow. Then push it, and update the base branch for the pull request:
+
+    ```bash
+    git push security origin/main:refs/heads/upstream-main
+    git push security --tags
+    git push -u security <branch>
+    ```
+
+    The build needs the tags to work out its version. Never push a branch named `main` there, because that starts the workflows for `main`.
+
+4. For a review, open a pull request in `ddev/ddev-security-ci` with `upstream-main` as its base.
+5. Start the test workflows that matter for the fix. `[skip ci]` doesn't affect workflows started by hand:
+
+    ```bash
+    gh workflow run test-docker-rootless.yml -R ddev/ddev-security-ci --ref <branch> -f make_target=testddevapp -f testargs="-run TestName"
+    gh run list -R ddev/ddev-security-ci --branch <branch>
+    ```
+
+    Leave out both `-f` options to run the default suite. Starting the same workflow again on the same branch cancels its earlier run. If the standard runner is too small, add `-f runner=<label>` with the label of a [larger runner](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners).
+
+6. If the fix depends on the operating system or Docker provider, also test it by hand on your own machine. Examples are fixes to Mutagen, file permissions, paths, `ddev-hostname`, or the installer.
+
+These don't work in the private repository:
+
+* `test-pull-push-providers.yml` needs secrets that the repository doesn't have.
+* `test-wsl2-nat.yml` clones the repository without credentials.
+* A fix that changes a `ddev-dbserver` image other than the default one waits for an image that nobody has published, then fails. Test it by hand, and don't publish the image early, because its contents can reveal the fix.
+
+### Disclose and Release the Fix
+
+A macOS or Windows failure can appear after the fix is public, so keep the time between the push and the release short.
+
+1. Prepare the [release](release-management.md), and choose a time when the test runners are idle.
+2. Squash the fix to one commit on current `main`. Remove `[skip ci]` and any private pull request numbers from its message.
+3. Push the branch to `ddev/ddev` and open the pull request at once. **The push makes the fix public.** A branch on `ddev/ddev` starts more Buildkite pipelines than one on a fork, see [What Each Pipeline Builds](buildkite-testmachine-setup.md#what-each-pipeline-builds). Start the `main`-only pipelines by hand if the fix needs them.
+4. Merge when the tests pass. For a serious vulnerability, merge when the tests that matter for the fix pass.
+5. Release, then publish the advisory.
+6. Delete the branch from `ddev/ddev-security-ci`.
+
+### Working on Several Fixes
+
+Give each fix its own branch and pull request in `ddev/ddev-security-ci`, and start each branch from current `main`. Test runs on different branches don't cancel each other. If someone should see only one of the fixes, share it in that advisory's private fork.
+
+Release fixes together when they are ready at about the same time, change the same code, or one hints at the other:
+
+1. Merge the branches into a temporary branch in `ddev/ddev-security-ci`, such as `test-both`, and run the tests there. Fixes that pass alone can still break each other.
+2. Open a public pull request for each fix at the same time, so that each can be reverted alone. Merge them one after the other.
+3. Make one release, then publish all the advisories with the same fixed version.
+
+Don't delay an urgent fix for another one. Release it alone, then rebase the other branch onto the new `main` and run its tests again. Check that the public branch name, commit, pull request, and release notes don't mention the unreleased fix.
+
+### Set Up the Private Repository
+
+An organization owner does this once:
+
+1. Create `ddev/ddev-security-ci` as a private repository, not a fork. Give access only to maintainers who handle advisories, and check that the organization's base permission doesn't give access to anyone else.
+2. Check that no organization secrets, self-hosted runner groups, or unneeded GitHub Apps include the repository. Without the push secrets, the image workflows can't publish an unreleased fix.
+3. Create a default branch named `ci` that holds only the test workflows to start by hand, such as `test-docker-rootless.yml`. GitHub requires them on the default branch, but runs the version on the branch you name with `--ref`. Leave out workflows with a `schedule` trigger.
+4. Set an [Actions budget](https://docs.github.com/en/billing/concepts/product-billing/github-actions), because private repositories use paid minutes after the included allowance.
+5. If you add a larger runner, put it in a runner group that only this repository can use.
+
 ## Skipping Tests
 
 ### Skipping Tests via Commit Message

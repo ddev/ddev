@@ -47,6 +47,11 @@ on:
         type: string
         required: false
         default: ''
+      runner:
+        description: 'Runner label, such as a larger GitHub-hosted runner (custom job only)'
+        type: string
+        required: false
+        default: 'ubuntu-26.04'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -78,6 +83,7 @@ jobs:
     uses: ./.github/workflows/test-reusable.yml
     secrets: inherit
     with:
+      runner: ${{ inputs.runner }}
       make_target: ${{ inputs.make_target }}
       makeargs: ${{ inputs.makeargs }}
       testargs: ${{ inputs.testargs }}
